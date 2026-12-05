@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaLibra | Översikt</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/tailwind.css?v=20261201a">
+    <script src="assets/js/tailwind-config.js"></script>
+    <link rel="stylesheet" href="assets/css/site.css?v=20261201b">
+</head>
+
+<body class="bg-canvas text-ink font-sans antialiased">
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+        <div id="cookie-warning" class="hidden p-4 mb-5 bg-amber-50 border-l-4 border-amber-600 text-sm text-amber-950">
+            <strong>Observera:</strong> Webbläsaren tillåter inte lokal lagring på den
+            aktuella adressen (t.ex. direkt via
+            <code>file://</code>). Starta gärna sidan via en lokal webbserver (t.ex.
+            <code>python -m http.server 8080</code>) för att spara quizresultat, inställningar och historik lokalt.
+        </div>
+
+        <!-- HERO -->
+        <section class="bg-white border border-slate-300 border-t-[6px] border-t-[#162e51] p-5 sm:p-8 mb-6 shadow-sm">
+            <div class="aipool-page-kicker">
+                AquaLibra · Teknisk portal
+            </div>
+            <h1 id="hero-greeting" class="aipool-page-title">
+                Översikt
+            </h1>
+            <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
+                Samlad kunskapsportal för byggnation av Thermopool, installation av teknikrum &amp; VVS, pool-ritverktyg
+                med betong- och armeringskalkyl, vattenkemi i Kemrummet, sökbar kunskapskontroll samt tekniska
+                PDF-manualer. Alla resultat och inställningar lagras lokalt.
+            </p>
+            <div class="flex flex-wrap gap-2.5 mt-5">
+                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="handbooks/pool.html">Handbok: Pool</a>
+                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="handbooks/technical-room.html">Handbok: Teknikrum</a>
+                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="handbooks/liner.html">Handbok: Liner</a>
+                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="handbooks/pool-cover.html">Handbok: Pooltak</a>
+                <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="tools/pool-designer.html">Poolbyggare</a>
+                <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="tools/chemistry-room.html">Kemrummet</a>
+                <a class="aipool-ripple aipool-cat-btn--knowledge inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                    href="knowledge-check.html">Kunskapskontroll</a>
+            </div>
+        </section>
+
+        <!-- KUNSKAPSÖVERSIKT -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-8 mb-3 pb-2 border-b-2 border-slate-200">
+            <h2 class="text-xl font-extrabold">Din kunskapsnivå (lagrad lokalt)</h2>
+            <a class="aipool-ripple aipool-ripple--dark px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                href="knowledge-check.html#historik">Visa fullständig historik →</a>
+        </div>
+
+        <section class="aqualibra-kpi-grid mb-6" aria-label="Kunskapsstatistik">
+            <div class="aqualibra-kpi-card aqualibra-kpi-card--primary">
+                <span class="aqualibra-kpi-label">Totalt resultat</span>
+                <div class="aqualibra-kpi-value" id="kpi-total-score">0 / 76</div>
+                <div class="w-full h-2.5 bg-slate-200 border border-slate-300 overflow-hidden mt-2">
+                    <div class="h-full bg-[#0f62fe] transition-all" id="kpi-total-bar" style="width:0%"></div>
+                </div>
+                <div class="aqualibra-kpi-desc" id="kpi-total-sub">0 % rätt av alla frågor</div>
+            </div>
+
+            <div class="aqualibra-kpi-card">
+                <span class="aqualibra-kpi-label">Pool</span>
+                <div class="aqualibra-kpi-value" id="kpi-pool-score">0 / 21</div>
+                <div class="w-full h-2.5 bg-slate-200 border border-slate-300 overflow-hidden mt-2">
+                    <div class="h-full bg-[#0f62fe] transition-all" id="kpi-pool-bar" style="width:0%"></div>
+                </div>
+                <div class="aqualibra-kpi-desc">Thermopool, armering &amp; stomme</div>
+            </div>
+
+            <div class="aqualibra-kpi-card">
+                <span class="aqualibra-kpi-label">Teknikrum</span>
+                <div class="aqualibra-kpi-value" id="kpi-tek-score">0 / 28</div>
+                <div class="w-full h-2.5 bg-slate-200 border border-slate-300 overflow-hidden mt-2">
+                    <div class="h-full bg-[#0f62fe] transition-all" id="kpi-tek-bar" style="width:0%"></div>
+                </div>
+                <div class="aqualibra-kpi-desc">VVS, limning, pump &amp; vinter</div>
+            </div>
+
+            <div class="aqualibra-kpi-card">
+                <span id="kpi-level-badge" class="aqualibra-kpi-label">Ej påbörjad</span>
+                <div class="aqualibra-kpi-value" id="kpi-delta-val">—</div>
+                <div class="aqualibra-kpi-desc" id="kpi-delta-sub">Spara kontroller i Kunskapskontroll för att se
+                    förbättring över tid.</div>
+            </div>
+        </section>
+
+        <!-- HANDBÖCKER -->
+        <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 border-b-2 border-slate-200">Interaktiva handböcker</h2>
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-3 aipool-card-anim">
+                <div class="flex justify-between items-center gap-2">
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
+                        01</span>
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm"
+                        id="pool-steps-badge">0 / 6 steg</span>
+                </div>
+                <h3 class="text-lg font-bold">Handbok: Pool — Thermopool (Dura &amp; Luxe)</h3>
+                <p class="text-sm text-slate-600">
+                    Steg-för-steg byggmetodik från schakt och bottenplatta till väggar, gjutning, armerings- &amp;
+                    betongkalkylator samt inbyggnadsarmaturer. Innehåller 21 kontrollfrågor.
+                </p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center px-4 py-2 font-bold text-sm rounded transition-colors"
+                        href="handbooks/pool.html">Öppna Handbok: Pool</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-3 aipool-card-anim">
+                <div class="flex justify-between items-center gap-2">
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
+                        02</span>
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm"
+                        id="tek-steps-badge">0 / 12 steg</span>
+                </div>
+                <h3 class="text-lg font-bold">Handbok: Teknikrum — VVS &amp; Maskinpark</h3>
+                <p class="text-sm text-slate-600">
+                    Interaktivt flödesschema, bypass-simulator, PVC-limning, pump- och filterdimensionering, felsökning
+                    samt vinterkonservering. Innehåller 28 kontrollfrågor.
+                </p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center px-4 py-2 font-bold text-sm rounded transition-colors"
+                        href="handbooks/technical-room.html">Öppna Handbok: Teknikrum</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-3 aipool-card-anim">
+                <div class="flex justify-between items-center gap-2">
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
+                        03</span>
+                </div>
+                <h3 class="text-lg font-bold">Handbok: Liner &amp; Förberedelser</h3>
+                <p class="text-sm text-slate-600">
+                    Dräneringshål i bottenplatta, avjämning, spackling, bottenfilt/väggmatta, snäpp-in-list, sargsten
+                    samt färdig påsliner och platssvetsad 1,5 mm duk.
+                </p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center px-4 py-2 font-bold text-sm rounded transition-colors"
+                        href="handbooks/liner.html">Öppna Handbok: Liner</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-3 aipool-card-anim">
+                <div class="flex justify-between items-center gap-2">
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
+                        04</span>
+                </div>
+                <h3 class="text-lg font-bold">Handbok: Pooltak &amp; Övertäckning</h3>
+                <p class="text-sm text-slate-600">
+                    Skjutbara pooltak i kanalplast/klarglas, skenor, diagonalmått, ingjutna konsoler för lamelltak samt
+                    säkerhet och snölastregler.
+                </p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center px-4 py-2 font-bold text-sm rounded transition-colors"
+                        href="handbooks/pool-cover.html">Öppna Handbok: Pooltak</a>
+                </div>
+            </article>
+        </section>
+
+        <!-- PDF MANUALER -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-8 mb-3 pb-2 border-b-2 border-slate-200">
+            <h2 class="text-xl font-extrabold">PDF-manualer &amp; Tekniska dokument (<code>assets/manuals/</code>)</h2>
+            <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">8 st inlagda ·
+                Träpool &amp; Thermopool</span>
+        </div>
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Bräddavlopp</span>
+                <h3 class="text-base font-bold">Manual Bräddavlopp — Unik Thermopool</h3>
+                <p class="text-sm text-slate-600">Monteringsanvisning för bräddavlopp i Thermopool-stomme. Fler manualer
+                    för olika typer av bräddavlopp läggs till löpande i <code>assets/manuals/</code>.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20br%C3%A4ddavlopp%20unik%20thermopool.pdf" target="_blank"
+                        rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Belysning</span>
+                <h3 class="text-base font-bold">Manual Poolbelysning — Flexipure i Thermopool</h3>
+                <p class="text-sm text-slate-600">Installationsguide för poolbelysning Flexipure i Thermopool inklusive
+                    genomföring och tätning.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20poolbelysning%20flexipure%20i%20thermopool.pdf" target="_blank"
+                        rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Vattenkemi</span>
+                <h3 class="text-base font-bold">Vattenkvalité — Guide</h3>
+                <p class="text-sm text-slate-600">Referensmanual för vattenbalans, pH, alkalinitet, klorering och
+                    skötselrutiner.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/Folkpool%20-%20Vattenkvalit%C3%A9.pdf" target="_blank" rel="noopener">Öppna
+                        PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Stensarg</span>
+                <h3 class="text-base font-bold">Stensarg — Komplettering &amp; montering (Kap. 2.6.2)</h3>
+                <p class="text-sm text-slate-600">Anvisning för breddning av toppregel med Minerit 8 mm, 30 mm
+                    skvalpkant över snäpp-in-list, limning, fogning och skötsel.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/2-6-2_stensarg.pdf" target="_blank" rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Bräddavlopp
+                    · Träpool</span>
+                <h3 class="text-base font-bold">Manual Bräddavlopp — Unik Träpool (Quadra &amp; Garden)</h3>
+                <p class="text-sm text-slate-600">Håltagning i Quadra/Garden, limning (12 h), H-stöd av
+                    emballagevirke, packningar och 2&quot; bottenanslutning.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20br%C3%A4ddavlopp%20unik%20tr%C3%A4pool.pdf" target="_blank"
+                        rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Bräddavlopp
+                    · Rostfritt</span>
+                <h3 class="text-base font-bold">Manual Bräddavlopp — Pahlén Skimmer Infinity</h3>
+                <p class="text-sm text-slate-600">Installation i träpool, isolerblock och betong för hög vattennivå,
+                    nivåvakt, potentialutjämning och ≥ 50 mm armeringsavstånd.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20braddavlopp%20rostfritt%20infinity.pdf" target="_blank"
+                        rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Inlopp</span>
+                <h3 class="text-base font-bold">Manual Inlopp — Hayward (Träpool &amp; Thermopool)</h3>
+                <p class="text-sm text-slate-600">Placering vid gaveltrappa, håltagning i Quadra/Garden (Ø78 mm) och
+                    Thermopool (350 mm), ingjutningsrör med fogskum och kulmunstycke.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20inlopp%20hayward.pdf" target="_blank" rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+
+            <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
+                <span
+                    class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Belysning</span>
+                <h3 class="text-base font-bold">Manual Poolbelysning — LED Noria (Träpool &amp; Thermopool)</h3>
+                <p class="text-sm text-slate-600">Montering i Quadra (870 mm), Garden (680 mm) och Thermopool (800 mm),
+                    12 V AC-transformator, kabeltvärsnitt och RGBW-lägen.</p>
+                <div class="mt-auto pt-2">
+                    <a class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
+                        href="assets/manuals/manual%20poolbelysning%20led%20noria.pdf" target="_blank"
+                        rel="noopener">Öppna PDF</a>
+                </div>
+            </article>
+        </section>
+
+        <!-- INSTÄLLNINGAR (LOCALSTORAGE) -->
+        <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 border-b-2 border-slate-200">Inställningar</h2>
+        <section class="bg-white border border-slate-300 p-5">
+            <form id="settings-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-bold mb-1" for="setting-name">Montörens namn</label>
+                    <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="text"
+                        id="setting-name" placeholder="T.ex. Anna Andersson">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold mb-1" for="setting-target">Målnivå för godkänd kunskap
+                        (%)</label>
+                    <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="number"
+                        id="setting-target" min="50" max="100" step="5" value="80">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold mb-1" for="setting-handbook">Standardfilter i quiz</label>
+                    <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm"
+                        id="setting-handbook">
+                        <option value="all">Alla handböcker (76 frågor)</option>
+                        <option value="pool">Endast Pool (25 frågor)</option>
+                        <option value="teknikrum">Endast Teknikrum (30 frågor)</option>
+                        <option value="liner">Endast Liner (11 frågor)</option>
+                        <option value="pooltak">Endast Pooltak (10 frågor)</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-2.5 md:pt-6">
+                    <input type="checkbox" id="setting-explanations" checked class="w-4 h-4">
+                    <label for="setting-explanations" class="text-sm font-semibold cursor-pointer">Visa teknisk
+                        förklaring direkt efter svar</label>
+                </div>
+
+                <div class="md:col-span-2 flex flex-wrap gap-3 items-center pt-2">
+                    <button type="submit"
+                        class="aipool-ripple px-4 py-2.5 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors">Spara
+                        inställningar</button>
+                    <button type="button" id="btn-clear-all"
+                        class="aipool-ripple aipool-ripple--dark px-4 py-2.5 bg-white text-red-700 border-2 border-red-600 font-bold text-sm rounded hover:bg-red-50 transition-colors">Rensa
+                        all sparad data (quiz, historik &amp; inställningar)</button>
+                    <span id="settings-feedback" class="text-sm font-bold text-emerald-700"></span>
+                </div>
+            </form>
+        </section>
+
+        <footer
+            class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
+            <span>AquaLibra · Interaktiva handböcker &amp; verktyg</span>
+            <span>All data lagras lokalt i din webbläsare</span>
+        </footer>
+    </main>
+
+    <script src="assets/js/cookies.js"></script>
+    <script src="assets/js/knowledge-data.js"></script>
+    <script src="assets/js/search-index.js"></script>
+    <script src="assets/js/nav.js?v=20261201a"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            function renderDashboard() {
+                if (!window.AIPoolCookies || !window.AIPOOL_QUIZ_DATA) return;
+
+                if (!window.AIPoolCookies.cookiesAvailable()) {
+                    document.getElementById('cookie-warning').classList.remove('hidden');
+                }
+
+                var settings = window.AIPoolCookies.getSettings();
+                var stats = window.AIPoolCookies.computeStats(window.AIPOOL_QUIZ_DATA);
+                var history = window.AIPoolCookies.getHistory();
+
+                if (settings.installerName) {
+                    document.getElementById('hero-greeting').textContent = 'Översikt — ' + settings.installerName;
+                }
+
+                document.getElementById('kpi-total-score').textContent = stats.correct + ' / ' + stats.total;
+                document.getElementById('kpi-total-bar').style.width = stats.pctTotal + '%';
+                document.getElementById('kpi-total-sub').textContent = stats.pctTotal + ' % rätt (' + stats.answered + ' besvarade)';
+
+                var p = stats.byHandbook.pool;
+                var pPct = p.total > 0 ? Math.round((p.correct / p.total) * 100) : 0;
+                document.getElementById('kpi-pool-score').textContent = p.correct + ' / ' + p.total;
+                document.getElementById('kpi-pool-bar').style.width = pPct + '%';
+
+                var k = stats.byHandbook.teknikrum;
+                var kPct = k.total > 0 ? Math.round((k.correct / k.total) * 100) : 0;
+                document.getElementById('kpi-tek-score').textContent = k.correct + ' / ' + k.total;
+                document.getElementById('kpi-tek-bar').style.width = kPct + '%';
+
+                var level = window.AIPoolCookies.getKnowledgeLevel(stats.pctTotal, stats.answered);
+                var badge = document.getElementById('kpi-level-badge');
+                badge.textContent = level.label + ' (Mål: ' + settings.targetPct + '%)';
+
+                if (history.length >= 2) {
+                    var first = history[0];
+                    var latest = history[history.length - 1];
+                    var firstPct = first.tot > 0 ? Math.round((first.c / first.tot) * 100) : 0;
+                    var latestPct = latest.tot > 0 ? Math.round((latest.c / latest.tot) * 100) : 0;
+                    var diff = latestPct - firstPct;
+                    document.getElementById('kpi-delta-val').textContent = (diff >= 0 ? '+' : '') + diff + ' %';
+                    document.getElementById('kpi-delta-sub').textContent = 'Utveckling över ' + history.length + ' sparade kontroller.';
+                } else if (history.length === 1) {
+                    document.getElementById('kpi-delta-val').textContent = '1 kontroll';
+                    document.getElementById('kpi-delta-sub').textContent = 'Spara en ny kontroll efter fler svar för att se förbättring.';
+                }
+
+                var poolState = window.AIPoolCookies.getPoolState();
+                if (poolState && Array.isArray(poolState.completedSteps)) {
+                    document.getElementById('pool-steps-badge').textContent = poolState.completedSteps.length + ' / 6 steg';
+                }
+                var tekState = window.AIPoolCookies.getTekState();
+                if (tekState && Array.isArray(tekState.checklistDone)) {
+                    document.getElementById('tek-steps-badge').textContent = tekState.checklistDone.length + ' / 12 steg';
+                }
+
+                document.getElementById('setting-name').value = settings.installerName;
+                document.getElementById('setting-target').value = settings.targetPct;
+                document.getElementById('setting-handbook').value = settings.defaultHandbook;
+                document.getElementById('setting-explanations').checked = settings.showExplanations;
+            }
+
+            document.getElementById('settings-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                var next = {
+                    installerName: document.getElementById('setting-name').value.trim(),
+                    targetPct: Math.min(100, Math.max(50, Number(document.getElementById('setting-target').value) || 80)),
+                    defaultHandbook: document.getElementById('setting-handbook').value,
+                    showExplanations: document.getElementById('setting-explanations').checked
+                };
+                window.AIPoolCookies.saveSettings(next);
+                document.getElementById('settings-feedback').textContent = 'Inställningar sparade lokalt!';
+                renderDashboard();
+            });
+
+            document.getElementById('btn-clear-all').addEventListener('click', function () {
+                if (this.dataset.armed !== 'true') {
+                    this.dataset.armed = 'true';
+                    this.textContent = 'Klicka igen för att bekräfta rensning';
+                    return;
+                }
+                this.dataset.armed = 'false';
+                this.textContent = 'Rensa all sparad data (quiz, historik & inställningar)';
+                window.AIPoolCookies.resetAllData();
+                if (window.AIPoolNav) window.AIPoolNav.updateStatus();
+                document.getElementById('settings-feedback').textContent = 'All sparad data rensad.';
+                renderDashboard();
+            });
+
+            document.addEventListener('DOMContentLoaded', renderDashboard);
+        })();
+    </script>
+</body>
+
+</html>

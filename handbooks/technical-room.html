@@ -1,0 +1,2830 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="narrative">
+  <meta name="design-style" content="carbon">
+  <title>AquaLibra | Handbok: Teknikrum &amp; VVS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400..800;1,400..800&family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tailwind-nopreflight.css?v=20261201a">
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Carbon palette */
+      --background: #ffffff;
+      --surface-container-low: #f4f4f4;
+      --surface-container: #f4f4f4;
+      --surface-container-high: #e0e0e0;
+      --surface-selected: #edf5ff;
+
+      /* Ink */
+      --on-surface: #161616;
+      --on-surface-variant: #525252;
+
+      /* Rules */
+      --outline: #8d8d8d;
+      --outline-variant: #e0e0e0;
+
+      /* Accents */
+      --primary: #0f62fe;
+      --primary-hover: #0353e9;
+      --on-primary: #ffffff;
+      --primary-container: #d0e2ff;
+      --on-primary-container: #161616;
+      --secondary: #6f6f6f;
+      --tertiary: #198038;
+      --error: #da1e28;
+      --on-error: #ffffff;
+
+      /* Semantic & Schematic tokens */
+      --positive: #198038;
+      --positive-surface: #defbe6;
+      --warning: #b25c00;
+      --warning-surface: #fff4e5;
+      --error-surface: #fff1f1;
+
+      --data-1: #0f62fe;
+      --data-2: #6929c4;
+      --data-3: #005d5d;
+      --data-4: #9f1853;
+      --data-context: #8d8d8d;
+
+      /* Schematic flow colors */
+      --pipe-suction: #005d5d;
+      --pipe-pressure: #0f62fe;
+      --pipe-heated: #9f1853;
+      --pipe-waste: #6f6f6f;
+      --pipe-chem: #da1e28;
+
+      /* Fonts */
+      --font-headline: 'Public Sans', system-ui, sans-serif;
+      --font-body: 'Public Sans', system-ui, sans-serif;
+      --font-label: 'IBM Plex Mono', monospace;
+
+      /* Shape */
+      --rounded: 0.125rem;
+      --rounded-lg: 0.25rem;
+      --rounded-full: 0.75rem;
+
+      /* Effects */
+      --shadow-1: 0 2px 6px rgb(0 0 0 / 0.1);
+      --shadow-2: 0 4px 12px rgb(0 0 0 / 0.12);
+      --rule: 1px solid var(--outline-variant);
+      --field-rule: 1px solid var(--outline);
+      --indicator: 2px solid var(--primary);
+      --focus: var(--primary);
+
+      /* Type scale */
+      --display-size: clamp(2rem, 1.4rem + 2.4vw, 3.125rem);
+      --headline-size: clamp(1.375rem, 1.15rem + 1.1vw, 2rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+      --body-size: clamp(1rem, 0.96rem + 0.12vw, 1.0625rem);
+      --label-size: 0.75rem;
+
+      /* Spacing scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+      --space-3xl: 6rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { position: static !important; }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: var(--space-xl);
+      padding: var(--space-lg);
+      max-width: 1280px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* Typography */
+    h1, h2, h3, h4 {
+      font-family: var(--font-headline);
+      color: var(--on-surface);
+      margin: 0;
+      text-align: left;
+    }
+    p {
+      margin: 0 0 var(--space-md) 0;
+      max-width: 68ch;
+    }
+    p:last-child { margin-bottom: 0; }
+
+    .mono-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+      display: block;
+    }
+    .mono-value {
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .headline-display {
+      font-size: var(--display-size);
+      font-weight: 300;
+      line-height: 1.12;
+      letter-spacing: -0.01em;
+    }
+    .headline-display strong { font-weight: 600; }
+
+    .section-title {
+      font-size: var(--headline-size);
+      font-weight: 300;
+      line-height: 1.2;
+      padding-bottom: var(--space-sm);
+      border-bottom: var(--rule);
+      margin-bottom: var(--space-lg);
+    }
+    .section-title strong { font-weight: 600; }
+
+    .subhead {
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: var(--space-sm);
+    }
+
+    /* Masthead */
+    .masthead {
+      grid-column: 1 / -1;
+      border-bottom: var(--rule);
+      padding-bottom: var(--space-xl);
+      padding-top: var(--space-sm);
+    }
+    .masthead-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-md);
+      margin-bottom: var(--space-md);
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      height: 24px;
+      padding: 0 var(--space-sm);
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-body);
+      font-size: var(--label-size);
+      font-weight: 500;
+      border-radius: var(--rounded-full);
+      white-space: nowrap;
+    }
+    .tag--neutral {
+      background: var(--surface-container-high);
+      color: var(--on-surface);
+    }
+    .tag--positive {
+      background: var(--positive-surface);
+      color: var(--positive);
+    }
+    .tag--error {
+      background: var(--error-surface);
+      color: var(--error);
+    }
+    .tag--warning {
+      background: var(--warning-surface);
+      color: var(--warning);
+    }
+
+    .masthead-lede {
+      font-size: var(--subhead-size);
+      color: var(--on-surface-variant);
+      max-width: 66ch;
+      margin-top: var(--space-md);
+      margin-bottom: var(--space-lg);
+      font-weight: 400;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .kpi-tile {
+      background: var(--surface-container);
+      padding: var(--space-md);
+      border-radius: 0;
+    }
+    .kpi-tile--primary {
+      border-bottom: var(--indicator);
+    }
+    .kpi-num {
+      font-family: var(--font-label);
+      font-weight: 300;
+      font-size: clamp(1.5rem, 1.3rem + 0.6vw, 1.875rem);
+      color: var(--on-surface);
+      margin: var(--space-xs) 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-desc {
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+      line-height: 1.4;
+    }
+
+    /* Left Rail Navigation (Desktop) */
+    .toc-rail {
+      align-self: start;
+      position: sticky;
+      top: var(--space-lg);
+      border-right: var(--rule);
+      padding-right: var(--space-md);
+    }
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: var(--space-sm) 0 var(--space-lg) 0;
+    }
+    .toc-link {
+      display: block;
+      padding: var(--space-sm) var(--space-sm);
+      color: var(--on-surface-variant);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border-left: 2px solid transparent;
+      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .toc-link:hover {
+      background: var(--surface-container);
+      color: var(--on-surface);
+    }
+    .toc-link.is-active {
+      border-left: var(--indicator);
+      color: var(--on-surface);
+      font-weight: 600;
+      background: var(--surface-container);
+    }
+    .toc-num {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+
+    .rail-status {
+      background: var(--surface-container);
+      padding: var(--space-md);
+    }
+    .rail-progress-bar {
+      width: 100%;
+      height: 4px;
+      background: var(--surface-container-high);
+      margin: var(--space-sm) 0;
+      overflow: hidden;
+    }
+    .rail-progress-fill {
+      height: 100%;
+      background: var(--primary);
+      width: 0%;
+      transition: width var(--dur-short) var(--ease-out);
+    }
+
+    /* Mobile Jump Bar */
+    .mobile-jump {
+      display: none;
+      margin-bottom: var(--space-lg);
+      background: var(--surface-container);
+      padding: var(--space-sm);
+      border-bottom: var(--rule);
+    }
+    .mobile-jump-scroll {
+      display: flex;
+      gap: var(--space-xs);
+      overflow-x: auto;
+      padding-bottom: var(--space-xs);
+    }
+    .mobile-jump-link {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 var(--space-md);
+      background: var(--background);
+      color: var(--on-surface);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border: var(--rule);
+    }
+
+    /* Main Content Column */
+    .main-flow {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xl);
+    }
+    .module-section {
+      padding-bottom: var(--space-xl);
+      border-bottom: var(--rule);
+    }
+    .module-section:last-of-type {
+      border-bottom: 0;
+    }
+
+    /* Gray Layers */
+    .layer {
+      background: var(--surface-container);
+      padding: var(--space-lg);
+      border-radius: 0;
+    }
+    .layer--compact {
+      padding: var(--space-md);
+    }
+    .layer .layer {
+      background: var(--surface-container-high);
+    }
+    .layer--white {
+      background: var(--background);
+      border: var(--rule);
+      padding: var(--space-lg);
+    }
+
+    /* Notifications / Callout strips */
+    .callout {
+      background: var(--surface-container);
+      padding: var(--space-md) var(--space-lg);
+      border-left: 3px solid var(--primary);
+      display: flex;
+      gap: var(--space-md);
+      align-items: flex-start;
+      margin: var(--space-lg) 0;
+    }
+    .callout--danger {
+      border-left-color: var(--error);
+      background: var(--error-surface);
+    }
+    .callout--warning {
+      border-left-color: var(--warning);
+      background: var(--warning-surface);
+    }
+    .callout--positive {
+      border-left-color: var(--positive);
+      background: var(--positive-surface);
+    }
+    .callout-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .callout--danger .callout-icon { color: var(--error); }
+    .callout--warning .callout-icon { color: var(--warning); }
+    .callout--positive .callout-icon { color: var(--positive); }
+    .callout--info .callout-icon { color: var(--primary); }
+
+    /* Buttons (Carbon: square, 40px-48px tall, flush-left label, no shadow) */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-lg) var(--space-sm) var(--space-md);
+      font-family: var(--font-body);
+      font-size: 0.9375rem;
+      font-weight: 400;
+      border-radius: 0;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+    }
+    .btn--primary {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    .btn--primary:hover {
+      background: var(--primary-hover);
+    }
+    .btn--secondary {
+      background: var(--background);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+    .btn--secondary:hover {
+      background: var(--surface-selected);
+    }
+    .btn--ghost {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border-color: var(--outline-variant);
+    }
+    .btn--ghost:hover {
+      background: var(--surface-container-high);
+    }
+    .btn--danger-outline {
+      background: var(--background);
+      color: var(--error);
+      border-color: var(--error);
+    }
+    .btn--danger-outline:hover {
+      background: var(--error-surface);
+    }
+    .btn.is-selected {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: var(--space-md);
+      align-items: end;
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .field-label {
+      font-size: var(--label-size);
+      font-weight: 600;
+      color: var(--on-surface-variant);
+      font-family: var(--font-label);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .field-input, .field-select {
+      height: 44px;
+      padding: 0 var(--space-md);
+      background: var(--background);
+      color: var(--on-surface);
+      border: 0;
+      border-bottom: var(--field-rule);
+      border-radius: var(--rounded);
+      font-family: var(--font-label);
+      font-size: 0.9375rem;
+      width: 100%;
+    }
+    .field-select {
+      padding-right: var(--space-xl);
+      cursor: pointer;
+    }
+    .field-range {
+      width: 100%;
+      height: 44px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* Interactive Tabs inside component inspectors */
+    .tab-strip {
+      display: flex;
+      flex-wrap: wrap;
+      border-bottom: var(--rule);
+      gap: var(--space-xs);
+      margin-bottom: var(--space-lg);
+    }
+    .tab-btn {
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      font-family: var(--font-body);
+      font-size: 0.9375rem;
+      font-weight: 400;
+      color: var(--on-surface-variant);
+      cursor: pointer;
+      transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+    }
+    .tab-btn:hover {
+      color: var(--on-surface);
+      background: var(--surface-container);
+    }
+    .tab-btn.is-active {
+      color: var(--on-surface);
+      font-weight: 600;
+      border-bottom: var(--indicator);
+    }
+
+    /* Schematic & Spatial Contiguity Layout */
+    .schematic-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .schematic-box {
+      background: var(--background);
+      border: var(--rule);
+      padding: var(--space-md);
+    }
+    .schematic-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .svg-node {
+      cursor: pointer;
+      transition: opacity var(--dur-micro) var(--ease-out);
+    }
+    .svg-node:hover .node-rect {
+      stroke: var(--primary);
+      stroke-width: 2.5;
+    }
+    .svg-node.is-active .node-rect {
+      stroke: var(--primary);
+      stroke-width: 3;
+      fill: var(--surface-selected);
+    }
+    .svg-node--chem .node-rect {
+      stroke: var(--error);
+    }
+    .svg-node--chem.is-active .node-rect {
+      fill: var(--error-surface);
+      stroke: var(--error);
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+      padding-top: var(--space-sm);
+      border-top: var(--rule);
+      margin-top: var(--space-sm);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+    .legend-swatch {
+      width: 14px;
+      height: 4px;
+      display: inline-block;
+    }
+
+    .inspector-panel {
+      background: var(--surface-container);
+      padding: var(--space-lg);
+      border-left: 3px solid var(--primary);
+    }
+    .inspector-panel--danger {
+      border-left-color: var(--error);
+    }
+    .spec-list {
+      list-style: none;
+      padding: 0;
+      margin: var(--space-md) 0 0 0;
+    }
+    .spec-list li {
+      padding: var(--space-sm) 0;
+      border-top: var(--rule);
+      font-size: 0.9375rem;
+    }
+
+    /* Two-column asymmetric grids */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .asymmetric-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border-bottom: var(--rule);
+    }
+    table.tech-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.9375rem;
+    }
+    .tech-table th {
+      background: var(--surface-container-high);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface);
+      padding: var(--space-sm) var(--space-md);
+      font-weight: 600;
+      border-bottom: var(--rule);
+    }
+    .tech-table td {
+      padding: var(--space-sm) var(--space-md);
+      border-bottom: var(--rule);
+      vertical-align: top;
+    }
+    .tech-table tbody tr:nth-child(even) {
+      background: var(--surface-container-low);
+    }
+    .num-col {
+      font-family: var(--font-label);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Stepper / Gluing Protocol */
+    .step-row {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      gap: var(--space-md);
+      padding: var(--space-md) 0;
+      border-top: var(--rule);
+      align-items: start;
+    }
+    .step-row:first-child { border-top: 0; }
+    .step-num {
+      width: 36px;
+      height: 36px;
+      background: var(--on-surface);
+      color: var(--on-primary);
+      font-family: var(--font-label);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.875rem;
+    }
+    .step-row.is-active-step .step-num {
+      background: var(--primary);
+    }
+
+    /* Checklist (Winterization) */
+    .check-item {
+      display: flex;
+      gap: var(--space-md);
+      align-items: flex-start;
+      padding: var(--space-md);
+      background: var(--background);
+      border-bottom: var(--rule);
+      cursor: pointer;
+      min-height: 44px;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .check-item:hover {
+      background: var(--surface-container-low);
+    }
+    .check-item input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .check-item.is-done .check-title {
+      text-decoration: line-through;
+      color: var(--on-surface-variant);
+    }
+
+    /* Quiz Styling */
+    .quiz-mastery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+      gap: var(--space-sm);
+      margin-bottom: var(--space-lg);
+    }
+    .mastery-tile {
+      background: var(--surface-container);
+      padding: var(--space-sm) var(--space-md);
+      border-bottom: 2px solid var(--outline-variant);
+      cursor: pointer;
+      text-align: left;
+      border-top: 0;
+      border-left: 0;
+      border-right: 0;
+      font-family: var(--font-body);
+    }
+    .mastery-tile:hover {
+      background: var(--surface-container-high);
+    }
+    .mastery-tile.is-active {
+      border-bottom-color: var(--primary);
+      background: var(--surface-selected);
+    }
+    .mastery-bar {
+      height: 4px;
+      background: var(--surface-container-high);
+      margin-top: var(--space-xs);
+    }
+    .mastery-fill {
+      height: 100%;
+      background: var(--positive);
+      transition: width var(--dur-short) var(--ease-out);
+    }
+
+    .quiz-card {
+      background: var(--surface-container);
+      padding: var(--space-lg);
+      border-top: 2px solid var(--primary);
+    }
+    .quiz-option {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-md);
+      min-height: 48px;
+      padding: var(--space-md);
+      background: var(--background);
+      color: var(--on-surface);
+      border: 1px solid var(--outline-variant);
+      border-left: 3px solid transparent;
+      font-family: var(--font-body);
+      font-size: 0.9375rem;
+      line-height: 1.45;
+      cursor: pointer;
+      margin-bottom: var(--space-sm);
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .quiz-option:hover:not(:disabled) {
+      background: var(--surface-selected);
+      border-left-color: var(--primary);
+    }
+    .quiz-option:disabled {
+      cursor: default;
+    }
+    .quiz-option.is-correct {
+      background: var(--positive-surface);
+      border-color: var(--positive);
+      border-left-width: 4px;
+    }
+    .quiz-option.is-wrong {
+      background: var(--error-surface);
+      border-color: var(--error);
+      border-left-width: 4px;
+    }
+    .opt-letter {
+      font-family: var(--font-label);
+      font-weight: 600;
+      font-size: 0.875rem;
+      min-width: 24px;
+      color: var(--on-surface-variant);
+    }
+    .quiz-feedback {
+      margin-top: var(--space-md);
+      padding: var(--space-md);
+      background: var(--background);
+      border-left: 3px solid var(--primary);
+    }
+    .quiz-feedback--correct { border-left-color: var(--positive); }
+    .quiz-feedback--wrong { border-left-color: var(--error); }
+
+    /* Container Queries for component grids */
+    .card-wrapper { container-type: inline-size; }
+    @container (max-width: 560px) {
+      .schematic-layout, .asymmetric-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 960px) {
+      .page-grid {
+        grid-template-columns: 1fr;
+      }
+      .toc-rail {
+        display: none;
+      }
+      .mobile-jump {
+        display: block;
+      }
+      .schematic-layout, .asymmetric-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md);
+        gap: var(--space-lg);
+      }
+      aside { display: none; }
+      .layer, .layer--white, .quiz-card {
+        padding: var(--space-md);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261201b">
+</head>
+<body class="aipool-handbook">
+  <div class="page-grid">
+
+    <!-- MASTHEAD -->
+    <header class="masthead">
+      <div class="aqualibra-header-top-row">
+        <div>
+          <div class="aipool-page-kicker">Handbok · Pump, Filter, Bypass &amp; Drift</div>
+          <h1 class="aipool-page-title">Handbok: Teknikrum &amp; VVS</h1>
+        </div>
+        <a class="aqualibra-header-quiz" href="../knowledge-check.html?handbook=teknikrum" data-handbook="teknikrum" aria-label="Öppna Kunskapskontroll för Teknikrum">
+          <span class="aqualibra-header-quiz-row">
+            <span>Kunskapskontroll</span>
+            <span class="aqualibra-header-quiz-pct">0%</span>
+          </span>
+          <span class="aqualibra-header-quiz-track" aria-hidden="true">
+            <span class="aqualibra-header-quiz-fill"></span>
+          </span>
+        </a>
+      </div>
+      <p class="masthead-lede">
+        En praktisk uppslagsbok och arbetsguide för projektering, rördragning, PVC-limning, driftsättning, felsökning och frostsäker vinterkonservering av poolens maskinpark.
+      </p>
+
+      <nav class="aipool-module-nav" aria-label="Hoppa till modul">
+        <a class="aipool-module-link" href="#modul-1">
+          <span class="aipool-module-kicker">Modul 1</span>
+          <span class="aipool-module-title">System &amp; Flödesschema</span>
+        </a>
+        <a class="aipool-module-link" href="#modul-2">
+          <span class="aipool-module-kicker">Modul 2</span>
+          <span class="aipool-module-title">Rör, Slangar &amp; Limning</span>
+        </a>
+        <a class="aipool-module-link" href="#modul-3">
+          <span class="aipool-module-kicker">Modul 3</span>
+          <span class="aipool-module-title">Maskinpark &amp; Felsökning</span>
+        </a>
+        <a class="aipool-module-link" href="#modul-4">
+          <span class="aipool-module-kicker">Modul 4</span>
+          <span class="aipool-module-title">Service &amp; Vinterstängning</span>
+        </a>
+      </nav>
+    </header>
+
+    <div class="aqualibra-kpi-grid" style="margin-bottom: var(--space-xl);">
+      <div class="aqualibra-kpi-card aqualibra-kpi-card--primary">
+        <span class="aqualibra-kpi-label">Omsättningskrav</span>
+        <div class="aqualibra-kpi-value">4× / dygn</div>
+        <div class="aqualibra-kpi-desc">Rekommenderat dimensioneringskrav för rent vatten. Minsta branschnorm är 3× per dygn med 24/7-drift.</div>
+      </div>
+      <div class="aqualibra-kpi-card">
+        <span class="aqualibra-kpi-label">Värmepump Bypass</span>
+        <div class="aqualibra-kpi-value">ΔT 2,0 °C</div>
+        <div class="aqualibra-kpi-desc">Målvärde mellan in- och utgående vatten. För högt flöde ger isbildning på förångaren.</div>
+      </div>
+      <div class="aqualibra-kpi-card">
+        <span class="aqualibra-kpi-label">Backspolningsgräns</span>
+        <div class="aqualibra-kpi-value">+0,3 BAR</div>
+        <div class="aqualibra-kpi-desc">Ca 4 PSI tryckökning över rent utgångsvärde — eller var 7–14:e dag. Ej vid klor &gt; 3 ppm.</div>
+      </div>
+      <div class="aqualibra-kpi-card">
+        <span class="aqualibra-kpi-label">Vattenbalans (Drift)</span>
+        <div class="aqualibra-kpi-value">pH 7,2–7,6</div>
+        <div class="aqualibra-kpi-desc">Fritt klor 1–3 ppm (ca 1 ppm vid saltklorinator). Vinterstäng först under +10 °C.</div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT FLOW -->
+    <main class="main-flow">
+
+      <!-- =========================================================
+           MODUL 1: SYSTEMÖVERSIKT & FLÖDESSCHEMA
+           ========================================================= -->
+      <section id="modul-1" class="module-section">
+        <span class="mono-label">Modul 1 · Hydraulisk ordning &amp; dimensionering</span>
+        <h2 class="section-title">Systemöversikt &amp; flödesschema — <strong>rätt ordning i teknikrummet</strong></h2>
+
+        <p>
+          Pumpen är poolens hjärta, men hela cirkulationssystemet bygger på en strikt hydraulisk ordningsföljd. Varje komponent måste skydda nästa steg i kedjan. Klicka på valfri komponent i schemat nedan för att inspektera kulventiler, tryckzoner och monteringskrav.
+        </p>
+
+        <div class="card-wrapper" style="margin-top: var(--space-lg);">
+          <div class="schematic-layout">
+            <!-- INTERACTIVE PIPING SCHEMATIC SVG -->
+            <div class="schematic-box">
+              <span class="mono-label" style="margin-bottom: var(--space-sm);">Interaktivt VVS-schema (Klicka på en zon för teknisk spec)</span>
+              <svg class="schematic-svg" viewBox="0 0 720 470" role="img" aria-label="Flödesschema från pool till teknikrum och tillbaka">
+                <defs>
+                  <marker id="arrow-suction" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--pipe-suction)"/>
+                  </marker>
+                  <marker id="arrow-pressure" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--pipe-pressure)"/>
+                  </marker>
+                  <marker id="arrow-heated" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--pipe-heated)"/>
+                  </marker>
+                  <marker id="arrow-waste" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--pipe-waste)"/>
+                  </marker>
+                </defs>
+
+                <!-- Technical Room Zone Frame -->
+                <rect x="148" y="18" width="554" height="434" fill="var(--surface-container-low)" stroke="var(--outline-variant)" stroke-width="1.5" stroke-dasharray="6 4"/>
+                <text x="162" y="38" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)" font-weight="600">TEKNIKRUM (Ø50 MM PVC-U VÄGGDRAGNING)</text>
+
+                <!-- PIPE CONNECTIONS -->
+                <!-- 1. Suction Pool -> Suction Valves -->
+                <line x1="126" y1="88" x2="178" y2="88" stroke="var(--pipe-suction)" stroke-width="4" marker-end="url(#arrow-suction)"/>
+                <line x1="126" y1="126" x2="178" y2="126" stroke="var(--pipe-suction)" stroke-width="4" marker-end="url(#arrow-suction)"/>
+                <!-- Manifold merge to Pump -->
+                <polyline points="274,88 302,88 302,107 328,107" fill="none" stroke="var(--pipe-suction)" stroke-width="4" marker-end="url(#arrow-suction)"/>
+                <polyline points="274,126 302,126 302,107" fill="none" stroke="var(--pipe-suction)" stroke-width="4"/>
+
+                <!-- 2. Pump -> Filter -->
+                <line x1="464" y1="107" x2="520" y2="107" stroke="var(--pipe-pressure)" stroke-width="4" marker-end="url(#arrow-pressure)"/>
+
+                <!-- 3. Filter -> Waste line -->
+                <polyline points="602,158 602,195 660,195" fill="none" stroke="var(--pipe-waste)" stroke-width="3" stroke-dasharray="5 3" marker-end="url(#arrow-waste)"/>
+                <text x="610" y="187" font-family="var(--font-label)" font-size="10" fill="var(--pipe-waste)">AVLOPP</text>
+
+                <!-- 4. Filter -> Bypass/VP manifold -->
+                <polyline points="562,158 562,238 492,238" fill="none" stroke="var(--pipe-pressure)" stroke-width="4" marker-end="url(#arrow-pressure)"/>
+
+                <!-- Bypass parallel loop & Heat pump -->
+                <line x1="490" y1="238" x2="365" y2="238" stroke="var(--pipe-pressure)" stroke-width="3" stroke-dasharray="4 3"/>
+                <polyline points="465,238 465,295 452,295" fill="none" stroke="var(--pipe-pressure)" stroke-width="4"/>
+                <polyline points="325,295 310,295 310,238" fill="none" stroke="var(--pipe-heated)" stroke-width="4"/>
+
+                <!-- 5. Bypass exit -> Dosing/Salt (ALWAYS LAST) -->
+                <polyline points="365,238 250,238 250,350 282,350" fill="none" stroke="var(--pipe-heated)" stroke-width="4" marker-end="url(#arrow-heated)"/>
+
+                <!-- 6. Dosing -> Return Valve -> Pool Return -->
+                <line x1="472" y1="350" x2="518" y2="350" stroke="var(--pipe-heated)" stroke-width="4" marker-end="url(#arrow-heated)"/>
+                <polyline points="566,386 566,422 126,422" fill="none" stroke="var(--pipe-heated)" stroke-width="4" marker-end="url(#arrow-heated)"/>
+
+                <!-- NODE 1: POOL INTAG (BRÄDDAVLOPP & BOTTENAVLOPP) -->
+                <g class="svg-node is-active" id="node-intake" onclick="selectSchematicNode('intake')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('intake');}" tabindex="0" role="button" aria-label="1. Bräddavlopp och bottenavlopp">
+                  <rect class="node-rect" x="16" y="54" width="110" height="96" fill="var(--background)" stroke="var(--pipe-suction)" stroke-width="2"/>
+                  <text x="24" y="73" font-family="var(--font-label)" font-size="10" fill="var(--pipe-suction)" font-weight="700">1. SUGINTAG</text>
+                  <text x="24" y="92" font-family="var(--font-headline)" font-size="12" fill="var(--on-surface)" font-weight="600">Bräddavlopp</text>
+                  <text x="24" y="107" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Silkorg + NetSkim</text>
+                  <text x="24" y="128" font-family="var(--font-headline)" font-size="12" fill="var(--on-surface)" font-weight="600">Bottenavlopp</text>
+                  <text x="24" y="142" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Markförlagd PEM</text>
+                </g>
+
+                <!-- NODE 2: KULVENTILER SUGSIDA -->
+                <g class="svg-node" id="node-suction-valves" onclick="selectSchematicNode('suction-valves')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('suction-valves');}" tabindex="0" role="button" aria-label="2. Kulventiler sugsida">
+                  <rect class="node-rect" x="180" y="64" width="94" height="84" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
+                  <text x="188" y="81" font-family="var(--font-label)" font-size="10" fill="var(--pipe-suction)" font-weight="700">2. SUGVENTILER</text>
+                  <circle cx="204" cy="100" r="8" fill="var(--pipe-suction)"/>
+                  <text x="218" y="104" font-family="var(--font-body)" font-size="10" fill="var(--on-surface)">Kulventil 1</text>
+                  <circle cx="204" cy="126" r="8" fill="var(--pipe-suction)"/>
+                  <text x="218" y="130" font-family="var(--font-body)" font-size="10" fill="var(--on-surface)">Kulventil 2</text>
+                </g>
+
+                <!-- NODE 3: CIRKULATIONSPUMP -->
+                <g class="svg-node" id="node-pump" onclick="selectSchematicNode('pump')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('pump');}" tabindex="0" role="button" aria-label="3. Cirkulationspump">
+                  <rect class="node-rect" x="332" y="64" width="132" height="84" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
+                  <text x="342" y="82" font-family="var(--font-label)" font-size="10" fill="var(--primary)" font-weight="700">3. PUMP + SILKORG</text>
+                  <text x="342" y="102" font-family="var(--font-headline)" font-size="13" fill="var(--on-surface)" font-weight="600">Cirkulationspump</text>
+                  <text x="342" y="119" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">3–4 omsättningar/dygn</text>
+                  <text x="342" y="134" font-family="var(--font-label)" font-size="10" fill="var(--on-surface-variant)">SILIKONFETT I LOCK</text>
+                </g>
+
+                <!-- NODE 4: SANDFILTER / GLASFILTER -->
+                <g class="svg-node" id="node-filter" onclick="selectSchematicNode('filter')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('filter');}" tabindex="0" role="button" aria-label="4. Sandfilter med centralventil">
+                  <rect class="node-rect" x="524" y="64" width="154" height="94" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
+                  <text x="534" y="82" font-family="var(--font-label)" font-size="10" fill="var(--primary)" font-weight="700">4. RENINGSVERK</text>
+                  <text x="534" y="102" font-family="var(--font-headline)" font-size="13" fill="var(--on-surface)" font-weight="600">Sand- / Glasfilter</text>
+                  <text x="534" y="119" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Centralventil (6 lägen)</text>
+                  <text x="534" y="135" font-family="var(--font-label)" font-size="10" fill="var(--on-surface-variant)">MANOMETER + SIKTGLAS</text>
+                </g>
+
+                <!-- NODE 5: POOLVÄRMEPUMP + 3-VENTILERS BYPASS -->
+                <g class="svg-node" id="node-heatpump" onclick="selectSchematicNode('heatpump')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('heatpump');}" tabindex="0" role="button" aria-label="5. Poolvärmepump med 3-ventilers bypass">
+                  <rect class="node-rect" x="325" y="264" width="128" height="66" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
+                  <text x="334" y="282" font-family="var(--font-label)" font-size="10" fill="var(--pipe-heated)" font-weight="700">5. VÄRMEPUMP</text>
+                  <text x="334" y="300" font-family="var(--font-headline)" font-size="12" fill="var(--on-surface)" font-weight="600">Poolvärmepump</text>
+                  <text x="334" y="316" font-family="var(--font-label)" font-size="10" fill="var(--on-surface-variant)">BYPASS ΔT = 2,0 °C</text>
+                  <!-- 3 bypass valve indicators -->
+                  <circle cx="428" cy="238" r="8" fill="var(--background)" stroke="var(--primary)" stroke-width="2.5"/>
+                  <text x="382" y="224" font-family="var(--font-label)" font-size="9" fill="var(--primary)" font-weight="700">3-VENTILS BYPASS</text>
+                  <circle cx="465" cy="264" r="7" fill="var(--background)" stroke="var(--primary)" stroke-width="2"/>
+                  <circle cx="310" cy="264" r="7" fill="var(--background)" stroke="var(--pipe-heated)" stroke-width="2"/>
+                </g>
+
+                <!-- NODE 6: DOSERING & SALTKLORINATOR (ALLTID SIST!) -->
+                <g class="svg-node svg-node--chem" id="node-dosing" onclick="selectSchematicNode('dosing')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('dosing');}" tabindex="0" role="button" aria-label="6. Doseringsautomatik och saltklorinator alltid sist">
+                  <rect class="node-rect" x="286" y="340" width="186" height="72" fill="var(--background)" stroke="var(--error)" stroke-width="2"/>
+                  <text x="296" y="357" font-family="var(--font-label)" font-size="10" fill="var(--error)" font-weight="700">6. ALLTID SIST FÖRE INLOPP</text>
+                  <text x="296" y="376" font-family="var(--font-headline)" font-size="12" fill="var(--on-surface)" font-weight="600">UV-C / Salt / Dosering</text>
+                  <text x="296" y="393" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Skyddar växlare &amp; pump</text>
+                </g>
+
+                <!-- NODE 7: UTGÅENDE KULVENTIL -> POOLINLOPP -->
+                <g class="svg-node" id="node-return" onclick="selectSchematicNode('return')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('return');}" tabindex="0" role="button" aria-label="7. Utgående kulventil och poolinlopp">
+                  <rect class="node-rect" x="522" y="320" width="144" height="66" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
+                  <text x="532" y="338" font-family="var(--font-label)" font-size="10" fill="var(--pipe-heated)" font-weight="700">7. TRYCKSIDA RETUR</text>
+                  <text x="532" y="356" font-family="var(--font-headline)" font-size="12" fill="var(--on-surface)" font-weight="600">Utgående kulventil</text>
+                  <text x="532" y="372" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Till poolens inlopp</text>
+
+                  <rect x="16" y="388" width="110" height="58" fill="var(--background)" stroke="var(--pipe-heated)" stroke-width="2"/>
+                  <text x="24" y="408" font-family="var(--font-label)" font-size="10" fill="var(--pipe-heated)" font-weight="700">POOLINLOPP</text>
+                  <text x="24" y="425" font-family="var(--font-body)" font-size="10" fill="var(--on-surface)">Rent, värmt vatten</text>
+                </g>
+              </svg>
+
+              <div class="legend-row">
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--pipe-suction);"></span>Sugsida (undertryck)</span>
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--pipe-pressure);"></span>Trycksida (kall/filtrerad)</span>
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--pipe-heated);"></span>Trycksida (uppvärmd/kemi)</span>
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--pipe-waste);"></span>Avloppsledning</span>
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--error);"></span>Korrosionskänslig slutpunkt</span>
+              </div>
+            </div>
+
+            <!-- COMPONENT INSPECTOR OUTPUT -->
+            <div class="inspector-panel" id="schematic-inspector" aria-live="polite">
+              <span class="mono-label" id="insp-zone">ZON 1 · SUGSIDA</span>
+              <h3 class="subhead" id="insp-title" style="margin-top: var(--space-xs);">Bräddavlopp &amp; Bottenavlopp</h3>
+              <p id="insp-summary" style="font-size: 0.9375rem;">
+                Vattnet lämnar poolen genom bräddavloppets silkorg (som fångar löv) och eventuellt bottenavlopp.
+              </p>
+              <ul class="spec-list" id="insp-specs"></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- CRITICAL WARNING: DOSING LAST -->
+        <div class="callout callout--danger" role="note">
+          <i data-lucide="alert-triangle" class="callout-icon" aria-hidden="true"></i>
+          <div>
+            <strong>Kritisk byggregel: Kemi &amp; saltklorinator ALLTID sist på tryckledningen</strong>
+            <p style="margin-top: var(--space-xs); font-size: 0.9375rem;">
+              Saltklorinatorns elektrolyscell, UV-C-aggregat samt injektionsventiler för flytande klor och pH-sänkare får <strong>aldrig</strong> monteras före pump, filter eller poolvärmepump. Högkoncentrerat klor och surt pH-medel fräter annars snabbt sönder värmepumpens värmeväxlare och pumpens axeltätning — särskilt när cirkulationen stannar och kemin står koncentrerad i rören.
+            </p>
+          </div>
+        </div>
+
+        <!-- TWO EMBEDDED SIMULATORS: BYPASS 2°C & CENTRAL VALVE -->
+        <div class="split-grid" style="margin-top: var(--space-xl);">
+          <!-- SIMULATOR A: 3-VENTILERS BYPASS -->
+          <div class="layer">
+            <span class="mono-label">Interaktiv simulator · Värmepumpens shunt</span>
+            <h3 class="subhead" style="margin-top: var(--space-xs);">3-ventilers Bypass &amp; ΔT = 2,0 °C</h3>
+            <p style="font-size: 0.9375rem;">
+              Testa hur bypass-ventilens öppningsgrad styr flödet genom värmepumpen. För högt flöde ger isbildning på förångaren på våren; för lågt flöde löser ut flödesvakten.
+            </p>
+
+            <div class="field-group" style="margin-top: var(--space-md);">
+              <label class="field-label" for="bypass-slider">Bypass-ventilens läge: <span id="bypass-pct-label">45% öppen (shuntad)</span></label>
+              <input class="field-range" id="bypass-slider" type="range" min="0" max="100" value="45" oninput="updateBypassSim(this.value)">
+            </div>
+
+            <div class="btn-row" style="margin-top: var(--space-xs); margin-bottom: var(--space-md);">
+              <button type="button" class="btn btn--ghost" onclick="setBypassPreset(0)">0% (Fullt flöde)</button>
+              <button type="button" class="btn btn--ghost" onclick="setBypassPreset(45)">45% (Optimalt ΔT 2°C)</button>
+              <button type="button" class="btn btn--ghost" onclick="setBypassPreset(100)">100% (Serviceläge)</button>
+            </div>
+
+            <div class="layer" style="border-left: 3px solid var(--positive);" id="bypass-result-box">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--space-sm);">
+                <span class="mono-label">Beräknad temperaturdiff (ΔT)</span>
+                <strong class="mono-value" style="font-size: 1.375rem;" id="bypass-dt">2,0 °C</strong>
+              </div>
+              <div style="margin-top: var(--space-xs); font-size: 0.875rem; color: var(--on-surface-variant);">
+                Flöde genom värmepump: <strong class="mono-value" id="bypass-vp-flow">55%</strong> · Förbi i bypass: <strong class="mono-value" id="bypass-shunt-flow">45%</strong>
+              </div>
+              <div style="margin-top: var(--space-sm); font-weight: 600;" id="bypass-status-text">
+                Optimal verkningsgrad: ΔT ligger exakt på rekommenderade 2 °C.
+              </div>
+            </div>
+          </div>
+
+          <!-- SIMULATOR B: CENTRALVENTILENS 6 LÄGEN -->
+          <div class="layer">
+            <span class="mono-label">Interaktiv simulator · Sand- &amp; glasfilter</span>
+            <h3 class="subhead" style="margin-top: var(--space-xs);">Centralventilens 6 lägen</h3>
+            <p style="font-size: 0.9375rem;">
+              <strong>Viktig regel:</strong> Stäng alltid av cirkulationspumpen innan handtaget trycks ner och vrids. Välj ett läge för att se flödesväg och driftrutin.
+            </p>
+
+            <div class="btn-row" style="margin-top: var(--space-md); margin-bottom: var(--space-md);">
+              <button type="button" class="btn btn--ghost is-selected" data-valve="filter" onclick="selectValveMode('filter', this)">Filter</button>
+              <button type="button" class="btn btn--ghost" data-valve="backwash" onclick="selectValveMode('backwash', this)">Backwash</button>
+              <button type="button" class="btn btn--ghost" data-valve="rinse" onclick="selectValveMode('rinse', this)">Rinse</button>
+              <button type="button" class="btn btn--ghost" data-valve="waste" onclick="selectValveMode('waste', this)">Waste</button>
+              <button type="button" class="btn btn--ghost" data-valve="recirculate" onclick="selectValveMode('recirculate', this)">Recirculate</button>
+              <button type="button" class="btn btn--ghost" data-valve="closed" onclick="selectValveMode('closed', this)">Closed</button>
+            </div>
+
+            <div class="layer" id="valve-detail-box" style="border-left: 3px solid var(--primary);">
+              <svg id="valve-svg" viewBox="0 0 380 120" style="width: 100%; height: auto; display: block; margin-bottom: var(--space-sm); background: var(--background); border: var(--rule);" aria-hidden="true">
+                <defs>
+                  <marker id="v-arr-blue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)"/>
+                  </marker>
+                  <marker id="v-arr-waste" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--pipe-waste)"/>
+                  </marker>
+                </defs>
+                <!-- Ports -->
+                <rect x="10" y="42" width="64" height="36" fill="var(--surface-container)" stroke="var(--outline)"/>
+                <text x="42" y="64" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--on-surface)" font-weight="600">PUMP</text>
+                <rect x="134" y="16" width="112" height="88" fill="var(--surface-container-low)" stroke="var(--outline)"/>
+                <text x="190" y="34" text-anchor="middle" font-family="var(--font-label)" font-size="9" fill="var(--on-surface-variant)" font-weight="600">FILTERBÄDD</text>
+                <rect x="144" y="42" width="92" height="52" fill="var(--surface-container-high)" stroke="var(--outline-variant)"/>
+                <text x="190" y="72" text-anchor="middle" font-family="var(--font-label)" font-size="9" fill="var(--on-surface-variant)">SAND / GLAS</text>
+                <rect x="306" y="16" width="64" height="36" fill="var(--surface-container)" stroke="var(--outline)"/>
+                <text x="338" y="38" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--on-surface)" font-weight="600">POOL</text>
+                <rect x="306" y="68" width="64" height="36" fill="var(--surface-container)" stroke="var(--outline)"/>
+                <text x="338" y="90" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--pipe-waste)" font-weight="600">AVLOPP</text>
+                <!-- Dynamic route lines -->
+                <g id="valve-svg-paths"></g>
+              </svg>
+              <span class="mono-label" id="valve-route">PUMP → TOPP AV FILTERBÄDD → BOTTEN → POOL</span>
+              <h4 style="font-size: 1.0625rem; margin: var(--space-xs) 0;" id="valve-name">Filter (Normalläge)</h4>
+              <p style="font-size: 0.9375rem; margin: 0;" id="valve-desc">
+                Normal filtreringsdrift. Vattnet pressas uppifrån och ner genom sand- eller glasbädden så partiklar fångas upp innan rent vatten går vidare till värmepump och pool.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- POOL VOLUME & PUMP FLOW CALCULATOR -->
+        <div class="layer--white" style="margin-top: var(--space-xl);">
+          <span class="mono-label">Dimensioneringsverktyg · Pumpkapacitet &amp; dosering</span>
+          <h3 class="subhead" style="margin-top: var(--space-xs);">Beräkna omsättningsflöde för villapool</h3>
+          <p style="font-size: 0.9375rem;">
+            Ange poolens invändiga mått för att räkna ut erforderligt pumpflöde enligt branschnormen (3×/dygn) och Folkpools dimensioneringsstandard (4×/dygn).
+          </p>
+
+          <div class="form-grid" style="margin-top: var(--space-md);">
+            <div class="field-group">
+              <label class="field-label" for="calc-length">Längd (meter)</label>
+              <input class="field-input" id="calc-length" type="number" min="2" max="25" step="0.5" value="8" oninput="updatePoolCalc()">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="calc-width">Bredd (meter)</label>
+              <input class="field-input" id="calc-width" type="number" min="2" max="15" step="0.5" value="4" oninput="updatePoolCalc()">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="calc-depth">Medeldjup (meter)</label>
+              <input class="field-input" id="calc-depth" type="number" min="0.5" max="3" step="0.1" value="1.4" oninput="updatePoolCalc()">
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn--secondary" onclick="setPoolPreset(7, 3.5, 1.4)">3,5×7 m</button>
+              <button type="button" class="btn btn--secondary" onclick="setPoolPreset(8, 4, 1.4)">4×8 m</button>
+              <button type="button" class="btn btn--secondary" onclick="setPoolPreset(10, 5, 1.5)">5×10 m</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" style="margin-top: var(--space-lg);">
+            <div class="kpi-tile">
+              <span class="mono-label">Vattenvolym</span>
+              <div class="kpi-num" id="calc-vol-m3">44,8 m³</div>
+              <div class="kpi-desc" id="calc-vol-l">44 800 liter</div>
+            </div>
+            <div class="kpi-tile">
+              <span class="mono-label">Norm (3× / dygn)</span>
+              <div class="kpi-num" id="calc-flow-3x">5,6 m³/h</div>
+              <div class="kpi-desc" id="calc-flow-3x-l">93 liter/minut kontinuerligt</div>
+            </div>
+            <div class="kpi-tile kpi-tile--primary">
+              <span class="mono-label">Folkpool (4× / dygn)</span>
+              <div class="kpi-num" id="calc-flow-4x">7,5 m³/h</div>
+              <div class="kpi-desc" id="calc-flow-4x-l">124 liter/minut kontinuerligt</div>
+            </div>
+            <div class="kpi-tile">
+              <span class="mono-label">Chockklor (200 g / 10 m³)</span>
+              <div class="kpi-num" id="calc-shock">896 g</div>
+              <div class="kpi-desc">Aktionchock vid algangrepp (ca 9 dl)</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           MODUL 2: RÖR, SLANGAR & KOPPLINGAR
+           ========================================================= -->
+      <section id="modul-2" class="module-section">
+        <span class="mono-label">Modul 2 · Byggregler &amp; monteringsstandard</span>
+        <h2 class="section-title">Rör, slangar &amp; kopplingar — <strong>rätt material på rätt plats</strong></h2>
+
+        <p>
+          Ett tekniskt felfritt teknikrum kräver mekanisk stabilitet och absolut täthet mot både övertryck och vakuum. Fel slang på sugsidan eller slarv vid PVC-limning är de två vanligaste orsakerna till återbesök och garantiärenden.
+        </p>
+
+        <!-- PIPE & HOSE STANDARD TABLE -->
+        <div class="table-wrap" style="margin: var(--space-lg) 0;">
+          <table class="tech-table">
+            <thead>
+              <tr>
+                <th>Rörtyp / Material</th>
+                <th>Tillåten placering</th>
+                <th>Förbud &amp; risker</th>
+                <th>Monteringsregel</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Hårda PVC-U tryckrör (Ø50 mm)</strong></td>
+                <td>Standard inne i hela teknikrummet (sug- och trycksida).</td>
+                <td>Tål ej sättningar i oskyddad mark utan rörelsemöjlighet; ska ej utsättas för stark UV utomhus obehandlat.</td>
+                <td>Klamras rakt mot vägg med rörklammer. Ger minimalt tryckfall och tål både vakuum och tryck.</td>
+              </tr>
+              <tr>
+                <td><strong>Flexibel armerad PVC-slang</strong></td>
+                <td><strong>Endast på trycksidan</strong> (t.ex. korta övergångar eller vid svängar).</td>
+                <td><span class="tag tag--error">FÖRBJUDEN PÅ SUGSIDAN</span> Undertrycket suger ihop slangen invändigt, stryper flödet och skadar pumpen.</td>
+                <td>Limmas med PVC-lim för flexslang/tryck-PVC efter noggrann rengöring med cleaner.</td>
+              </tr>
+              <tr>
+                <td><strong>Rak PEM-slang (PE-rör)</strong></td>
+                <td>Längre markförlagda ledningar mellan poolstomme och teknikrum.</td>
+                <td>Får aldrig vila direkt på vassa sprängstenar eller byggskräp (risk för punktlast och punktering).</td>
+                <td>Förläggs i skyddande bädd av <strong>sand eller stenmjöl</strong>. Skarvas med godkända klämringskopplingar.</td>
+              </tr>
+              <tr>
+                <td><strong>Rostfria detaljer vs armering</strong></td>
+                <td>Inbyggnadsarmaturer i Thermopool (bräddavlopp, inlopp, belysning).</td>
+                <td><span class="tag tag--error">GALVANISK KORROSION</span> Kontakt eller nära avstånd mellan rostfritt och armeringsjärn fräter sönder godset.</td>
+                <td>Håll alltid minst <strong>5 cm fritt avstånd</strong> mellan armeringsjärn och rostfria detaljer.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="asymmetric-grid" style="margin-top: var(--space-xl);">
+          <!-- INTERACTIVE PVC GLUING PROTOCOL -->
+          <div class="layer--white">
+            <span class="mono-label">Arbetsmoment · Trycktät skarv</span>
+            <h3 class="subhead" style="margin-top: var(--space-xs);">PVC-limning i 6 exakta steg</h3>
+            <p style="font-size: 0.9375rem; color: var(--on-surface-variant);">
+              Klicka igenom stegen för att kontrollera verktyg, teknik och härdningstider.
+            </p>
+
+            <div style="margin-top: var(--space-md);" id="glue-steps-list">
+              <div class="step-row is-active-step" data-step="1" onclick="selectGlueStep(1)" style="cursor: pointer;">
+                <div class="step-num">01</div>
+                <div>
+                  <strong>Kapa rakt &amp; fasa röränden</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    Kapa röret vinkelrätt och fasa utsidan ca 15–45° med rörfasare/fil. <em>Varför:</em> En vass kant skrapar bort limmet från muffens vägg när röret trycks in.
+                  </p>
+                </div>
+              </div>
+              <div class="step-row" data-step="2" onclick="selectGlueStep(2)" style="cursor: pointer;">
+                <div class="step-num">02</div>
+                <div>
+                  <strong>Torrprova &amp; markera</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    Kontrollera att vinklar och längder stämmer. Rita ett riktmärke tvärs över skarvlinjen så delarna hamnar rätt direkt.
+                  </p>
+                </div>
+              </div>
+              <div class="step-row" data-step="3" onclick="selectGlueStep(3)" style="cursor: pointer;">
+                <div class="step-num">03</div>
+                <div>
+                  <strong>Rengör med PVC-cleaner / avfettning</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    Torka noggrant av <em>både</em> rörets utsida och muffens insida med PVC-cleaner. Detta avfettar och aktiverar plastytan kemiskt för sammansmältning.
+                  </p>
+                </div>
+              </div>
+              <div class="step-row" data-step="4" onclick="selectGlueStep(4)" style="cursor: pointer;">
+                <div class="step-num">04</div>
+                <div>
+                  <strong>Applicera rikligt med PVC-lim</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    Stryk jämnt i längsgående drag runt både rörände och muff (något tunnare i muffens botten för att minska limvulst invändigt).
+                  </p>
+                </div>
+              </div>
+              <div class="step-row" data-step="5" onclick="selectGlueStep(5)" style="cursor: pointer;">
+                <div class="step-num">05</div>
+                <div>
+                  <strong>Skjut in rakt — UTAN vridning</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    För in röret snabbt till bottenläget utan att vrida. Håll ett lätt mottryck i 15–30 sekunder så fogen inte fjädrar tillbaka. Torka bort överflödigt lim.
+                  </p>
+                </div>
+              </div>
+              <div class="step-row" data-step="6" onclick="selectGlueStep(6)" style="cursor: pointer;">
+                <div class="step-num">06</div>
+                <div>
+                  <strong>Respektera härdningstiden</strong>
+                  <p style="font-size: 0.9375rem; margin-top: var(--space-xs);">
+                    Bräddavloppsdelar får inte belastas inom <strong>12 timmar</strong>. Trycksatta rörledningar i teknikrum kräver <strong>24 timmars härdningstid</strong> innan fullt drifttryck/provtryckning.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- THREADS, SEALS & GREASE RULES -->
+          <div style="display: flex; flex-direction: column; gap: var(--space-md);">
+            <div class="layer">
+              <span class="mono-label">Gängade anslutningar</span>
+              <h3 class="subhead" style="margin-top: var(--space-xs);">Gängtejp &amp; gängtråd — aldrig lim!</h3>
+              <p style="font-size: 0.9375rem;">
+                Manometrar, gängnipplar och adapterkopplingar ska alltid tätas med <strong>gängtejp</strong> (PTFE) eller <strong>gängtråd</strong> i gängriktningen.
+              </p>
+              <ul class="spec-list">
+                <li><strong>Manometer på centralventil:</strong> Lägg endast <strong>2 varv gängtejp</strong> och skruva i försiktigt med <strong>handkraft</strong> — drar du för hårt med nyckel spricker centralventilens plasthus.</li>
+                <li><strong>Förbud mot PVC-lim på gängor:</strong> PVC-lim löser upp plastgängor, låser skarven permanent och tätar inte spalter som tejp/tråd gör.</li>
+              </ul>
+            </div>
+
+            <div class="layer" style="border-left: 3px solid var(--primary);">
+              <span class="mono-label">Packningar &amp; O-ringar</span>
+              <h3 class="subhead" style="margin-top: var(--space-xs);">Endast silikonfett på gummi</h3>
+              <p style="font-size: 0.9375rem;">
+                Innan pumplock, siktglas och unionskopplingar monteras ska spåret rengöras från grus och O-ringen smörjas tunt med <strong>silikonfett</strong>.
+              </p>
+              <ul class="spec-list">
+                <li><strong>Varför aldrig mineralolja/vaselin?</strong> Mineraloljebaserade fetter och spraysmörjmedel (t.ex. 5-56/WD-40) bryter ner EPDM- och nitrilgummi så att packningen sväller, spricker och börjar dra tjuvluft.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           MODUL 3: UTRUSTNING & MASKINPARK
+           ========================================================= -->
+      <section id="modul-3" class="module-section">
+        <span class="mono-label">Modul 3 · Tekniska specifikationer &amp; felsökning</span>
+        <h2 class="section-title">Utrustning &amp; maskinpark — <strong>detaljer och felsökning</strong></h2>
+
+        <p>
+          Välj maskinkategori i inspektorn nedan för att granska installationskrav, gränsvärden och typiska symtom ute hos kund.
+        </p>
+
+        <!-- COMPONENT INSPECTOR TABS -->
+        <div class="layer--white" style="margin-top: var(--space-lg);">
+          <div class="tab-strip" role="tablist" aria-label="Välj utrustningskategori">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" onclick="selectEquipTab('pump', this)">Poolpumpar</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('filter', this)">Filter &amp; Media</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('heatpump', this)">Värmepump</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('dosing', this)">Kemi &amp; Dosering</button>
+          </div>
+
+          <div id="equip-inspector-content" aria-live="polite">
+            <!-- Populated by JS on load and tab switch -->
+          </div>
+        </div>
+
+        <!-- TROUBLESHOOTING MATRIX -->
+        <div style="margin-top: var(--space-xl);">
+          <span class="mono-label">Snabbreferens vid servicebesök</span>
+          <h3 class="subhead" style="margin-top: var(--space-xs); margin-bottom: var(--space-md);">Felsökningsmatris för montörer</h3>
+          <div class="table-wrap">
+            <table class="tech-table">
+              <thead>
+                <tr>
+                  <th>Symptom i pool / teknikrum</th>
+                  <th>Sannolik teknisk orsak</th>
+                  <th>Åtgärd på plats</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Ständiga luftbubblor ur inloppen</strong></td>
+                  <td>Otät anslutning på <em>sugsidan</em> (före pump, inkommande nippel eller pumplockets O-ring).</td>
+                  <td>Kontrollera och rengör pumplockets O-ring, smörj med silikonfett. Kontrollera dräneringspluggar och sugunion.</td>
+                </tr>
+                <tr>
+                  <td><strong>Värmepump isar igen på våren</strong></td>
+                  <td>För <em>högt</em> vattenflöde genom värmeväxlaren (ΔT &lt; 2 °C).</td>
+                  <td>Öppna bypass-ventilen något så mer vatten shuntas förbi, tills tempdiffen stabiliseras på exakt 2 °C.</td>
+                </tr>
+                <tr>
+                  <td><strong>Värmepump slår av (flödesvakt)</strong></td>
+                  <td>För <em>lågt</em> flöde p.g.a. igensatt filter, full silkorg eller för öppen bypass.</td>
+                  <td>Töm silkorg/NetSkim, backspola sandfiltret, kontrollera att bypass ej släpper förbi allt vatten.</td>
+                </tr>
+                <tr>
+                  <td><strong>Sprucken silkorg i bräddavloppet</strong></td>
+                  <td>NetSkim-filterpåse har satts igen av pollen och inte tömts dagligen.</td>
+                  <td>Byt silkorg och instruera kunden att tömma NetSkim dagligen under intensiva pollenveckor.</td>
+                </tr>
+                <tr>
+                  <td><strong>Stickande klorlukt &amp; irriterade ögon</strong></td>
+                  <td>Bundet klor (kloraminer) har bildats; fritt klor har reagerat med föroreningar.</td>
+                  <td>Justera pH nära 7,2 och chockklorera med Aktionchock (200 g/10 m³). Låt täcket vara av minst 30 min.</td>
+                </tr>
+                <tr>
+                  <td><strong>Svårjusterat / svajande pH-värde</strong></td>
+                  <td>För låg alkalinitet i påfyllningsvattnet (t.ex. egen brunn eller surt regnvatten).</td>
+                  <td>Mät och höj alkaliniteten först innan pH-värdet finjusteras till 7,2–7,6.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           MODUL 4: SERVICE & VINTERSTÄNGNING
+           ========================================================= -->
+      <section id="modul-4" class="module-section">
+        <span class="mono-label">Modul 4 · Säsongsavslutning &amp; frostskydd</span>
+        <h2 class="section-title">Service &amp; vinterstängning — <strong>installatörens protokoll</strong></h2>
+
+        <p>
+          En slarvig vinterstängning leder till sprängda värmeväxlare, spruckna centralventiler och frostskadade markrör. Bocka av momenten nedan i takt med att du går igenom anläggningen — din checklista sparas automatiskt.
+        </p>
+
+        <div class="callout callout--warning">
+          <i data-lucide="thermometer-snowflake" class="callout-icon" aria-hidden="true"></i>
+          <div>
+            <strong>+10 °C-regeln: Stäng aldrig för tidigt!</strong>
+            <p style="margin-top: var(--space-xs); font-size: 0.9375rem;">
+              När badsäsongen avslutas och värmepumpen stängts av ska reningsverket och kloreringen fortsätta arbeta tills poolens vattentemperatur sjunker under <strong>+10 °C</strong>. Vinterstängning vid högre temperatur ökar kraftigt risken för algtillväxt under täcket.
+            </p>
+          </div>
+        </div>
+
+        <div class="layer--white" style="margin-top: var(--space-lg);">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-md); margin-bottom: var(--space-md);">
+            <div>
+              <span class="mono-label">Interaktiv arbetsorder · Sparas automatiskt</span>
+              <h3 class="subhead" style="margin-top: var(--space-xs); margin-bottom: 0;">Checklista: Vinterkonservering av teknikrum &amp; rör</h3>
+            </div>
+            <div class="btn-row">
+              <span class="tag" id="checklist-badge">0 / 12 klara</span>
+              <button type="button" class="btn btn--ghost" id="btn-reset-checklist" onclick="resetChecklist(this)">Nollställ checklista</button>
+            </div>
+          </div>
+
+          <div id="winter-checklist-container">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- SPRING START KEY REMINDERS -->
+        <div class="layer" style="margin-top: var(--space-lg);">
+          <span class="mono-label">Inför nästa säsong · Vårstartskontroll</span>
+          <h3 class="subhead" style="margin-top: var(--space-xs);">5 kritiska punkter när anläggningen öppnas igen</h3>
+          <div class="split-grid" style="margin-top: var(--space-md);">
+            <ul class="spec-list" style="margin-top: 0;">
+              <li><strong>1. O-ringar &amp; packningar:</strong> Rengör spår, smörj med silikonfett och byt ut deformerade/spruckna packningar före montering.</li>
+              <li><strong>2. Manometer &amp; ventiler:</strong> Montera manometern med 2 varv gängtejp för handkraft. Kontrollera att ingående/utgående rör på värmepumpen hamnat rätt.</li>
+              <li><strong>3. Temperaturgräns 15 °C:</strong> Starta inte saltklorinatorer som kräver &gt;15 °C och kör inte poolrobot i kallare vatten än 15 °C.</li>
+            </ul>
+            <ul class="spec-list" style="margin-top: 0;">
+              <li><strong>4. Klorvärde före backspolning:</strong> Mät direkt efter uppstart. Är klorhalten &gt;3 ppm (för hög vinterdos) ska filtret <em>inte</em> backspolas förrän värdet sänkts.</li>
+              <li><strong>5. Luftning &amp; prober:</strong> Kalibrera pH-/Redox-sensorer. Kvarstående luftbubblor ur inloppen efter driftstart avslöjar sugsidesläckage.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           MODUL 5: OMFATTANDE MONTÖRSQUIZ
+           ========================================================= -->
+      <section id="modul-5" class="module-section">
+        <span class="mono-label">Modul 5 · Kunskapskontroll i 7 kategorier</span>
+        <h2 class="section-title">Kunskapskontroll — Teknikrum &amp; VVS</h2>
+        <p>
+          Samtliga 28 frågor för teknikrum, rördragning, limning, bypass och vinterstängning finns på den gemensamma sidan för Kunskapskontroll.
+        </p>
+        <div style="margin-top: var(--space-md);">
+          <a class="btn btn--primary" href="../knowledge-check.html?handbook=technical-room">Starta Kunskapskontroll (Teknikrum) →</a>
+        </div>
+      </section>
+
+      <!-- SOURCE ATTRIBUTION FOOTER -->
+      <footer style="padding-top: var(--space-md); border-top: var(--rule); color: var(--on-surface-variant); font-size: 0.875rem;">
+        <span class="mono-label" style="margin-bottom: var(--space-xs);">Källgrund &amp; teknisk referens</span>
+        Sammanställd utifrån Folkpools Poolvårdsguide (vattenkvalitet, cirkulationssystem, reningsverk, poolvärmepump, vårstart och vinterstängning), monteringsanvisningar för Thermopool (bräddavlopp, belysningsnisch och armeringsavstånd) samt branschpraxis för PVC-U och markförlagd VVS.
+      </footer>
+
+    </main>
+  </div>
+
+  <api-shim></api-shim>
+  <script>
+    /* =========================================================================
+       DATA MODELS (All string literals use backticks for defensive escaping)
+       ========================================================================= */
+
+    const SCHEMATIC_NODES = {
+      'intake': {
+        zone: `ZON 1 · SUGSIDA (POOL -> TEKNIKRUM)`,
+        title: `Bräddavlopp & Bottenavlopp`,
+        danger: false,
+        summary: `Poolvattnet sugs ut via bräddavloppet (skimmern) med silkorg samt eventuellt bottenavlopp. I bräddavloppet kan en NetSkim-filterpåse placeras för att skona sandfiltret.`,
+        specs: [
+          `<strong>Rörtyp i mark:</strong> Rak PEM-slang i bädd av sand/stenmjöl eller hård PVC-U. Aldrig vassa stenar mot röret.`,
+          `<strong>Bräddavlopp i Thermopool:</strong> Limmas med PVC-lim (12 h torktid före belastning/röranslutning).`,
+          `<strong>Galvanisk korrosion:</strong> Rostfria inbyggnadsarmaturer måste hålla minst 5 cm avstånd från stommens armering.`,
+          `<strong>Skötselregel:</strong> Kontrollera och töm silkorg (samt NetSkim dagligen i pollentider) så korgen inte spricker.`
+        ]
+      },
+      'suction-valves': {
+        zone: `ZON 2 · SUGSIDA VID VÄGGINTAG`,
+        title: `Kulventiler på sugsida`,
+        danger: false,
+        summary: `Varje inkommande sugledning ska ha en egen kulventil direkt vid inträdet i teknikrummet innan de går ihop mot pumpen.`,
+        specs: [
+          `<strong>Funktion:</strong> Möjliggör avstängning av vattnet när pumpens silkorg ska tömmas (kritiskt om teknikrummet ligger under poolens vattenyta).`,
+          `<strong>Balansering:</strong> Separata ventiler låter dig reglera sugfördelningen mellan bräddavlopp och bottenavlopp.`,
+          `<strong>Slangförbud:</strong> Använd endast hårda Ø50 mm PVC-U-rör här — flexibel slang på sugsidan riskerar att sugas ihop av undertrycket.`
+        ]
+      },
+      'pump': {
+        zone: `ZON 3 · SUG- TILL TRYCKÖVERGÅNG`,
+        title: `Cirkulationspump med silkorg`,
+        danger: false,
+        summary: `Pumpens uppgift är att omsätta hela poolens vattenvolym minst 3–4 gånger per dygn med kontinuerlig 24/7-drift.`,
+        specs: [
+          `<strong>Placering över vattenytan:</strong> Pumphuset måste fyllas med vatten (priming) före start så axeltätningen inte bränns. Backventil kan krävas på sugsidan.`,
+          `<strong>Varvtalsstyrning:</strong> Sänkt varvtal minskar elförbrukningen kraftigt, sänker ljudnivån och förbättrar filtreringen genom sandbädden.`,
+          `<strong>O-ring i pumplock:</strong> Rengör från grus och smörj endast med silikonfett. Aldrig mineralolja/vaselin!`,
+          `<strong>Felsökning:</strong> Kvarstående luftbubblor ur inloppen = otäthet på sugsidan (pumplock, plugg eller koppling före pumpen).`
+        ]
+      },
+      'filter': {
+        zone: `ZON 4 · TRYCKSIDA (MEKANISK RENING)`,
+        title: `Sand- / Glasfilter & Centralventil`,
+        danger: false,
+        summary: `Filtrerar bort finare partiklar som passerat silkorgen. Centralventilen styr flödet mellan filtrering, backspolning och avlopp.`,
+        specs: [
+          `<strong>Backspolningsintervall:</strong> Var 7–14:e dag, eller så snart manometern stigit +0,3 BAR (ca 4 PSI) över rent utgångstryck.`,
+          `<strong>Spärregel:</strong> Backspola aldrig när klorvärdet överstiger 3 ppm (sänk med Antiklor först).`,
+          `<strong>Manometermontage:</strong> 2 varv gängtejp och skruva för hand så centralventilens plastgänga inte spricker.`,
+          `<strong>Filtermedia:</strong> Filtersand byts vart 5–8:e år vid klordrift; filterglas (AFM) ger finare rening och längre livslängd.`
+        ]
+      },
+      'heatpump': {
+        zone: `ZON 5 · TRYCKSIDA (UPPVÄRMNING)`,
+        title: `Poolvärmepump med 3-ventilers Bypass`,
+        danger: false,
+        summary: `Värmepumpen kopplas alltid parallellt via en 3-ventilers bypass efter filtret, så att vattnet redan är mekaniskt renat när det når värmeväxlaren.`,
+        specs: [
+          `<strong>Injustering (ΔT):</strong> Justera bypass-ventilen tills temperaturskillnaden mellan in- och utgående vatten är exakt 2,0 °C i uppvärmningsfas.`,
+          `<strong>För högt flöde:</strong> Förångaren isar igen på våren och maskinen går i upprepad avfrostning.`,
+          `<strong>För lågt flöde:</strong> Flödesvakten löser ut och värmepumpen stänger av.`,
+          `<strong>Luftkrav vid placering:</strong> Minst 3 m fritt framför fläkten, 70 cm på sidorna och minst 50 cm bakom. Får aldrig byggas in.`
+        ]
+      },
+      'dosing': {
+        zone: `ZON 6 · SIST PÅ TRYCKLEDNINGEN`,
+        title: `Doseringsautomatik, Saltklorinator & UV-C`,
+        danger: true,
+        summary: `Desinfektion och pH-justering måste ALLTID sitta absolut sist på tryckledningen före poolinloppen — aldrig före filter eller värmepump!`,
+        specs: [
+          `<strong>Korrosionsskydd:</strong> Förhindrar att högkoncentrerat fritt klor och surt pH-medel fräter sönder värmepumpens värmeväxlare och pumpens axeltätning.`,
+          `<strong>Temperaturgräns:</strong> Vissa saltklorinatorer fungerar ej under 15 °C och bör inte startas förrän vattnet passerat 15 °C.`,
+          `<strong>Prober & kontroll:</strong> Kalibrera pH-/Redox-sensorer vid varje vårstart och kontrollmät alltid manuellt varje vecka.`,
+          `<strong>Kemikaliesäkerhet:</strong> Dunkar med flytande klor och syra måste stå i separata invallningskärl — blandning bildar giftig klorgas.`
+        ]
+      },
+      'return': {
+        zone: `ZON 7 · TRYCKSIDA -> POOLINLOPP`,
+        title: `Utgående kulventil & Returledning`,
+        danger: false,
+        summary: `Avstängningsventil precis innan det renade, uppvärmda och desinficerade vattnet lämnar teknikrummet mot poolens inlopp.`,
+        specs: [
+          `<strong>Serviceisolation:</strong> Tillsammans med sugventilerna kan hela teknikrummet stängas av från poolen vid komponentbyte eller tryckprovning.`,
+          `<strong>Rörstandard:</strong> Ø50 mm PVC-U inne i teknikrummet, övergång till markförlagd PEM-slang eller godkänd tryckslang ut till inloppen.`,
+          `<strong>Gängor:</strong> Täta eventuella gängade nipplar med gängtejp eller gängtråd — aldrig PVC-lim på gängor.`
+        ]
+      }
+    };
+
+    const VALVE_MODES = {
+      'filter': {
+        route: `PUMP → TOPP AV FILTERBÄDD → BOTTEN → POOL`,
+        name: `Filter (Normalläge)`,
+        desc: `Normal filtreringsdrift. Vattnet pressas uppifrån och ner genom sand- eller glasbädden så partiklar fångas upp innan rent vatten går vidare till värmepump och pool.`
+      },
+      'backwash': {
+        route: `PUMP → BOTTEN AV FILTERBÄDD (BAKLÄNGES) → AVLOPP`,
+        name: `Backwash (Backspolning)`,
+        desc: `Vattnet leds baklänges nerifrån och upp genom filterbädden för att lyfta och spola ut smuts i avloppet. Kör 1–2 minuter tills vattnet blir klart i siktglaset. Avsluta alltid med Rinse.`
+      },
+      'rinse': {
+        route: `PUMP → TOPP AV FILTERBÄDD → BOTTEN → AVLOPP`,
+        name: `Rinse (Renspolning)`,
+        desc: `Körs i ca 20 sekunder direkt efter Backwash. Packar tillbaka sand-/glasbädden och spolar ut kvarvarande grumligt vatten i avloppet så det inte trycks ut i poolen vid start av Filter.`
+      },
+      'waste': {
+        route: `PUMP → DIREKT TILL AVLOPP (FÖRBI FILTERBÄDD)`,
+        name: `Waste (Tömning / Avlopp)`,
+        desc: `Leder vattnet förbi filterbädden rakt ut i avloppet. Används vid sänkning av vattennivån (t.ex. inför vinterstängning) eller vid kraftig algdammsugning där smutsen ej ska in i sanden.`
+      },
+      'recirculate': {
+        route: `PUMP → CENTRALVENTIL → DIREKT TILL POOL (FÖRBI BÄDD)`,
+        name: `Recirculate (Cirkulera)`,
+        desc: `Vattnet passerar genom ventilen utan att gå ner i sandbädden. Används vid vårstart för att snabbt få igång flödet, eller vid kemikalieblandning utan filterpåverkan.`
+      },
+      'closed': {
+        route: `ALLT FLÖDE STÄNGT (VARNING: KÖR ALDRIG PUMPEN!)`,
+        name: `Closed (Stängt läge)`,
+        desc: `Stänger samtliga portar i centralventilen. Används endast kortvarigt vid service när pumpen är helt avstängd och strömlös. Att starta pumpen mot läge Closed kan spränga filter eller rör.`
+      }
+    };
+
+    const EQUIP_TABS = {
+      'pump': {
+        label: `Komponentinspektor · Cirkulationspumpar`,
+        title: `Dimensionering, luftning & varvtalsstyrning`,
+        cards: [
+          {
+            head: `Dimensionering & Drift`,
+            body: `Reningsverket måste klara minst 3 omsättningar/dygn enligt norm; Folkpool dimensionerar för minst 4 omsättningar/dygn. Låt pumpen gå dygnet runt (24/7) så värmepump, UV-C och dosering fungerar utan avbrott.`
+          },
+          {
+            head: `Placering över vs under vattenyta`,
+            body: `Står pumpen över vattenlinjen måste pumphuset fyllas med vatten före start (priming) och sugsidan vara 100% vakuumtät. Står den under vattenlinjen är avstängningsventiler på sug- och trycksida ett krav inför tömning av silkorg.`
+          },
+          {
+            head: `Varvtalsstyrning & Kavitation`,
+            body: `Lägre varvtal ger lägre strömförbrukning, tystare drift och bättre filtrering i sanden. Skramlande/väsande ljud (kavitation) orsakas av igensatt silkorg, halvstängd sugventil eller kollapsad sugslang.`
+          },
+          {
+            head: `Pumplock & Axeltätning`,
+            body: `Rengör spåret och smörj pumplockets O-ring med silikonfett (aldrig mineralolja). Torr gång i mer än några sekunder bränner den mekaniska axeltätningen.`
+          }
+        ]
+      },
+      'filter': {
+        label: `Komponentinspektor · Sandfilter & Glasfilter`,
+        title: `Filtermedia, manometeravläsning & backspolning`,
+        cards: [
+          {
+            head: `Filtersand vs Filterglas (AFM)`,
+            body: `Klassisk filtersand ska bytas vart 5–8:e år vid klordrift. Filterglas har längre hållbarhet, motverkar biofouling/kanalisering i bädden och ger högre filtreringseffekt.`
+          },
+          {
+            head: `Tryckökning +0,3 BAR (4 PSI)`,
+            body: `Notera trycket på manometern direkt efter backspolning. När trycket stigit med 0,3 BAR (ca 4 PSI) har bädden samlat smuts och måste backspolas (normalt var 7–14:e dag, oftare under pollenperiod).`
+          },
+          {
+            head: `Klorregel vid backspolning`,
+            body: `Backspola aldrig om klorhalten i poolen överstiger 3 ppm. Vid för hög klorhalt efter chockklorering måste värdet sjunka naturligt eller sänkas med Antiklor först.`
+          },
+          {
+            head: `Montering av siktglas & manometer`,
+            body: `Vid vårstart: linda två varv gängtejp på manometern och skruva i försiktigt med handkraft. Centralventilens plasthus spricker lätt om du tar i med verktyg.`
+          }
+        ]
+      },
+      'heatpump': {
+        label: `Komponentinspektor · Poolvärmepump`,
+        title: `Luftflöde, 2 °C-shunt & vinterdränering`,
+        cards: [
+          {
+            head: `Placeringskrav för luftflöde`,
+            body: `Till skillnad från husvärmepumpar kräver poolvärmepumpen stort fritt luftflöde: minst 3 meter fritt framför, 70 cm på sidorna och minst 50 cm på baksidan. Får aldrig byggas in eller stå tätt intill buskage.`
+          },
+          {
+            head: `Bypass & exakt ΔT = 2 °C`,
+            body: `Justera bypass-ventilerna så att temperaturskillnaden mellan in- och utgående vatten är 2 °C. För stort flöde får förångaren att isa igen på våren; för lågt flöde löser ut flödesvakten.`
+          },
+          {
+            head: `Startfördröjning & inkoppling`,
+            body: `De flesta poolvärmepumpar har en inbyggd startfördröjning på ca 3 minuter efter att cirkulationen startat. Kontrollera alltid att inlopp och utlopp anslutits i rätt riktning.`
+          },
+          {
+            head: `Vinterdränering av kondensor`,
+            body: `Stäng av strömmen och dränera värmeväxlaren/kondensorn helt på vatten i god tid före frost. Kvarstående vatten i titaniumspiralen orsakar kostsamma frysskador.`
+          }
+        ]
+      },
+      'dosing': {
+        label: `Komponentinspektor · Kemi, Salt & Doseringsautomatik`,
+        title: `Prober, injektionsventiler & säkerhetsinvallning`,
+        cards: [
+          {
+            head: `Placering & Injektionsventiler`,
+            body: `All dosering (saltklorinator, UV-C, pH/klor-injektion) sitter absolut sist på tryckledningen före inloppen. Injektionsventiler måste ha hel backventil så poolvatten ej trycks baklänges.`
+          },
+          {
+            head: `Kalibrering & manuell kontroll`,
+            body: `pH- och Redox-prober ska rengöras och kalibreras inför varje vårstart. Trots automatik ska kunden/montören mäta manuellt (helst fotometer t.ex. PoolLab) varje vecka för att upptäcka avvikelser.`
+          },
+          {
+            head: `Temperaturgräns & cyanursyra`,
+            body: `Starta ej saltklorinator (som kräver >15 °C) i för kallt vatten; sikta på ca 1 ppm fritt klor. Håll koll på cyanursyran vid användning av tablettklor — växla med Aktionchock som saknar cyanursyra.`
+          },
+          {
+            head: `Invallningskärl för dunkar`,
+            body: `Dunkar med flytande klor och syra måste ALLTID stå i separata invallningskärl, väl åtskilda i ventilerat utrymme. Om klor och syra blandas vid läckage bildas livsfarlig klorgas.`
+          }
+        ]
+      }
+    };
+
+    const WINTER_CHECKLIST = [
+      { id: `w1`, phase: `Fas A · Vatten`, title: `Invänta pooltemperatur under +10 °C`, desc: `Kör pump och klorering tills vattnet gått under +10 °C innan stängning.` },
+      { id: `w2`, phase: `Fas A · Vatten`, title: `Kontrollmät pH (7,2–7,6) & klor (1–3 ppm)`, desc: `Stäng aldrig med lågt pH (surt vatten) eller över 3 ppm klor som bleker linern.` },
+      { id: `w3`, phase: `Fas A · Vatten`, title: `Dammsug botten & rengör vattenlinjen`, desc: `Avlägsna löv och organiskt material som annars bryts ner under vintern.` },
+      { id: `w4`, phase: `Fas B · Poolstomme`, title: `Sänk vattennivå & montera vinterpluggar`, desc: `Sänk under inlopp/bräddavlopp eller sätt täta vinterpluggar och istrycksskydd.` },
+      { id: `w5`, phase: `Fas B · Poolstomme`, title: `Demontera/skydda poolbelysning & Jet-Stream`, desc: `Följ respektive manual för lampor och motströmsaggregat.` },
+      { id: `w6`, phase: `Fas C · Rörledningar`, title: `Blås ur sug- och tryckrör med våtdammsugare/kompressor`, desc: `Evakuera stående vatten ur markledningar (lågt lufttryck!) för absolut frostskydd.` },
+      { id: `w7`, phase: `Fas D · Teknikrum`, title: `Töm cirkulationspumpens dräneringspluggar & silkorg`, desc: `Öppna pluggar i pumphus och grovfilterhus; förvara pump frostfritt vid ouppvärmt rum.` },
+      { id: `w8`, phase: `Fas D · Teknikrum`, title: `Öppna sandfiltrets nedre dräneringshuv`, desc: `Låt filtertanken dräneras helt och ställ centralventilen i avlastat läge.` },
+      { id: `w9`, phase: `Fas D · Teknikrum`, title: `Skruva av manometer & siktglas från centralventilen`, desc: `Förvara frostfritt inomhus tillsammans med O-ringar och packningar.` },
+      { id: `w10`, phase: `Fas D · Teknikrum`, title: `Dränera poolvärmepumpens kondensor/värmeväxlare`, desc: `Lossa anslutningar så inget vatten står kvar i växlaren och fryser sönder.` },
+      { id: `w11`, phase: `Fas D · Teknikrum`, title: `Demontera & förvara pH-/Redox-prober fuktigt`, desc: `Sensorer får aldrig frysa eller torka ut — förvaras i kalibrerings-/skyddslösning.` },
+      { id: `w12`, phase: `Fas D · Skydd`, title: `Säkra vinteröverdrag & förvara sommartäcken torrt`, desc: `Skölj, torka och rulla ihop sommaröverdrag; töm ev. PoolGuard-tryckrör och kontrollera snöskydd.` }
+    ];
+
+    const QUIZ_CATEGORIES = [
+      { id: `all`, name: `Alla kategorier` },
+      { id: `slangar`, name: `Slangar & Rör` },
+      { id: `limning`, name: `Kopplingar & Limning` },
+      { id: `pumpar`, name: `Poolpumpar` },
+      { id: `filter`, name: `Filter & Centralventil` },
+      { id: `varmepump`, name: `Värmepumpar & Bypass` },
+      { id: `dosering`, name: `Dosering & Saltklorinator` },
+      { id: `vinter`, name: `Service & Vinterstängning` }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      /* 1. Slangar & Rör */
+      {
+        id: 1, cat: `slangar`, diff: `Grund`,
+        q: `Varför är flexibel armerad PVC-slang förbjuden på cirkulationspumpens sugsida?`,
+        opts: [
+          `Den tål inte poolvattnets normala klorhalt vid direktkontakt`,
+          `Undertrycket vid pumpdrift kan få slangen att sugas ihop och kollapsa, vilket ger kavitation och torrkörning`,
+          `Flexslang har för tjock godstjocklek för att passa i standard 50 mm PVC-muffar`,
+          `Den avger mjukgörare som försämrar kornstorleken i sandfiltret`
+        ],
+        ans: 1,
+        exp: `På sugsidan råder undertryck (vakuum). En flexibel slang kan sugas ihop invändigt eller plattas till av undertryck och marklast, vilket stryper flödet, skapar kavitation och förstör pumpens axeltätning.`
+      },
+      {
+        id: 2, cat: `slangar`, diff: `Montör`,
+        q: `Hur ska rak PEM-slang förläggas i mark mellan pool och teknikrum för att undvika skador över tid?`,
+        opts: [
+          `Direkt i schaktbotten av lera och sprängsten så slangen fixeras hårt`,
+          `Omgiven av en skyddande bädd av sand eller stenmjöl fri från vassa stenar`,
+          `I en öppen ränna fylld med lös cellplast utan kringfyllning`,
+          `Fastbunden med ståltråd direkt mot poolstommens armeringsjärn`
+        ],
+        ans: 1,
+        exp: `Marktryck och tjälrörelser kan trycka vassa stenar rakt igenom PEM-slang. En kringfyllning av sand eller stenmjöl fördelar trycket jämnt och skyddar ledningen.`
+      },
+      {
+        id: 3, cat: `slangar`, diff: `Montör`,
+        q: `Vilken rörtyp och dimension är branschstandard för väggmonterade dragningar inne i ett villapools-teknikrum?`,
+        opts: [
+          `Flexibel armerad slang Ø38 mm fäst med rostfria slangklämmor`,
+          `Hårda tryckrör av PVC-U Ø50 mm klamrade rakt mot vägg`,
+          `Mjuk PEX-slang Ø32 mm för att dämpa vibrationer`,
+          `Elförzinkade stålrör Ø50 mm med gängade vinkelrör`
+        ],
+        ans: 1,
+        exp: `Hårda Ø50 mm PVC-U-tryckrör klamrade på vägg ger raka, stabila dragningar, minimalt tryckfall och säker hantering av både undertryck och övertryck.`
+      },
+      {
+        id: 4, cat: `slangar`, diff: `Mästare`,
+        q: `Vid montering av rostfria inbyggnadsarmaturer (inlopp, belysning, bräddavlopp) i en armerad Thermopool — vilket minsta avstånd måste hållas till armeringsjärnen?`,
+        opts: [
+          `5 mm fogskum emellan räcker som isolering`,
+          `Minst 2 cm, annars krävs extra klortablett`,
+          `Minst 5 cm fritt avstånd för att undvika galvanisk korrosion`,
+          `Armeringen ska najas direkt mot de rostfria armaturerna för jordning`
+        ],
+        ans: 2,
+        exp: `Enligt Thermopool-manualen uppstår galvanisk korrosion om rostfria inbyggnadsarmaturer kommer i kontakt med eller närmare än 5 cm från poolens armering.`
+      },
+
+      /* 2. Kopplingar & Limning */
+      {
+        id: 5, cat: `limning`, diff: `Grund`,
+        q: `Varför ska en kapad PVC-rörände alltid fasas utvändigt innan den limmas in i en muff?`,
+        opts: [
+          `För att limmet ska härda dubbelt så snabbt i fogspalten`,
+          `För att en vass, ofasad rörkant annars skrapar bort limmet från muffens vägg vid insticket`,
+          `För att röret ska kunna vridas ett halvt varv inne i muffen`,
+          `För att sänka vattnets turbulens vid höga flöden`
+        ],
+        ans: 1,
+        exp: `Utan fasning fungerar den vassa röränden som en hyvel och skjuter limmet framför sig in i röret, vilket lämnar fogen torr och orsakar läckage.`
+      },
+      {
+        id: 6, cat: `limning`, diff: `Montör`,
+        q: `Vad är det korrekta förfarandet när du för ihop en rengjord och limmad Ø50 mm PVC-skarv?`,
+        opts: [
+          `Tryck in röret halvvägs och vrid 90 grader för att sprida limmet`,
+          `Skjut in röret rakt till botten utan att vrida, och håll kvar under lätt tryck i 15–30 sekunder`,
+          `Värm muffen med varmluftspistol direkt efter att delarna satts ihop`,
+          `Trycksätt ledningen direkt med 1,5 bar medan limmet fortfarande är mjukt`
+        ],
+        ans: 1,
+        exp: `Att vrida röret efter att limmet applicerats skapar luftkanaler och bryter den begynnande kemiska kallsvetsningen. Skjut in rakt till stopp och håll fast kort så koniciteten inte trycker ut röret.`
+      },
+      {
+        id: 7, cat: `limning`, diff: `Montör`,
+        q: `Hur monterar och tätar du manometern i sandfiltrets centralventil på ett säkert sätt?`,
+        opts: [
+          `Stryk PVC-lim på gängan och dra åt hårt med skiftnyckel`,
+          `Linda ca 2 varv gängtejp och skruva i försiktigt med handkraft så ventilen inte spricker`,
+          `Täta med lin och oljebaserad rörkitt som på värmeelement`,
+          `Smörj gängan med silikonfett utan någon tejp eller tråd`
+        ],
+        ans: 1,
+        exp: `Centralventilens hus är gjutet i plast och spricker lätt vid för mycket tejp eller verktygskraft. 2 varv gängtejp och handkraft gäller — aldrig PVC-lim på gängor.`
+      },
+      {
+        id: 8, cat: `limning`, diff: `Mästare`,
+        q: `Varför får mineraloljebaserat fett, vaselin eller 5-56 aldrig användas på O-ringar i pumplock och unionskopplingar?`,
+        opts: [
+          `Mineralolja löses upp i poolvattnet och skapar kalkavlagringar i värmeväxlaren`,
+          `Petroleumbaserade medel bryter ner gummit så packningen sväller, spricker och tappar tätförmåga`,
+          `Vaselin leder ström och löser ut jordfelsbrytaren`,
+          `Det reagerar explosivt med filtreringsglas`
+        ],
+        ans: 1,
+        exp: `EPDM- och nitrilgummi förstörs kemiskt av mineraloljor. Rengör spår och packning noga och använd enbart silikonfett.`
+      },
+
+      /* 3. Poolpumpar */
+      {
+        id: 9, cat: `pumpar`, diff: `Grund`,
+        q: `Hur många gånger per dygn ska reningsverket kunna omsätta hela poolens vattenvolym enligt norm och Folkpools dimensionering?`,
+        opts: [
+          `Minst 1 gång per dygn nattetid`,
+          `Norm minst 3 gånger per dygn; Folkpool dimensionerar för minst 4 gånger per dygn`,
+          `Minst 8 gånger per dygn vid bruk av värmepump`,
+          `Endast 2 gånger per dygn om poolöverdrag används`
+        ],
+        ans: 1,
+        exp: `Branschnormen för privatpooler är minst 3 omsättningar/dygn och Folkpool dimensionerar för minst 4 omsättningar/dygn med kontinuerlig drift.`
+      },
+      {
+        id: 10, cat: `pumpar`, diff: `Montör`,
+        q: `Ett teknikrum är placerat 50 cm över poolens vattenyta. Vad händer om du startar cirkulationspumpen utan att först vattenfylla grovfilterhuset?`,
+        opts: [
+          `Pumpen suger själv upp vattnet på 5 sekunder oavsett luftficka`,
+          `Pumpen går torr utan vattenkylning, får inte upp vattenpelaren och riskerar att bränna axeltätningen`,
+          `Vattnet trycks baklänges genom sandfiltret`,
+          `Centralventilen växlar automatiskt till Recirculate`
+        ],
+        ans: 1,
+        exp: `En poolpump kyls och tätas av vattnet runt den mekaniska axeltätningen. Vid placering över vattenlinjen måste pumphuset fyllas helt med vatten före start (och sugsidan vara tät).`
+      },
+      {
+        id: 11, cat: `pumpar`, diff: `Montör`,
+        q: `Efter uppstart kommer det hela tiden små luftbubblor ur poolens inlopp som inte avtar efter flera timmars drift. Var sitter läckaget?`,
+        opts: [
+          `På trycksidan efter poolvärmepumpen`,
+          `På sugsidan före pumpen, i pumpens inkommande anslutning eller i pumplockets packning`,
+          `I sandfiltrets avloppsledning`,
+          `I saltklorinatorns cell på grund av för hög salthalt`
+        ],
+        ans: 1,
+        exp: `På trycksidan läcker vatten UT. På sugsidan råder undertryck, så en otät O-ring, dräneringsplugg eller sugunion före pumpen drar IN luft som syns som bubblor i inloppen.`
+      },
+      {
+        id: 12, cat: `pumpar`, diff: `Mästare`,
+        q: `Varför ger en varvtalsstyrd pump på lägre varvtal dygnet runt oftast bättre vattenkvalitet än en fullvarvspump på timer 8 h/dygn?`,
+        opts: [
+          `Kloret är bara aktivt vid flödeshastighet under 0,2 m/s`,
+          `Lägre hastighet genom filterbädden ger effektivare finfiltrering utan att pressa smuts rakt igenom, och 24/7-drift håller värme och desinfektion aktiv till betydligt lägre elförbrukning`,
+          `Lägre varvtal höjer automatiskt alkaliniteten i vattnet`,
+          `Pumpen backspolar sig själv när varvtalet sänks`
+        ],
+        ans: 1,
+        exp: `Hög vattenhastighet kan pressa finare partiklar igenom sandbädden. Varvtalsstyrning ger optimalt filterflöde, minimal elförbrukning och tystare drift dygnet runt.`
+      },
+
+      /* 4. Filter & Centralventil */
+      {
+        id: 13, cat: `filter`, diff: `Grund`,
+        q: `Vad måste du alltid göra innan du vrider centralventilens handtag till ett nytt läge?`,
+        opts: [
+          `Stänga kulventilerna vid bräddavloppet`,
+          `Stänga av cirkulationspumpen (och värmare/utrustning) helt`,
+          `Höja klorhalten över 3 ppm`,
+          `Trycka ner handtaget medan pumpen går på fullt varv`
+        ],
+        ans: 1,
+        exp: `Vrids centralventilen under pumptryck kan packningarna i ventilen slitas loss, krängas ur läge eller skadas av tryckstötar.`
+      },
+      {
+        id: 14, cat: `filter`, diff: `Montör`,
+        q: `Vid vilken tryckökning på manometern jämfört med nybackspolat filter måste sandfiltret backspolas?`,
+        opts: [
+          `När trycket har sjunkit med 0,3 bar`,
+          `När trycket är +0,3 BAR (ca 4 PSI) högre än rent utgångsvärde`,
+          `Först när manometern når 2,5 bar`,
+          `Endast en gång per säsong oavsett tryck`
+        ],
+        ans: 1,
+        exp: `Notera trycket direkt efter backspolning. När smuts i bädden höjt trycket med 0,3 BAR (ca 4 PSI) — eller var 7–14:e dag — är det dags att backspola.`
+      },
+      {
+        id: 15, cat: `filter`, diff: `Montör`,
+        q: `Varför avslutas alltid en Backwash (backspolning) med ca 20 sekunder i läge Rinse (renspolning)?`,
+        opts: [
+          `För att tömma poolen på 20 cm vatten`,
+          `För att packa tillbaka filterbädden och spola ut det sista grumliga vattnet till avloppet innan Filterläget slås på`,
+          `För att skölja värmepumpens värmeväxlare`,
+          `För att spara klor innan pumpen startas`
+        ],
+        ans: 1,
+        exp: `Utan Rinse-steget riskerar du att en puff grumligt restvatten från centralventilen och den uppluckrade bädden spolas rakt tillbaka ut i poolen.`
+      },
+      {
+        id: 16, cat: `filter`, diff: `Mästare`,
+        q: `Vilka två viktiga regler gäller för filtermedia och klorhalt vid backspolning?`,
+        opts: [
+          `Filtersand håller i 25 år och backspolning ska göras precis vid chockklorering`,
+          `Filtersand bör bytas vart 5–8:e år (eller ersättas med filterglas), och man får aldrig backspola vid klorvärde över 3 ppm`,
+          `Filterglas måste bytas varje vår och kräver ingen manometer`,
+          `Man får bara backspola i läge Recirculate`
+        ],
+        ans: 1,
+        exp: `Filtersand rundas av och försämras efter 5–8 år (filterglas håller längre och filtrerar bättre). Backspolning vid >3 ppm klor skadar avlopp/miljö och ska vänta tills kloret sänkts.`
+      },
+
+      /* 5. Värmepumpar & Bypass */
+      {
+        id: 17, cat: `varmepump`, diff: `Grund`,
+        q: `Vilken exakt temperaturskillnad (ΔT) ska bypass-ventilerna ställas in för mellan in- och utgående vatten på en poolvärmepump?`,
+        opts: [
+          `0,5 °C`,
+          `2,0 °C`,
+          `5,5 °C`,
+          `8,0 °C`
+        ],
+        ans: 1,
+        exp: `Flödet genom poolvärmepumpen ska ge en temperaturskillnad på 2 °C mellan in- och utgående vatten under uppvärmningsfasen för optimal verkningsgrad.`
+      },
+      {
+        id: 18, cat: `varmepump`, diff: `Montör`,
+        q: `På våren larmar kunden om att värmepumpens förångare isar igen och maskinen går in i avfrostning upprepade gånger. Vad är orsaken?`,
+        opts: [
+          `För högt vattenflöde genom värmepumpen — öppna bypass-ventilen mer`,
+          `För lågt vattenflöde genom värmepumpen — stäng bypass helt`,
+          `För hög klorhalt i poolen`,
+          `Manometern på sandfiltret visar för lågt tryck`
+        ],
+        ans: 0,
+        exp: `För stort vattenflöde genom värmeväxlaren kyler köldmediet för kraftigt (lägre ΔT än 2 °C), vilket får förångaren att isa igen på våren. Öppna bypass mer för att sänka flödet genom VP.`
+      },
+      {
+        id: 19, cat: `varmepump`, diff: `Montör`,
+        q: `Vilka minsta fria luftavstånd kräver en poolvärmepump enligt Folkpools rekommendationer?`,
+        opts: [
+          `1 m framför, 20 cm på sidorna, 15 cm bakom`,
+          `Minst 3 m fritt framför, 70 cm på sidorna och minst 50 cm på baksidan`,
+          `50 cm fritt runt om i ett ventilerat förråd`,
+          `Endast 30 cm bakom så länge framsidan är öppen`
+        ],
+        ans: 1,
+        exp: `Poolvärmepumpar flyttar mycket stora luftvolymer. Byggs den in eller står för trångt återcirkuleras kall frånluft och verkningsgraden faller drastiskt.`
+      },
+      {
+        id: 20, cat: `varmepump`, diff: `Mästare`,
+        q: `Vad händer med värmepumpen om bypass-ventilen råkar öppnas för mycket så vattenflödet genom värmeväxlaren blir för lågt?`,
+        opts: [
+          `Vattentemperaturen stiger direkt till 40 °C i poolen`,
+          `Värmepumpens flödesvakt slår ifrån och maskinen stannar för att skydda växlaren mot överhettning/frysning`,
+          `Förångaren isar igen omedelbart`,
+          `Centralventilen trycks över i läge Waste`
+        ],
+        ans: 1,
+        exp: `Vid för lågt vattenflöde löser den inbyggda flödesvakten ut och värmepumpen slår av. Samtidigt ger en 3-ventilers bypass möjligheten att helt koppla bort VP för service utan att stoppa poolen.`
+      },
+
+      /* 6. Doseringsautomatik & Saltklorinator */
+      {
+        id: 21, cat: `dosering`, diff: `Grund`,
+        q: `Var i flödesordningen måste saltklorinator, UV-C och automatisk dosering alltid placeras?`,
+        opts: [
+          `Före cirkulationspumpen för bästa omblandning`,
+          `Mellan cirkulationspump och sandfilter`,
+          `Alltid sist på tryckledningen, efter värmepumpen och före poolinloppen`,
+          `Mellan sandfiltret och värmepumpens bypass`
+        ],
+        ans: 2,
+        exp: `Kemisk utrustning ska alltid sitta absolut sist före poolinloppen så att koncentrerat klor eller syra aldrig passerar pump, filter eller värmeväxlare.`
+      },
+      {
+        id: 22, cat: `dosering`, diff: `Montör`,
+        q: `Vilken skada uppstår om en saltklorinator eller klordoserare av misstag monteras före poolvärmepumpen?`,
+        opts: [
+          `Värmepumpen drar mindre el tack vare högre salthalt`,
+          `Högkoncentrerat fritt klor och låg-pH-vatten orsakar extrem korrosion i värmepumpens värmeväxlare`,
+          `Saltvattnet sätter igen sandfilterbädden på några timmar`,
+          `Poolinloppen blir igensatta av saltkristaller`
+        ],
+        ans: 1,
+        exp: `Elektrolyscellen bildar mycket hög klorkoncentration lokalt. Passerar det värmeväxlaren — och särskilt när pumpen står stilla — fräts värmeväxlaren sönder i förtid.`
+      },
+      {
+        id: 23, cat: `dosering`, diff: `Montör`,
+        q: `Vad gäller för saltklorinator och automatiska sensorer (pH/Redox) vid vårstart i kallt vatten (< 15 °C)?`,
+        opts: [
+          `Saltklorinatorn bör köras på maxeffekt i 10 °C och proberna behöver aldrig kalibreras`,
+          `Vissa saltklorinatorer fungerar inte och bör ej startas under 15 °C; dessutom ska sensorer rengöras/kalibreras vid varje vårstart och kompletteras med veckovis manuell mätning`,
+          `Man ska tillsätta extra cyanursyra i saltcellen under 15 °C`,
+          `Redox-prober ska slipas med fint sandpapper före kalibrering`
+        ],
+        ans: 1,
+        exp: `Många saltklorinatorer kräver vattentemperatur över 15 °C, och sensorer driver över tid — de måste kalibreras varje vårstart samt kontrolleras manuellt varje vecka.`
+      },
+      {
+        id: 24, cat: `dosering`, diff: `Mästare`,
+        q: `Hur ska dunkar med flytande klor och syra (pH-minus) placeras i ett teknikrum med doseringsautomatik?`,
+        opts: [
+          `Tätt ihop i samma uppsamlingsbalja så slangarna räcker`,
+          `Alltid i separata invallningskärl, åtskilda från varandra i ventilerat utrymme`,
+          `Utomhus i direkt solljus ovanpå poolvärmepumpen`,
+          `Kopplade till samma ventilationsrör rakt in i pumpens korg`
+        ],
+        ans: 1,
+        exp: `Om flytande klor och syra läcker och blandas sker en våldsam kemisk reaktion som bildar giftig klorgas. Separata invallningskärl och god ventilation är ett absolut säkerhetskrav.`
+      },
+
+      /* 7. Service & Vinterstängning */
+      {
+        id: 25, cat: `vinter`, diff: `Grund`,
+        q: `När på hösten är det rätt tidpunkt att vinterstänga poolen?`,
+        opts: [
+          `Direkt när badsäsongen slutar i augusti oavsett vattentemperatur`,
+          `Först när poolens vattentemperatur sjunkit under +10 °C`,
+          `Först när isen lagt sig tjock i bräddavloppet`,
+          `Samma dag som värmepumpen stängs av, även vid +18 °C`
+        ],
+        ans: 1,
+        exp: `Om poolen stängs när vattnet är varmare än +10 °C fortsätter alger och mikroorganismer att växa under vintertäcket. Håll pump och klorering igång tills tempen passerat under +10 °C.`
+      },
+      {
+        id: 26, cat: `vinter`, diff: `Montör`,
+        q: `Varför är det skadligt att stänga poolen inför vintern med lågt pH (surt vatten) eller kraftigt förhöjd klorhalt?`,
+        opts: [
+          `Lågt pH gör att vattnet kokar vid minusgrader`,
+          `Surt vatten och/eller hög klorhalt under vintervilan skadar metallmaterial och bleker linern`,
+          `Högt klor får sanden att lösa upp sig i tanken`,
+          `Lågt pH gör att vinterpluggarna utvidgas och spränger rören`
+        ],
+        ans: 1,
+        exp: `Under den långa vintervilan utan cirkulation angriper surt eller överklorerat vatten både inbyggnadsdelar och linerns pigment. Justera alltid till 7,2–7,6 och normal klorhalt.`
+      },
+      {
+        id: 27, cat: `vinter`, diff: `Montör`,
+        q: `Vilka åtgärder säkerställer att markrör, filter och värmepump klarar en svensk vinter utan frostsprängning?`,
+        opts: [
+          `Att lämna centralventilen i läge Closed med vatten kvar i värmeväxlaren`,
+          `Att öppna dräneringspluggar på pump, filter och värmeväxlare, demontera manometer/siktglas samt blåsa ur markledningar med våtdammsugare eller lågt kompressortryck innan vinterpluggar sätts`,
+          `Att fylla hela sandfiltret med matolja`,
+          `Att köra pumpen i 5 minuter helt torrt`
+        ],
+        ans: 1,
+        exp: `Allt stående vatten i maskinpark och grunda markrör måste evakueras genom dränering och blåsning, och manometer/siktglas/prober tas in frostfritt.`
+      },
+      {
+        id: 28, cat: `vinter`, diff: `Mästare`,
+        q: `Vid vårstart mäter du vattnet direkt efter att cirkulationen dragit igång och får 4,5 ppm fritt klor. Vilket beslut tar du om backspolning och klorering?`,
+        opts: [
+          `Backspola omedelbart i 5 minuter och dosera sedan 200 g Aktionchock`,
+          `Poolen stängdes med för hög klorhalt; klorera INTE nu och backspola INTE så länge klorvärdet ligger över 3 ppm`,
+          `Tillsätt pH-höjare till pH 8,4 för att binda kloret`,
+          `Starta saltklorinatorn på 100% för att stabilisera värdet`
+        ],
+        ans: 1,
+        exp: `Klorvärde över 3 ppm vid vårstart tyder på för hög klorhalt vid vinterstängningen. Vänta tills kloret sjunker under 1 ppm innan ny klorering, och backspola aldrig över 3 ppm (sänk ev. med Antiklor först).`
+      }
+    ];
+
+    /* =========================================================================
+       APPLICATION STATE (Persisted via window.notebookAppApi)
+       ========================================================================= */
+
+    let appState = {
+      selectedNode: `intake`,
+      bypassPct: 45,
+      valveMode: `filter`,
+      equipTab: `pump`,
+      poolLength: 8,
+      poolWidth: 4,
+      poolDepth: 1.4,
+      checklistDone: [],
+      quizCategory: `all`,
+      quizDifficulty: `all`,
+      quizIndex: 0,
+      quizAnswers: {}
+    };
+
+    async function saveState() {
+      if (window.AIPoolCookies) {
+        window.AIPoolCookies.saveTekState(appState);
+      }
+      if (window.AIPoolNav) {
+        window.AIPoolNav.updateStatus();
+      }
+      try {
+        if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === `function`) {
+          await window.notebookAppApi.setAppState(appState);
+        }
+      } catch (e) {
+        /* ignore persistence error in standalone mode */
+      }
+    }
+
+    function restoreState(saved) {
+      if (saved.selectedNode && SCHEMATIC_NODES[saved.selectedNode]) appState.selectedNode = saved.selectedNode;
+      if (typeof saved.bypassPct === `number`) appState.bypassPct = saved.bypassPct;
+      if (saved.valveMode && VALVE_MODES[saved.valveMode]) appState.valveMode = saved.valveMode;
+      if (saved.equipTab && EQUIP_TABS[saved.equipTab]) appState.equipTab = saved.equipTab;
+      if (typeof saved.poolLength === `number`) appState.poolLength = saved.poolLength;
+      if (typeof saved.poolWidth === `number`) appState.poolWidth = saved.poolWidth;
+      if (typeof saved.poolDepth === `number`) appState.poolDepth = saved.poolDepth;
+      if (Array.isArray(saved.checklistDone)) appState.checklistDone = saved.checklistDone;
+      if (typeof saved.quizCategory === `string`) appState.quizCategory = saved.quizCategory;
+      if (typeof saved.quizDifficulty === `string`) appState.quizDifficulty = saved.quizDifficulty;
+      if (typeof saved.quizIndex === `number`) appState.quizIndex = saved.quizIndex;
+      if (saved.quizAnswers && typeof saved.quizAnswers === `object`) appState.quizAnswers = saved.quizAnswers;
+    }
+
+    /* =========================================================================
+       MODULE 1 HANDLERS: SCHEMATIC, BYPASS, VALVE, POOL CALC
+       ========================================================================= */
+
+    function selectSchematicNode(nodeKey) {
+      const data = SCHEMATIC_NODES[nodeKey];
+      if (!data) return;
+      appState.selectedNode = nodeKey;
+
+      const allNodes = document.querySelectorAll(`.svg-node`);
+      allNodes.forEach(function (n) { n.classList.remove(`is-active`); });
+      const activeEl = document.getElementById(`node-` + nodeKey);
+      if (activeEl) activeEl.classList.add(`is-active`);
+
+      const panel = document.getElementById(`schematic-inspector`);
+      const zoneEl = document.getElementById(`insp-zone`);
+      const titleEl = document.getElementById(`insp-title`);
+      const sumEl = document.getElementById(`insp-summary`);
+      const specsEl = document.getElementById(`insp-specs`);
+
+      if (panel) {
+        if (data.danger) {
+          panel.classList.add(`inspector-panel--danger`);
+        } else {
+          panel.classList.remove(`inspector-panel--danger`);
+        }
+      }
+      if (zoneEl) zoneEl.textContent = data.zone;
+      if (titleEl) titleEl.textContent = data.title;
+      if (sumEl) sumEl.textContent = data.summary;
+      if (specsEl) {
+        specsEl.innerHTML = data.specs.map(function (item) {
+          return `<li>` + item + `</li>`;
+        }).join(``);
+      }
+
+      saveState();
+    }
+
+    function updateBypassSim(val) {
+      const pct = Math.max(0, Math.min(100, Number(val)));
+      appState.bypassPct = pct;
+
+      const slider = document.getElementById(`bypass-slider`);
+      if (slider && Number(slider.value) !== pct) slider.value = pct;
+
+      const pctLabel = document.getElementById(`bypass-pct-label`);
+      const dtEl = document.getElementById(`bypass-dt`);
+      const vpFlowEl = document.getElementById(`bypass-vp-flow`);
+      const shuntFlowEl = document.getElementById(`bypass-shunt-flow`);
+      const statusEl = document.getElementById(`bypass-status-text`);
+      const boxEl = document.getElementById(`bypass-result-box`);
+
+      const vpShare = 100 - pct;
+      let dtDisplay = ``;
+      let statusMsg = ``;
+      let borderToken = `var(--positive)`;
+
+      if (pct >= 95) {
+        dtDisplay = `— (Avstängd)`;
+        statusMsg = `Serviceläge: 100% av vattnet shuntas förbi värmepumpen. VP kan kopplas loss medan poolcirkulationen fortsätter.`;
+        borderToken = `var(--primary)`;
+      } else {
+        const dt = Math.max(1.1, Math.min(4.2, 1.1 + (pct / 45) * 0.9));
+        dtDisplay = dt.toFixed(1).replace(`.`, `,`) + ` °C`;
+        if (dt < 1.6) {
+          statusMsg = `VARNING — För högt flöde genom värmepumpen! Risk för isbildning på förångaren och upprepad avfrostning på våren.`;
+          borderToken = `var(--warning)`;
+        } else if (dt <= 2.4) {
+          statusMsg = `Optimal verkningsgrad: ΔT ligger kring rekommenderade 2,0 °C mellan in- och utgående vatten.`;
+          borderToken = `var(--positive)`;
+        } else {
+          statusMsg = `LARM — För lågt flöde genom värmepumpen! Flödesvakten slår ifrån och värmepumpen stänger av.`;
+          borderToken = `var(--error)`;
+        }
+      }
+
+      if (pctLabel) {
+        pctLabel.textContent = pct === 0 ? `0% (Helt stängd bypass)` : pct === 100 ? `100% (Full bypass / Service)` : pct + `% öppen (shuntad)`;
+      }
+      if (dtEl) dtEl.textContent = dtDisplay;
+      if (vpFlowEl) vpFlowEl.textContent = vpShare + `%`;
+      if (shuntFlowEl) shuntFlowEl.textContent = pct + `%`;
+      if (statusEl) statusEl.textContent = statusMsg;
+      if (boxEl) boxEl.style.borderLeftColor = borderToken;
+
+      saveState();
+    }
+
+    function setBypassPreset(val) {
+      updateBypassSim(val);
+    }
+
+    function selectValveMode(modeKey, btnEl) {
+      const mode = VALVE_MODES[modeKey];
+      if (!mode) return;
+      appState.valveMode = modeKey;
+
+      const btns = document.querySelectorAll(`[data-valve]`);
+      btns.forEach(function (b) { b.classList.remove(`is-selected`); });
+      if (btnEl) {
+        btnEl.classList.add(`is-selected`);
+      } else {
+        const target = document.querySelector(`[data-valve="` + modeKey + `"]`);
+        if (target) target.classList.add(`is-selected`);
+      }
+
+      const routeEl = document.getElementById(`valve-route`);
+      const nameEl = document.getElementById(`valve-name`);
+      const descEl = document.getElementById(`valve-desc`);
+      const boxEl = document.getElementById(`valve-detail-box`);
+
+      if (routeEl) routeEl.textContent = mode.route;
+      if (nameEl) nameEl.textContent = mode.name;
+      if (descEl) descEl.textContent = mode.desc;
+      if (boxEl) {
+        boxEl.style.borderLeft = modeKey === `closed` ? `3px solid var(--error)` : `3px solid var(--primary)`;
+      }
+
+      const svgPaths = document.getElementById(`valve-svg-paths`);
+      if (svgPaths) {
+        const pathMap = {
+          filter: `<polyline points="74,56 120,56 120,38 148,38" fill="none" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/><line x1="190" y1="45" x2="190" y2="84" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/><polyline points="236,84 272,84 272,34 302,34" fill="none" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/>`,
+          backwash: `<polyline points="74,64 120,64 120,84 148,84" fill="none" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/><line x1="190" y1="88" x2="190" y2="48" stroke="var(--pipe-waste)" stroke-width="3" marker-end="url(#v-arr-waste)"/><polyline points="236,42 272,42 272,86 302,86" fill="none" stroke="var(--pipe-waste)" stroke-width="3" marker-end="url(#v-arr-waste)"/>`,
+          rinse: `<polyline points="74,56 120,56 120,38 148,38" fill="none" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/><line x1="190" y1="45" x2="190" y2="84" stroke="var(--pipe-waste)" stroke-width="3" marker-end="url(#v-arr-waste)"/><polyline points="236,86 302,86" fill="none" stroke="var(--pipe-waste)" stroke-width="3" marker-end="url(#v-arr-waste)"/>`,
+          waste: `<polyline points="74,60 110,60 110,112 280,112 280,86 302,86" fill="none" stroke="var(--pipe-waste)" stroke-width="3" marker-end="url(#v-arr-waste)"/>`,
+          recirculate: `<polyline points="74,56 110,56 110,8 272,8 272,34 302,34" fill="none" stroke="var(--primary)" stroke-width="3" marker-end="url(#v-arr-blue)"/>`,
+          closed: `<line x1="88" y1="46" x2="112" y2="74" stroke="var(--error)" stroke-width="4"/><line x1="112" y1="46" x2="88" y2="74" stroke="var(--error)" stroke-width="4"/>`
+        };
+        svgPaths.innerHTML = pathMap[modeKey] || ``;
+      }
+
+      saveState();
+    }
+
+    function selectGlueStep(stepNum) {
+      const steps = document.querySelectorAll(`#glue-steps-list .step-row`);
+      steps.forEach(function (el) {
+        el.classList.toggle(`is-active-step`, Number(el.dataset.step) === Number(stepNum));
+      });
+    }
+
+    function updatePoolCalc() {
+      const lenEl = document.getElementById(`calc-length`);
+      const widEl = document.getElementById(`calc-width`);
+      const depEl = document.getElementById(`calc-depth`);
+      if (!lenEl || !widEl || !depEl) return;
+
+      const L = Math.max(1, Number(lenEl.value) || 8);
+      const W = Math.max(1, Number(widEl.value) || 4);
+      const D = Math.max(0.4, Number(depEl.value) || 1.4);
+
+      appState.poolLength = L;
+      appState.poolWidth = W;
+      appState.poolDepth = D;
+
+      const volM3 = L * W * D;
+      const volL = Math.round(volM3 * 1000);
+      const flow3x = (volM3 * 3) / 24;
+      const flow4x = (volM3 * 4) / 24;
+      const flow3xL = Math.round((flow3x * 1000) / 60);
+      const flow4xL = Math.round((flow4x * 1000) / 60);
+      const shockG = Math.round((volM3 / 10) * 200);
+
+      const m3El = document.getElementById(`calc-vol-m3`);
+      const lEl = document.getElementById(`calc-vol-l`);
+      const f3El = document.getElementById(`calc-flow-3x`);
+      const f3lEl = document.getElementById(`calc-flow-3x-l`);
+      const f4El = document.getElementById(`calc-flow-4x`);
+      const f4lEl = document.getElementById(`calc-flow-4x-l`);
+      const shEl = document.getElementById(`calc-shock`);
+
+      if (m3El) m3El.textContent = volM3.toFixed(1).replace(`.`, `,`) + ` m³`;
+      if (lEl) lEl.textContent = volL.toLocaleString(`sv-SE`) + ` liter`;
+      if (f3El) f3El.textContent = flow3x.toFixed(1).replace(`.`, `,`) + ` m³/h`;
+      if (f3lEl) f3lEl.textContent = flow3xL + ` liter/minut kontinuerligt`;
+      if (f4El) f4El.textContent = flow4x.toFixed(1).replace(`.`, `,`) + ` m³/h`;
+      if (f4lEl) f4lEl.textContent = flow4xL + ` liter/minut kontinuerligt`;
+      if (shEl) shEl.textContent = shockG + ` g`;
+
+      saveState();
+    }
+
+    function setPoolPreset(l, w, d) {
+      const lenEl = document.getElementById(`calc-length`);
+      const widEl = document.getElementById(`calc-width`);
+      const depEl = document.getElementById(`calc-depth`);
+      if (lenEl) lenEl.value = l;
+      if (widEl) widEl.value = w;
+      if (depEl) depEl.value = d;
+      updatePoolCalc();
+    }
+
+    /* =========================================================================
+       MODULE 3 HANDLERS: EQUIPMENT INSPECTOR
+       ========================================================================= */
+
+    function selectEquipTab(tabKey, btnEl) {
+      const data = EQUIP_TABS[tabKey];
+      if (!data) return;
+      appState.equipTab = tabKey;
+
+      const tabs = document.querySelectorAll(`[role="tab"]`);
+      tabs.forEach(function (t) {
+        t.classList.remove(`is-active`);
+        t.setAttribute(`aria-selected`, `false`);
+      });
+
+      if (btnEl) {
+        btnEl.classList.add(`is-active`);
+        btnEl.setAttribute(`aria-selected`, `true`);
+      } else {
+        const idxMap = { pump: 0, filter: 1, heatpump: 2, dosing: 3 };
+        const fallbackBtn = tabs[idxMap[tabKey]];
+        if (fallbackBtn) {
+          fallbackBtn.classList.add(`is-active`);
+          fallbackBtn.setAttribute(`aria-selected`, `true`);
+        }
+      }
+
+      const container = document.getElementById(`equip-inspector-content`);
+      if (container) {
+        const cardsHtml = data.cards.map(function (c) {
+          return `<div class="layer layer--compact"><h4 style="font-size: 1rem; margin-bottom: var(--space-xs);">` + c.head + `</h4><p style="font-size: 0.9375rem; margin: 0;">` + c.body + `</p></div>`;
+        }).join(``);
+
+        container.innerHTML =
+          `<span class="mono-label">` + data.label + `</span>` +
+          `<h3 class="subhead" style="margin-top: var(--space-xs); margin-bottom: var(--space-md);">` + data.title + `</h3>` +
+          `<div class="split-grid">` + cardsHtml + `</div>`;
+      }
+
+      saveState();
+    }
+
+    /* =========================================================================
+       MODULE 4 HANDLERS: WINTER CHECKLIST
+       ========================================================================= */
+
+    function renderChecklist() {
+      const container = document.getElementById(`winter-checklist-container`);
+      if (!container) return;
+
+      container.innerHTML = WINTER_CHECKLIST.map(function (item) {
+        const checked = appState.checklistDone.indexOf(item.id) !== -1;
+        return `<label class="check-item ` + (checked ? `is-done` : ``) + `" for="chk-` + item.id + `">` +
+          `<input type="checkbox" id="chk-` + item.id + `" ` + (checked ? `checked` : ``) + ` onchange="toggleChecklistItem('` + item.id + `', this.checked)">` +
+          `<div>` +
+          `<span class="mono-label">` + item.phase + `</span>` +
+          `<div class="check-title" style="font-weight: 600; margin-top: 2px;">` + item.title + `</div>` +
+          `<div style="font-size: 0.875rem; color: var(--on-surface-variant); margin-top: 2px;">` + item.desc + `</div>` +
+          `</div></label>`;
+      }).join(``);
+
+      updateChecklistCounters();
+    }
+
+    function toggleChecklistItem(id, isChecked) {
+      const idx = appState.checklistDone.indexOf(id);
+      if (isChecked && idx === -1) {
+        appState.checklistDone.push(id);
+      } else if (!isChecked && idx !== -1) {
+        appState.checklistDone.splice(idx, 1);
+      }
+      renderChecklist();
+      saveState();
+    }
+
+    function updateChecklistCounters() {
+      const total = WINTER_CHECKLIST.length;
+      const done = appState.checklistDone.length;
+      const pct = Math.round((done / total) * 100);
+
+      const badge = document.getElementById(`checklist-badge`);
+      const railScore = document.getElementById(`rail-check-score`);
+      const railFill = document.getElementById(`rail-check-fill`);
+
+      if (badge) badge.textContent = done + ` / ` + total + ` klara`;
+      if (railScore) railScore.textContent = done + ` / ` + total;
+      if (railFill) railFill.style.width = pct + `%`;
+    }
+
+    function resetChecklist(btn) {
+      if (btn && btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        btn.textContent = `Klicka igen för att nollställa`;
+        return;
+      }
+      if (btn) {
+        btn.dataset.armed = `false`;
+        btn.textContent = `Nollställ checklista`;
+      }
+      appState.checklistDone = [];
+      renderChecklist();
+      saveState();
+    }
+
+    /* =========================================================================
+       MODULE 5 HANDLERS: CATEGORIZED QUIZ ENGINE
+       ========================================================================= */
+
+    function getFilteredQuestions() {
+      return QUIZ_QUESTIONS.filter(function (q) {
+        const catOk = appState.quizCategory === `all` || q.cat === appState.quizCategory;
+        const diffOk = appState.quizDifficulty === `all` || q.diff === appState.quizDifficulty;
+        return catOk && diffOk;
+      });
+    }
+
+    function selectQuizCategory(catId) {
+      appState.quizCategory = catId;
+      appState.quizIndex = 0;
+      renderQuizAll();
+      saveState();
+    }
+
+    function setQuizDifficulty(diff) {
+      appState.quizDifficulty = diff;
+      appState.quizIndex = 0;
+      renderQuizAll();
+      saveState();
+    }
+
+    function answerQuestion(optIdx) {
+      const filtered = getFilteredQuestions();
+      const q = filtered[appState.quizIndex];
+      if (!q) return;
+
+      appState.quizAnswers[String(q.id)] = optIdx;
+      renderQuizAll();
+      saveState();
+    }
+
+    function prevQuestion() {
+      if (appState.quizIndex > 0) {
+        appState.quizIndex -= 1;
+        renderQuizCard();
+        saveState();
+      }
+    }
+
+    function nextQuestion() {
+      const filtered = getFilteredQuestions();
+      if (appState.quizIndex < filtered.length - 1) {
+        appState.quizIndex += 1;
+        renderQuizCard();
+        saveState();
+      }
+    }
+
+    function resetQuiz(btn) {
+      if (btn && btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        btn.textContent = `Klicka igen för att nollställa`;
+        return;
+      }
+      if (btn) {
+        btn.dataset.armed = `false`;
+        btn.textContent = `Nollställ quiz`;
+      }
+      appState.quizAnswers = {};
+      appState.quizIndex = 0;
+      renderQuizAll();
+      saveState();
+    }
+
+    function renderQuizCategories() {
+      const grid = document.getElementById(`quiz-category-grid`);
+      if (!grid) return;
+
+      grid.innerHTML = QUIZ_CATEGORIES.map(function (cat) {
+        const subset = cat.id === `all`
+          ? QUIZ_QUESTIONS
+          : QUIZ_QUESTIONS.filter(function (q) { return q.cat === cat.id; });
+        let correctCount = 0;
+        let answeredCount = 0;
+        subset.forEach(function (q) {
+          const a = appState.quizAnswers[String(q.id)];
+          if (typeof a === `number`) {
+            answeredCount += 1;
+            if (a === q.ans) correctCount += 1;
+          }
+        });
+        const pct = subset.length > 0 ? Math.round((correctCount / subset.length) * 100) : 0;
+        const isActive = appState.quizCategory === cat.id;
+
+        return `<button type="button" class="mastery-tile ` + (isActive ? `is-active` : ``) + `" onclick="selectQuizCategory('` + cat.id + `')">` +
+          `<div style="font-size: 0.875rem; font-weight: 600;">` + cat.name + `</div>` +
+          `<div class="mono-label" style="margin-top: 2px;">` + correctCount + ` / ` + subset.length + ` rätt (` + answeredCount + ` svar)</div>` +
+          `<div class="mastery-bar"><div class="mastery-fill" style="width: ` + pct + `%;"></div></div>` +
+          `</button>`;
+      }).join(``);
+    }
+
+    function renderQuizCard() {
+      const container = document.getElementById(`quiz-card-container`);
+      if (!container) return;
+
+      const filtered = getFilteredQuestions();
+      if (filtered.length === 0) {
+        container.innerHTML = `<p style="margin: 0;">Inga frågor matchar nuvarande filter för kategori och svårighetsgrad. Välj <strong>Alla nivåer</strong> för att se frågorna.</p>`;
+        return;
+      }
+
+      if (appState.quizIndex >= filtered.length) appState.quizIndex = 0;
+      const q = filtered[appState.quizIndex];
+      const catObj = QUIZ_CATEGORIES.find(function (c) { return c.id === q.cat; });
+      const catName = catObj ? catObj.name : q.cat;
+      const chosen = appState.quizAnswers[String(q.id)];
+      const hasAnswered = typeof chosen === `number`;
+
+      const letters = [`A`, `B`, `C`, `D`];
+      const optsHtml = q.opts.map(function (optText, idx) {
+        let cls = `quiz-option`;
+        let tagHtml = ``;
+        if (hasAnswered) {
+          if (idx === q.ans) {
+            cls += ` is-correct`;
+            tagHtml = `<span class="tag tag--positive" style="margin-left: auto;">RÄTT</span>`;
+          } else if (idx === chosen) {
+            cls += ` is-wrong`;
+            tagHtml = `<span class="tag tag--error" style="margin-left: auto;">DITT SVAR</span>`;
+          }
+        }
+        return `<button type="button" class="` + cls + `" ` + (hasAnswered ? `disabled` : `onclick="answerQuestion(` + idx + `)"`) + `>` +
+          `<span class="opt-letter">` + letters[idx] + `</span>` +
+          `<span>` + optText + `</span>` +
+          tagHtml +
+          `</button>`;
+      }).join(``);
+
+      let feedbackHtml = ``;
+      if (hasAnswered) {
+        const isCorrect = chosen === q.ans;
+        feedbackHtml = `<div class="quiz-feedback ` + (isCorrect ? `quiz-feedback--correct` : `quiz-feedback--wrong`) + `" role="status">` +
+          `<div style="font-weight: 600; margin-bottom: var(--space-xs); color: ` + (isCorrect ? `var(--positive)` : `var(--error)`) + `;">` +
+          (isCorrect ? `Korrekt bedömning!` : `Fel svar — se montörens tekniska förklaring:`) +
+          `</div>` +
+          `<p style="margin: 0; font-size: 0.9375rem;">` + q.exp + `</p>` +
+          `</div>`;
+      }
+
+      container.innerHTML =
+        `<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md);">` +
+        `<div class="btn-row">` +
+        `<span class="tag">` + catName + `</span>` +
+        `<span class="tag tag--neutral">Nivå: ` + q.diff + `</span>` +
+        `</div>` +
+        `<span class="mono-label">FRÅGA ` + (appState.quizIndex + 1) + ` AV ` + filtered.length + `</span>` +
+        `</div>` +
+        `<h3 style="font-size: 1.1875rem; font-weight: 600; margin-bottom: var(--space-lg); line-height: 1.4;">` + q.q + `</h3>` +
+        `<div>` + optsHtml + `</div>` +
+        feedbackHtml;
+
+      const prevBtn = document.getElementById(`btn-prev-q`);
+      const nextBtn = document.getElementById(`btn-next-q`);
+      if (prevBtn) prevBtn.disabled = appState.quizIndex === 0;
+      if (nextBtn) nextBtn.disabled = appState.quizIndex >= filtered.length - 1;
+    }
+
+    function updateQuizSummary() {
+      let totalCorrect = 0;
+      let totalAnswered = 0;
+      QUIZ_QUESTIONS.forEach(function (q) {
+        const a = appState.quizAnswers[String(q.id)];
+        if (typeof a === `number`) {
+          totalAnswered += 1;
+          if (a === q.ans) totalCorrect += 1;
+        }
+      });
+
+      const summaryEl = document.getElementById(`quiz-overall-summary`);
+      const railScore = document.getElementById(`rail-quiz-score`);
+      const railFill = document.getElementById(`rail-quiz-fill`);
+      const pct = Math.round((totalCorrect / QUIZ_QUESTIONS.length) * 100);
+
+      if (summaryEl) {
+        summaryEl.textContent = `TOTALT: ` + totalCorrect + ` RÄTT AV ` + totalAnswered + ` BESVARADE (` + QUIZ_QUESTIONS.length + ` FRÅGOR)`;
+      }
+      if (railScore) railScore.textContent = totalCorrect + ` / ` + QUIZ_QUESTIONS.length;
+      if (railFill) railFill.style.width = pct + `%`;
+    }
+
+    function renderQuizAll() {
+      const diffEl = document.getElementById(`quiz-diff-select`);
+      if (diffEl) diffEl.value = appState.quizDifficulty;
+      renderQuizCategories();
+      renderQuizCard();
+      updateQuizSummary();
+    }
+
+    function exportTrainingReport() {
+      let lines = [
+        `TEKNIKRUM & VVS — UTBILDNINGSRAPPORT POOLMONTÖR`,
+        `====================================================`,
+        ``
+      ];
+      let totalCorrect = 0;
+      let totalAnswered = 0;
+
+      QUIZ_CATEGORIES.forEach(function (cat) {
+        if (cat.id === `all`) return;
+        const subset = QUIZ_QUESTIONS.filter(function (q) { return q.cat === cat.id; });
+        let c = 0;
+        let a = 0;
+        subset.forEach(function (q) {
+          const ans = appState.quizAnswers[String(q.id)];
+          if (typeof ans === `number`) {
+            a += 1;
+            totalAnswered += 1;
+            if (ans === q.ans) {
+              c += 1;
+              totalCorrect += 1;
+            }
+          }
+        });
+        lines.push(cat.name + `: ` + c + ` / ` + subset.length + ` rätt (` + a + ` besvarade)`);
+      });
+
+      lines.push(``);
+      lines.push(`TOTALT QUIZRESULTAT: ` + totalCorrect + ` / ` + QUIZ_QUESTIONS.length + ` rätt (` + totalAnswered + ` besvarade)`);
+      lines.push(`VINTERSTÄNGNINGSPROTOKOLL: ` + appState.checklistDone.length + ` / ` + WINTER_CHECKLIST.length + ` moment avbockade`);
+
+      const content = lines.join(`\n`);
+      if (window.notebookAppApi && typeof window.notebookAppApi.triggerFileDownload === `function`) {
+        window.notebookAppApi.triggerFileDownload({
+          content: content,
+          contentType: `text/plain`,
+          encoding: `UTF-8`,
+          filename: `poolmontor-vvs-rapport.txt`
+        });
+      }
+    }
+
+    /* =========================================================================
+       SCROLL-SPY FOR LEFT TOC RAIL
+       ========================================================================= */
+
+    function initScrollSpy() {
+      const sections = document.querySelectorAll(`.module-section`);
+      const links = document.querySelectorAll(`.toc-link`);
+      if (!(`IntersectionObserver` in window) || sections.length === 0) return;
+
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            const id = entry.target.getAttribute(`id`);
+            links.forEach(function (lnk) {
+              if (lnk.getAttribute(`href`) === `#` + id) {
+                lnk.classList.add(`is-active`);
+              } else {
+                lnk.classList.remove(`is-active`);
+              }
+            });
+          }
+        });
+      }, { rootMargin: `-15% 0px -70% 0px`, threshold: 0.05 });
+
+      sections.forEach(function (sec) { observer.observe(sec); });
+    }
+
+    /* =========================================================================
+       INITIALIZATION
+       ========================================================================= */
+
+    function renderAll() {
+      selectSchematicNode(appState.selectedNode);
+      updateBypassSim(appState.bypassPct);
+      selectValveMode(appState.valveMode);
+      selectEquipTab(appState.equipTab);
+
+      const lenEl = document.getElementById(`calc-length`);
+      const widEl = document.getElementById(`calc-width`);
+      const depEl = document.getElementById(`calc-depth`);
+      if (lenEl) lenEl.value = appState.poolLength;
+      if (widEl) widEl.value = appState.poolWidth;
+      if (depEl) depEl.value = appState.poolDepth;
+      updatePoolCalc();
+
+      renderChecklist();
+      renderQuizAll();
+    }
+
+    async function initApp() {
+      if (window.AIPoolCookies) {
+        const cookieState = window.AIPoolCookies.getTekState();
+        const cookieQuiz = window.AIPoolCookies.getTekQuiz();
+        if (cookieState && typeof cookieState === 'object') {
+          restoreState(cookieState);
+        }
+        if (cookieQuiz && typeof cookieQuiz === 'object') {
+          restoreState(cookieQuiz);
+        }
+      }
+      try {
+        if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
+          const saved = await window.notebookAppApi.getAppState();
+          if (saved && typeof saved === `object`) {
+            restoreState(saved);
+          }
+        }
+      } catch (e) {
+        /* ignore load errors */
+      }
+
+      renderAll();
+      initScrollSpy();
+
+      if (typeof lucide !== `undefined` && typeof lucide.createIcons === `function`) {
+        lucide.createIcons();
+      }
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
+        window.notebookAppApi.notifyAppReady();
+      }
+    }
+
+    document.addEventListener(`DOMContentLoaded`, initApp);
+  </script>
+  <script src="../assets/js/cookies.js"></script>
+  <script src="../assets/js/knowledge-data.js"></script>
+  <script src="../assets/js/search-index.js"></script>
+  <script src="../assets/js/handbook.js"></script>
+  <script src="../assets/js/nav.js?v=20261201a"></script>
+</body>
+</html>

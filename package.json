@@ -1,0 +1,16 @@
+{
+  "name": "aipool",
+  "version": "1.0.0",
+  "description": "**AquaLibra** är en öppen teknisk webbportal med interaktiva handböcker, ritverktyg, kalkylatorer och kunskapskontroll för poolbygge, teknikrum/VVS och vattenkemi. Alla resultat och inställningar lagras lokalt i cookies.",
+  "main": "index.js",
+  "scripts": {
+    "build:css": "npx tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind.css --minify && npx tailwindcss -c tailwind.nopreflight.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind-nopreflight.css --minify"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  }
+}

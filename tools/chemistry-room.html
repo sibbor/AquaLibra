@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AquaLibra | Kemrummet</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201a">
+  <script src="../assets/js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261201b">
+</head>
+
+<body class="bg-canvas text-ink font-sans antialiased">
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <section class="bg-white border border-slate-300 border-t-[6px] border-t-[#162e51] p-5 sm:p-7 mb-6 shadow-sm">
+      <div class="aipool-page-kicker">
+        Verktyg · Vattenkemi &amp; Säsong
+      </div>
+      <h1 class="aipool-page-title">Kemrummet</h1>
+      <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
+        Praktiskt stöd för att ställa in flöden, värmepumps-bypass och klorinator, tolka mätvärden (pH, alkalinitet,
+        fritt/bundet klor) samt följa rätt ordning vid <strong>Våröppning (uppstart)</strong> och
+        <strong>Vinterstängning</strong>.
+      </p>
+      <div class="flex flex-wrap gap-2.5 mt-4">
+        <a href="https://app.folkpool.se/kemikalkylatorn/pool" target="_blank" rel="noopener"
+          class="aipool-ripple inline-flex items-center px-4 py-2 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors">
+          Öppna officiell kemikalkylator (extern) →
+        </a>
+        <a href="../handbooks/technical-room.html"
+          class="aipool-ripple aipool-ripple--dark inline-flex items-center px-4 py-2 bg-white text-[#0b0c0c] border-2 border-[#0b0c0c] font-bold text-sm rounded hover:bg-slate-100 transition-colors">
+          Läs Handbok: Teknikrum
+        </a>
+      </div>
+    </section>
+
+    <!-- 1. VATTENKEMI & FELSÖKNING -->
+    <h2 class="text-xl font-extrabold mt-6 mb-3 pb-2 border-b-2 border-slate-200">1. Vattenkemi &amp; Åtgärdsguide</h2>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+      <section class="bg-white border border-slate-300 p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-vol">Poolvolym (m³)</label>
+          <input id="chem-vol" type="number" min="5" max="150" step="1" value="48"
+            class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-type">Desinfektion</label>
+          <select id="chem-type" class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm bg-white">
+            <option value="chlorine">Klorpuckar / Manuell klorering</option>
+            <option value="salt">Saltklorinator</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-ph">pH-värde (Mål:
+            7,2–7,6)</label>
+          <input id="chem-ph" type="number" min="6.0" max="8.6" step="0.1" value="7.4"
+            class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-alk">Alkalinitet ppm (Mål:
+            80–120)</label>
+          <input id="chem-alk" type="number" min="0" max="250" step="5" value="100"
+            class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-fcl">Fritt klor ppm (Mål: 1–3 /
+            ~1 salt)</label>
+          <input id="chem-fcl" type="number" min="0" max="10" step="0.1" value="1.5"
+            class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="chem-bcl">Bundet klor ppm (Max:
+            0,5)</label>
+          <input id="chem-bcl" type="number" min="0" max="3" step="0.1" value="0.2"
+            class="w-full px-3 py-2 border-2 border-slate-300 rounded text-sm">
+        </div>
+      </section>
+
+      <section id="chem-diagnosis" class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5"></section>
+    </div>
+
+    <!-- 2. FLÖDE, BYPASS & KLORINATOR -->
+    <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 border-b-2 border-slate-200">2. Inställning av Flöde, Bypass &amp;
+      Klorinator</h2>
+    <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white border border-slate-300 border-l-4 border-l-[#0f62fe] p-4 aipool-card-anim">
+        <span class="font-mono text-xs font-bold uppercase text-[#0f62fe]">Omsättning</span>
+        <div class="font-mono text-xl font-bold text-[#162e51] mt-1 tabular" id="chem-flow-kpi">4× / dygn</div>
+        <p class="text-xs sm:text-sm text-slate-600 mt-1" id="chem-flow-sub">Minst 8,0 m³/h vid 24h drift för 48 m³.</p>
+      </div>
+      <div class="bg-white border border-slate-300 p-4 aipool-card-anim">
+        <span class="font-mono text-xs font-bold uppercase text-[#0f62fe]">Värmepump Bypass</span>
+        <div class="font-mono text-xl font-bold text-[#162e51] mt-1 tabular">ΔT = 2,0 °C</div>
+        <p class="text-xs sm:text-sm text-slate-600 mt-1">Justera 3-ventilsbypass så vattnet är ca 2 °C varmare ut än
+          in. För högt flöde kan ge isbildning.</p>
+      </div>
+      <div class="bg-white border border-slate-300 p-4 aipool-card-anim">
+        <span class="font-mono text-xs font-bold uppercase text-[#0f62fe]">Backspolning</span>
+        <div class="font-mono text-xl font-bold text-[#162e51] mt-1 tabular">+0,3 bar</div>
+        <p class="text-xs sm:text-sm text-slate-600 mt-1">Backspola vid +0,3 bar över rent tryck (eller var 7–14:e dag).
+          Aldrig vid klorhalt &gt; 3 ppm.</p>
+      </div>
+      <div class="bg-white border border-slate-300 p-4 aipool-card-anim">
+        <span class="font-mono text-xs font-bold uppercase text-amber-800">Klorinator / Dosering</span>
+        <div class="font-mono text-xl font-bold text-[#162e51] mt-1 tabular">Alltid sist</div>
+        <p class="text-xs sm:text-sm text-slate-600 mt-1">Placeras sist på tryckledningen efter filter &amp; värmepump.
+          Salthalt normalt 3–4 g/l (0,3–0,4 %).</p>
+      </div>
+    </section>
+
+    <!-- 3. SÄSONGSPROTOKOLL: VÅRÖPPNING & VINTERSTÄNGNING -->
+    <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 border-b-2 border-slate-200">3. Säsongsrutiner: Våröppning
+      (Uppstart) &amp; Vinterstängning</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <article class="bg-white border border-slate-300 p-5">
+        <span
+          class="inline-block font-mono text-xs font-bold px-2 py-0.5 bg-emerald-100 text-emerald-900 rounded-sm mb-2">Våröppning
+          / Uppstart</span>
+        <h3 class="text-lg font-bold mb-2">Starta upp poolen på våren</h3>
+        <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-700">
+          <li>Montera tillbaka dräneringspluggar och smörj O-ringar med syrafritt silikonfett.</li>
+          <li>Fyll poolen till mitten av bräddavloppet och ta bort eventuella vinterpluggar.</li>
+          <li>Fyll pumphuset med vatten före start (om pumpen står ovanför vattenytan) och ställ centralventilen på
+            <strong>FILTER</strong>.
+          </li>
+          <li>Starta pumpen, lufta systemet och kontrollera att inga luftbubblor kommer ur inloppen (annars finns
+            läckage på sugsidan).</li>
+          <li>Mät vattnet och justera i rätt ordning: <strong>Alkalinitet (80–120 ppm) → pH (7,2–7,6) →
+              Chockklorering</strong> vid behov.</li>
+          <li>Starta värmepumpen först när flödet är stabilt och justera bypass till <strong>ΔT 2 °C</strong>.</li>
+        </ol>
+      </article>
+
+      <article class="bg-white border border-slate-300 p-5">
+        <span
+          class="inline-block font-mono text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm mb-2">Vinterstängning
+          (&lt; +10 °C)</span>
+        <h3 class="text-lg font-bold mb-2">Frostsäker stängning på hösten</h3>
+        <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-700">
+          <li>Stäng av värmepumpen när badsäsongen avslutas, men <strong>låt reningsverk och klorering gå</strong> tills
+            vattentemperaturen är under <strong>+10 °C</strong>.</li>
+          <li>Justera pH till <strong>7,2–7,6</strong>, backspola filtret rent och tillsätt vintermedel enligt
+            anvisning.</li>
+          <li>Sänk vattennivån under bräddavlopp och inlopp (alternativt montera vinterpluggar och frostskyddsflaska i
+            bräddavloppet).</li>
+          <li>Töm pump, sandfilter (öppna bottenplugg, ställ centralventilen i <strong>WINTER</strong>-läge) och
+            värmepump helt på vatten.</li>
+          <li>Blås ut kvarvarande vatten ur markförlagda rörledningar och förvara lösa prober (pH/Redox) frostfritt.
+          </li>
+        </ol>
+      </article>
+    </div>
+
+    <footer class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
+      <span>AquaLibra · Kemrummet</span>
+      <a href="../index.html" class="font-semibold text-[#0f62fe]">← Tillbaka till översikten</a>
+    </footer>
+  </main>
+
+  <script src="../assets/js/cookies.js"></script>
+  <script src="../assets/js/knowledge-data.js"></script>
+  <script src="../assets/js/search-index.js"></script>
+  <script src="../assets/js/nav.js?v=20261201a"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function diagnose() {
+        var vol = parseFloat(document.getElementById('chem-vol').value) || 48;
+        var type = document.getElementById('chem-type').value;
+        var ph = parseFloat(document.getElementById('chem-ph').value);
+        var alk = parseFloat(document.getElementById('chem-alk').value);
+        var fcl = parseFloat(document.getElementById('chem-fcl').value);
+        var bcl = parseFloat(document.getElementById('chem-bcl').value);
+
+        var flowPerHour = (vol * 4) / 24;
+        document.getElementById('chem-flow-kpi').textContent = (vol * 4) + ' m³ / dygn';
+        document.getElementById('chem-flow-sub').textContent = 'Minst ' + flowPerHour.toFixed(1).replace('.', ',') + ' m³/h vid 24h-drift för ' + vol + ' m³.';
+
+        var cards = [];
+
+        if (alk < 80) {
+          cards.push({
+            level: 'warn',
+            title: 'Låg alkalinitet (' + alk + ' ppm — mål 80–120 ppm)',
+            text: 'Höj alkaliniteten med Alkahöjare INNAN du finjusterar pH. Låg alkalinitet gör att pH-värdet svajar okontrollerat.'
+          });
+        } else if (alk > 120) {
+          cards.push({
+            level: 'warn',
+            title: 'Hög alkalinitet (' + alk + ' ppm — mål 80–120 ppm)',
+            text: 'Sänk alkaliniteten gradvis med pH-Sänk innan du finjusterar pH.'
+          });
+        }
+
+        if (ph < 7.2) {
+          cards.push({
+            level: 'warn',
+            title: 'pH för lågt (' + ph.toFixed(1).replace('.', ',') + ' — mål 7,2–7,6)',
+            text: 'Lågt pH kan ge korrosion på metalldelar/värmeväxlare och svidande ögon. Dosera pH-Höj i små steg och mät igen efter ett par timmar.'
+          });
+        } else if (ph > 7.6) {
+          cards.push({
+            level: 'warn',
+            title: 'pH för högt (' + ph.toFixed(1).replace('.', ',') + ' — mål 7,2–7,6)',
+            text: 'Högt pH gör kloret mycket mindre effektivt och kan ge grumligt vatten/kalkutfällning. Dosera pH-Sänk.'
+          });
+        } else {
+          cards.push({
+            level: 'ok',
+            title: 'pH-värde optimalt (' + ph.toFixed(1).replace('.', ',') + ')',
+            text: 'Inom idealintervallet 7,2–7,6 där desinfektionen verkar som bäst.'
+          });
+        }
+
+        var targetMinCl = type === 'salt' ? 0.8 : 1.0;
+        var targetMaxCl = type === 'salt' ? 1.5 : 3.0;
+        if (fcl < targetMinCl) {
+          cards.push({
+            level: 'warn',
+            title: 'Fritt klor för lågt (' + fcl.toFixed(1).replace('.', ',') + ' ppm)',
+            text: type === 'salt'
+              ? 'Öka produktionen (%) på saltklorinatorn eller kontrollera salthalten (3–4 g/l) och pH.'
+              : 'Öka klordoseringen eller chockklorera. Kontrollera att pH inte ligger för högt.'
+          });
+        } else if (fcl > targetMaxCl) {
+          cards.push({
+            level: 'warn',
+            title: 'Fritt klor högt (' + fcl.toFixed(1).replace('.', ',') + ' ppm)',
+            text: (type === 'salt' ? 'Sänk produktionen på saltklorinatorn. ' : 'Minska klortillförseln. ') + 'Backspola inte sandfiltret förrän klornivån understiger 3 ppm.'
+          });
+        } else {
+          cards.push({
+            level: 'ok',
+            title: 'Fritt klor inom målvärde (' + fcl.toFixed(1).replace('.', ',') + ' ppm)',
+            text: type === 'salt' ? 'Normal nivå för saltklorinator (ca 1 ppm).' : 'Normal nivå för klorpool (1–3 ppm).'
+          });
+        }
+
+        if (bcl > 0.5) {
+          var shockGrams = Math.round((vol / 10) * 200);
+          cards.push({
+            level: 'warn',
+            title: 'Högt bundet klor (' + bcl.toFixed(1).replace('.', ',') + ' ppm — max 0,5 ppm)',
+            text: 'Kloraminer ger stickande klorlukt och irriterade ögon. Justera pH nära 7,2 och chockklorera med ca ' + shockGrams + ' g snabbklor (200 g / 10 m³). Låt pooltäcket vara av så bundet klor vädras ut.'
+          });
+        }
+
+        var container = document.getElementById('chem-diagnosis');
+        container.innerHTML = '<h3 class="text-base font-extrabold mb-1">Rekommenderade åtgärder</h3>';
+        for (var i = 0; i < cards.length; i++) {
+          var c = cards[i];
+          var cls = c.level === 'ok'
+            ? 'bg-emerald-50 border-l-4 border-emerald-700 text-emerald-950'
+            : 'bg-amber-50 border-l-4 border-amber-600 text-amber-950';
+          var div = document.createElement('div');
+          div.className = 'p-3 rounded-r text-sm ' + cls;
+          div.innerHTML = '<strong>' + c.title + ':</strong> ' + c.text;
+          container.appendChild(div);
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        var ids = ['chem-vol', 'chem-type', 'chem-ph', 'chem-alk', 'chem-fcl', 'chem-bcl'];
+        for (var i = 0; i < ids.length; i++) {
+          document.getElementById(ids[i]).addEventListener('input', diagnose);
+          document.getElementById(ids[i]).addEventListener('change', diagnose);
+        }
+        diagnose();
+      });
+    })();
+  </script>
+</body>
+
+</html>

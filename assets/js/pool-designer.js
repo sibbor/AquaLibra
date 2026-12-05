@@ -1,0 +1,5149 @@
+/* ==========================================================================
+   AIPool — Enhetligt 3D WebGL Pool-ritverktyg (2D: Topp, 2D: Sida & 3D)
+   Samtliga kameralägen körs i samma 3D-scen med mjuka kameraanimationer.
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  var CELL_M = 0.25; // 1 cell = 25 cm
+  var tool = 'info'; // 'info' | 'select' | 'pan' | 'block' | 'move' | 'erase' | 'measure' | 'pipe' | 'skimmer' | 'inlet' | 'light' | 'jetstream' | 'stairs'
+  var orientation = 'h'; // 'h' (4x1) | 'v' (1x4)
+  var heightM = 1.5;
+  var showRebarOverlay = false;
+  var showBIrons = true;
+  var showDimensions = true;
+  var activePoolType = 'thermopool'; // 'thermopool' | 'quadra' (framtida stöd)
+  var showComponents = true;
+  var showTechRoom = true;
+  var showMeasures = true;
+  var visibleCourses = 6;
+  var cameraMode = 'top'; // 'top' | 'side' | '3d'
+  var sideIndex = 0; // 0: Syd (+Z), 1: Öst (+X), 2: Nord (-Z), 3: Väst (-X)
+  var topYawIndex = 0;
+  var perspectiveYawIndex = 0;
+  var activePreset = 'rect4x8';
+  var loadedPoolName = null;
+  var isPoolDirty = false;
+  var hasActiveDrawing = false;
+  var isTempModified = false;
+  var autosaveTimer = null;
+  var pendingCamPose = null;
+  var needsRender = true;
+  var needsMeasureProj = true;
+  var cachedWallSegments = null;
+  function requestRender() { needsRender = true; }
+  function invalidateSegmentCache() { cachedWallSegments = null; }
+
+  var hoverPt = null;
+  var hoverCorner = null;
+  var hoverWorld = null;
+  var hoverTarget = null;
+  var blockSeq = 1;
+  var dragState = null;
+  var selectedKeys = {};
+  var selectedEquipIds = {};
+  var selectBox = null;
+  var measureDraft = null;
+  var measurements = [];
+  var measureDrag = null;
+  var measureSeq = 1;
+  var selectedMeasureId = null;
+
+  var pipes = [];
+  var pipeDraft = null;
+  var pipeSeq = 1;
+  var equip = [];
+  var equipSeq = 1;
+  var hatches = [];
+  var hatchSeq = 1;
+  var actionEffects = [];
+  var undoStack = [];
+  var redoStack = [];
+  var isApplyingHistory = false;
+
+  var EQUIP_META = {
+    pump: { label: 'Pump', color: 0x0284c7, hex: '#0284c7', w: 0.45, h: 0.36, d: 0.36, yPort: 0.26 },
+    filter: { label: 'Filter', color: 0x4f46e5, hex: '#4f46e5', w: 0.56, h: 0.72, d: 0.56, yPort: 0.42 },
+    heatpump: { label: 'Värmepump', color: 0xea580c, hex: '#ea580c', w: 0.85, h: 0.65, d: 0.38, yPort: 0.25 },
+    chlorinator: { label: 'Klorinator', color: 0x059669, hex: '#059669', w: 0.38, h: 0.36, d: 0.26, yPort: 0.24 }
+  };
+
+  var cells = {};
+  var selectedModels = {
+    skimmer: 'unik_std',
+    inlet: 'std_50',
+    light: 'flexipure',
+    jetstream: 'pahlen_jet',
+    stairs: 'straight_end'
+  };
+
+  // Persistent Three.js state
+  var three = {
+    initialized: false,
+    renderer: null,
+    scene: null,
+    camera: null,
+    controls: null,
+    worldGroup: null,
+    previewGroup: null,
+    effectGroup: null,
+    fixtureMeshes: [],
+    equipMeshes: [],
+    pipeMeshes: [],
+    centerOffset: { x: 0, z: 0 },
+    anim: null // { startTime, duration, fromPos, toPos, fromTarget, toTarget, fromFov, toFov }
+  };
+
+  function keyOf(x, y) { return x + ',' + y; }
+
+  function getColorHex(typeKey) {
+    if (window.AIPoolRules && window.AIPoolRules.DATABASE[typeKey]) {
+      return window.AIPoolRules.DATABASE[typeKey].colorHex;
+    }
+    return '#162e51';
+  }
+
+  function getBlockFootprint(x, y, orient) {
+    var list = [];
+    for (var i = 0; i < 4; i++) {
+      list.push({ x: orient === 'h' ? x + i : x, y: orient === 'v' ? y + i : y });
+    }
+    return list;
+  }
+
+  function spawnActionEffect(cellPts, colorHex, kind) {
+    if (!three.initialized || !three.effectGroup || !window.THREE) return;
+    var courses = Math.round(heightM / 0.25);
+    var yPos = courses * CELL_M + 0.04;
+    var mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex || '#0f62fe'),
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide
+    });
+    var geo = new THREE.BoxGeometry(CELL_M * 0.95, 0.08, CELL_M * 0.95);
+    var group = new THREE.Group();
+    for (var i = 0; i < cellPts.length; i++) {
+      var w = cellToWorld(cellPts[i].x, cellPts[i].y);
+      var m = new THREE.Mesh(geo, mat);
+      m.position.set(w.x, yPos, w.z);
+      group.add(m);
+    }
+    three.effectGroup.add(group);
+    actionEffects.push({ group: group, mat: mat, kind: kind || 'place', startTime: performance.now(), duration: 320 });
+    requestRender();
+  }
+
+  function placeBlock(x, y, orient) {
+    var pts = getBlockFootprint(x, y, orient);
+    var bid = 'b' + (blockSeq++);
+    var added = [];
+    for (var j = 0; j < pts.length; j++) {
+      var k = keyOf(pts[j].x, pts[j].y);
+      if (!cells[k]) {
+        cells[k] = { x: pts[j].x, y: pts[j].y, blockId: bid, fixture: null };
+        added.push(pts[j]);
+      }
+    }
+    if (added.length > 0) spawnActionEffect(added, '#162e51', 'place');
+    return true;
+  }
+
+  function placeStairBlock(x, y) {
+    var k = keyOf(x, y);
+    var maxCourses = Math.round(heightM / 0.25);
+    if (!cells[k]) {
+      cells[k] = { x: x, y: y, blockId: 'b' + (blockSeq++), fixture: 'stairs', stairCourses: 1, model: selectedModels.stairs };
+    } else if (cells[k].fixture === 'stairs') {
+      var nextH = (cells[k].stairCourses || 1) + 1;
+      cells[k].stairCourses = nextH > maxCourses ? 1 : nextH;
+      cells[k].model = selectedModels.stairs;
+    } else {
+      cells[k].fixture = 'stairs';
+      cells[k].stairCourses = 1;
+      cells[k].model = selectedModels.stairs;
+    }
+    spawnActionEffect([{ x: x, y: y }], getColorHex('stairs'), 'place');
+    return true;
+  }
+
+  function eraseAt(x, y, singleCellOnly) {
+    var k = keyOf(x, y);
+    var c = cells[k];
+    if (!c) return;
+    if (c.fixture) {
+      c.fixture = null;
+      delete c.model;
+      delete selectedKeys[k];
+      spawnActionEffect([{ x: x, y: y }], '#d4351c', 'erase');
+      return;
+    }
+    if (singleCellOnly) {
+      delete cells[k];
+      delete selectedKeys[k];
+      spawnActionEffect([{ x: x, y: y }], '#d4351c', 'erase');
+      return;
+    }
+    var targetBid = c.blockId;
+    var removed = [];
+    var keys = Object.keys(cells);
+    for (var i = 0; i < keys.length; i++) {
+      if (cells[keys[i]].blockId === targetBid) {
+        removed.push({ x: cells[keys[i]].x, y: cells[keys[i]].y });
+        delete cells[keys[i]];
+        delete selectedKeys[keys[i]];
+      }
+    }
+    if (removed.length > 0) spawnActionEffect(removed, '#d4351c', 'erase');
+  }
+
+  function hasSelection() {
+    return Object.keys(selectedKeys).length > 0 || Object.keys(selectedEquipIds).length > 0;
+  }
+
+  function deleteSelectedCells() {
+    var sKeys = Object.keys(selectedKeys);
+    var eIds = Object.keys(selectedEquipIds);
+    if (sKeys.length === 0 && eIds.length === 0) return;
+    pushHistory();
+    var removed = [];
+    for (var i = 0; i < sKeys.length; i++) {
+      if (cells[sKeys[i]]) removed.push({ x: cells[sKeys[i]].x, y: cells[sKeys[i]].y });
+      delete cells[sKeys[i]];
+    }
+    if (eIds.length > 0) {
+      equip = equip.filter(function (q) { return !selectedEquipIds[q.id]; });
+      pipes = pipes.filter(function (pp) { return !selectedEquipIds[pp.sourceKey]; });
+    }
+    if (removed.length > 0) spawnActionEffect(removed, '#d4351c', 'erase');
+    selectedKeys = {};
+    selectedEquipIds = {};
+    selectBox = null;
+    saveToCookie();
+    renderAll(false);
+  }
+
+  function getSkimmerFootprint(x, y) {
+    var hasL = Boolean(cells[keyOf(x - 1, y)]);
+    var hasR = Boolean(cells[keyOf(x + 1, y)]);
+    var hasU = Boolean(cells[keyOf(x, y - 1)]);
+    var hasD = Boolean(cells[keyOf(x, y + 1)]);
+    if (hasR && !hasU && !hasD) return [{ x: x, y: y }, { x: x + 1, y: y }];
+    if (hasL && !hasU && !hasD) return [{ x: x - 1, y: y }, { x: x, y: y }];
+    if (hasD && !hasL && !hasR) return [{ x: x, y: y }, { x: x, y: y + 1 }];
+    if (hasU && !hasL && !hasR) return [{ x: x, y: y - 1 }, { x: x, y: y }];
+    if (hasR) return [{ x: x, y: y }, { x: x + 1, y: y }];
+    if (hasL) return [{ x: x - 1, y: y }, { x: x, y: y }];
+    if (hasD) return [{ x: x, y: y }, { x: x, y: y + 1 }];
+    if (hasU) return [{ x: x, y: y - 1 }, { x: x, y: y }];
+    return [{ x: x, y: y }];
+  }
+
+  function isSkimmerFootprintTooClose(fp) {
+    if (!window.AIPoolRules || !window.AIPoolRules.measureCornerDistanceCm) return false;
+    var info = window.AIPoolRules.getComponentDetails('skimmer', selectedModels.skimmer);
+    var minCm = (info && info.model && info.model.minCornerCm) ? info.model.minCornerCm : 60;
+    for (var i = 0; i < fp.length; i++) {
+      var cell = cells[keyOf(fp[i].x, fp[i].y)];
+      if (cell && window.AIPoolRules.measureCornerDistanceCm(cell, cells) < minCm) return minCm;
+    }
+    return false;
+  }
+
+  function placeFixtureAt(x, y, fixType) {
+    var k = keyOf(x, y);
+    var c = cells[k];
+    if (!c) return false;
+    if (fixType === 'skimmer') {
+      var fp = getSkimmerFootprint(x, y);
+      var allSame = true;
+      for (var i = 0; i < fp.length; i++) {
+        var fc = cells[keyOf(fp[i].x, fp[i].y)];
+        if (!fc || fc.fixture !== 'skimmer') { allSame = false; break; }
+      }
+      for (var j = 0; j < fp.length; j++) {
+        var tc = cells[keyOf(fp[j].x, fp[j].y)];
+        if (tc) {
+          tc.fixture = allSame ? null : 'skimmer';
+          if (allSame) delete tc.model;
+          else tc.model = selectedModels.skimmer;
+        }
+      }
+      spawnActionEffect(fp, allSame ? '#d4351c' : getColorHex('skimmer'), allSame ? 'erase' : 'place');
+      var warnEl = document.getElementById('d2-save-status');
+      if (!allSame && warnEl) {
+        var minReq = isSkimmerFootprintTooClose(fp);
+        if (minReq) {
+          warnEl.textContent = '⚠️ Varning: Bräddavlopp placerat närmare hörn än ' + minReq + ' cm!';
+          warnEl.className = 'text-xs font-bold text-red-700 ml-auto';
+        }
+      }
+      return true;
+    }
+    var removing = c.fixture === fixType;
+    c.fixture = removing ? null : fixType;
+    if (removing) delete c.model;
+    else c.model = selectedModels[fixType];
+    spawnActionEffect([{ x: x, y: y }], removing ? '#d4351c' : getColorHex(fixType), removing ? 'erase' : 'place');
+    return true;
+  }
+
+  function addRectWithBlocks(x0, y0, innerW, innerH) {
+    var x1 = x0 + innerW + 1;
+    var y1 = y0 + innerH + 1;
+    for (var x = x0; x <= x1; x += 4) {
+      var span = Math.min(4, x1 - x + 1);
+      var bidTop = 'b' + (blockSeq++);
+      var bidBot = 'b' + (blockSeq++);
+      for (var i = 0; i < span; i++) {
+        cells[keyOf(x + i, y0)] = { x: x + i, y: y0, blockId: bidTop, fixture: null };
+        cells[keyOf(x + i, y1)] = { x: x + i, y: y1, blockId: bidBot, fixture: null };
+      }
+    }
+    for (var y = y0 + 1; y < y1; y += 4) {
+      var spanY = Math.min(4, y1 - y);
+      var bidL = 'b' + (blockSeq++);
+      var bidR = 'b' + (blockSeq++);
+      for (var j = 0; j < spanY; j++) {
+        cells[keyOf(x0, y + j)] = { x: x0, y: y + j, blockId: bidL, fixture: null };
+        cells[keyOf(x1, y + j)] = { x: x1, y: y + j, blockId: bidR, fixture: null };
+      }
+    }
+  }
+
+  function generateCustomRect(lenM, widM) {
+    cells = {};
+    invalidateSegmentCache();
+    blockSeq = 1;
+    addRectWithBlocks(6, 6, Math.max(4, Math.round(lenM / 0.25)), Math.max(4, Math.round(widM / 0.25)));
+    saveToCookie();
+    renderAll(true);
+  }
+
+  function loadPreset(name) {
+    cells = {};
+    invalidateSegmentCache();
+    blockSeq = 1;
+    if (name === 'rect4x8') {
+      addRectWithBlocks(7, 7, 32, 16);
+      placeFixtureAt(40, 14, 'skimmer');
+      placeFixtureAt(40, 15, 'skimmer');
+      placeFixtureAt(7, 11, 'inlet');
+      placeFixtureAt(7, 19, 'inlet');
+      placeFixtureAt(23, 7, 'light');
+    } else if (name === 'rect3x6') {
+      addRectWithBlocks(11, 9, 24, 12);
+      placeFixtureAt(36, 15, 'skimmer');
+      placeFixtureAt(11, 13, 'inlet');
+      placeFixtureAt(11, 17, 'inlet');
+    } else if (name === 'lshape') {
+      for (var x = 8; x <= 37; x += 4) {
+        var b1 = 'b' + (blockSeq++);
+        for (var i = 0; i < 4 && x + i <= 37; i++) cells[keyOf(x + i, 6)] = { x: x + i, y: 6, blockId: b1, fixture: null };
+      }
+      for (var y = 7; y <= 23; y += 4) {
+        var b2 = 'b' + (blockSeq++);
+        for (var j = 0; j < 4 && y + j <= 23; j++) cells[keyOf(8, y + j)] = { x: 8, y: y + j, blockId: b2, fixture: null };
+      }
+      for (var x2 = 9; x2 <= 21; x2 += 4) {
+        var b3 = 'b' + (blockSeq++);
+        for (var k = 0; k < 4 && x2 + k <= 21; k++) cells[keyOf(x2 + k, 23)] = { x: x2 + k, y: 23, blockId: b3, fixture: null };
+      }
+      for (var y2 = 15; y2 <= 22; y2 += 4) {
+        var b4 = 'b' + (blockSeq++);
+        for (var m = 0; m < 4 && y2 + m <= 22; m++) cells[keyOf(21, y2 + m)] = { x: 21, y: y2 + m, blockId: b4, fixture: null };
+      }
+      for (var x3 = 22; x3 <= 37; x3 += 4) {
+        var b5 = 'b' + (blockSeq++);
+        for (var n = 0; n < 4 && x3 + n <= 37; n++) cells[keyOf(x3 + n, 15)] = { x: x3 + n, y: 15, blockId: b5, fixture: null };
+      }
+      for (var y3 = 7; y3 <= 14; y3 += 4) {
+        var b6 = 'b' + (blockSeq++);
+        for (var p = 0; p < 4 && y3 + p <= 14; p++) cells[keyOf(37, y3 + p)] = { x: 37, y: y3 + p, blockId: b6, fixture: null };
+      }
+      placeFixtureAt(37, 10, 'skimmer');
+      placeFixtureAt(8, 12, 'inlet');
+      placeFixtureAt(8, 18, 'inlet');
+    } else if (name === 'stairs') {
+      addRectWithBlocks(7, 7, 32, 16);
+      var bs1 = 'b' + (blockSeq++);
+      for (var sx = 8; sx <= 14; sx++) cells[keyOf(sx, 14)] = { x: sx, y: 14, blockId: bs1, fixture: 'stairs', stairCourses: 1 };
+      var bs2 = 'b' + (blockSeq++);
+      for (var sy = 8; sy <= 13; sy++) cells[keyOf(14, sy)] = { x: 14, y: sy, blockId: bs2, fixture: 'stairs', stairCourses: 2 };
+      placeFixtureAt(40, 15, 'skimmer');
+      placeFixtureAt(7, 18, 'inlet');
+      placeFixtureAt(24, 7, 'light');
+    }
+    saveToCookie();
+    renderAll(true);
+  }
+
+  function fixtureToCode(f) {
+    if (f === 'skimmer') return 1;
+    if (f === 'inlet') return 2;
+    if (f === 'light') return 3;
+    if (f === 'jetstream') return 4;
+    if (f === 'stairs') return 5;
+    return 0;
+  }
+
+  function codeToFixture(code) {
+    if (code === 1) return 'skimmer';
+    if (code === 2) return 'inlet';
+    if (code === 3) return 'light';
+    if (code === 4) return 'jetstream';
+    if (code === 5) return 'stairs';
+    return null;
+  }
+
+  function serializeDrawing() {
+    var compact = [];
+    var blockIndexMap = {};
+    var nextIdx = 1;
+    var keys = Object.keys(cells);
+    for (var i = 0; i < keys.length; i++) {
+      var c = cells[keys[i]];
+      if (!blockIndexMap[c.blockId]) blockIndexMap[c.blockId] = nextIdx++;
+      var row = [c.x, c.y, blockIndexMap[c.blockId], fixtureToCode(c.fixture)];
+      if (c.fixture === 'stairs' && c.stairCourses) row.push(c.stairCourses);
+      else if (c.fixture && c.model) row.push(0);
+      if (c.fixture && c.model) row.push(c.model);
+      compact.push(row);
+    }
+    return {
+      n: loadedPoolName || null,
+      h: heightM,
+      m: selectedModels,
+      c: compact,
+      p: pipes,
+      e: equip,
+      ht: hatches,
+      ms: measurements,
+      v: {
+        rebar: showRebarOverlay,
+        birons: showBIrons,
+        dims: showDimensions,
+        components: showComponents,
+        techroom: showTechRoom,
+        measures: showMeasures,
+        courses: visibleCourses
+      },
+      cam: {
+        mode: cameraMode,
+        side: sideIndex,
+        topYaw: topYawIndex,
+        pYaw: perspectiveYawIndex,
+        pos: (three.initialized && three.camera) ? [
+          Math.round(three.camera.position.x * 1000) / 1000,
+          Math.round(three.camera.position.y * 1000) / 1000,
+          Math.round(three.camera.position.z * 1000) / 1000
+        ] : null,
+        target: (three.initialized && three.controls) ? [
+          Math.round(three.controls.target.x * 1000) / 1000,
+          Math.round(three.controls.target.y * 1000) / 1000,
+          Math.round(three.controls.target.z * 1000) / 1000
+        ] : null
+      }
+    };
+  }
+
+  function applyDrawingData(saved) {
+    if (!saved || !Array.isArray(saved.c)) return false;
+    loadedPoolName = (typeof saved.n === 'string' && saved.n) ? saved.n : null;
+    heightM = Number(saved.h) || 1.5;
+    document.getElementById('d2-height').value = String(heightM);
+    if (saved.m && typeof saved.m === 'object') {
+      selectedModels = saved.m;
+      if (!selectedModels.stairs) selectedModels.stairs = 'straight_end';
+    }
+    cells = {};
+    invalidateSegmentCache();
+    var maxBid = 1;
+    for (var i = 0; i < saved.c.length; i++) {
+      var item = saved.c[i];
+      var bidNum = Number(item[2]) || (i + 1);
+      if (bidNum >= maxBid) maxBid = bidNum + 1;
+      var fix = codeToFixture(item[3] || 0);
+      var modId = fix ? (typeof item[4] === 'string' ? item[4] : (typeof item[5] === 'string' ? item[5] : undefined)) : undefined;
+      cells[keyOf(item[0], item[1])] = {
+        x: item[0], y: item[1], blockId: 'b' + bidNum, fixture: fix,
+        stairCourses: fix === 'stairs' ? (Number(item[4]) || 1) : undefined,
+        model: modId
+      };
+    }
+    blockSeq = maxBid;
+    pipes = Array.isArray(saved.p) ? JSON.parse(JSON.stringify(saved.p)) : [];
+    pipeDraft = null;
+    for (var pi = 0; pi < pipes.length; pi++) {
+      var num = parseInt(String(pipes[pi].id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(num) && num >= pipeSeq) pipeSeq = num + 1;
+    }
+    equip = Array.isArray(saved.e) ? JSON.parse(JSON.stringify(saved.e)) : [];
+    for (var ei = 0; ei < equip.length; ei++) {
+      var eNum = parseInt(String(equip[ei].id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(eNum) && eNum >= equipSeq) equipSeq = eNum + 1;
+    }
+    hatches = Array.isArray(saved.ht) ? JSON.parse(JSON.stringify(saved.ht)) : [];
+    for (var hi = 0; hi < hatches.length; hi++) {
+      var hNum = parseInt(String(hatches[hi].id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(hNum) && hNum >= hatchSeq) hatchSeq = hNum + 1;
+    }
+    measurements = Array.isArray(saved.ms) ? JSON.parse(JSON.stringify(saved.ms)) : [];
+    measureDraft = null;
+    for (var mi = 0; mi < measurements.length; mi++) {
+      var mNum = parseInt(String(measurements[mi].id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(mNum) && mNum >= measureSeq) measureSeq = mNum + 1;
+    }
+    var maxCourses = Math.max(1, Math.round(heightM / CELL_M));
+    visibleCourses = maxCourses;
+    if (saved.v && typeof saved.v === 'object') {
+      if (typeof saved.v.rebar === 'boolean') showRebarOverlay = saved.v.rebar;
+      if (typeof saved.v.birons === 'boolean') showBIrons = saved.v.birons;
+      if (typeof saved.v.dims === 'boolean') showDimensions = saved.v.dims;
+      if (typeof saved.v.components === 'boolean') showComponents = saved.v.components;
+      if (typeof saved.v.techroom === 'boolean') showTechRoom = saved.v.techroom;
+      if (typeof saved.v.measures === 'boolean') showMeasures = saved.v.measures;
+      if (typeof saved.v.courses === 'number' && !isNaN(saved.v.courses)) {
+        visibleCourses = Math.max(1, Math.min(maxCourses, Math.round(saved.v.courses)));
+      }
+      var cbR = document.getElementById('d2-toggle-rebar');
+      var cbB = document.getElementById('d2-toggle-birons');
+      var cbD = document.getElementById('d2-toggle-dims');
+      var cbC = document.getElementById('d2-toggle-components');
+      var cbT = document.getElementById('d2-toggle-techroom');
+      var cbM = document.getElementById('d2-toggle-measures');
+      if (cbR) cbR.checked = showRebarOverlay;
+      if (cbB) cbB.checked = showBIrons;
+      if (cbD) cbD.checked = showDimensions;
+      if (cbC) cbC.checked = showComponents;
+      if (cbT) cbT.checked = showTechRoom;
+      if (cbM) cbM.checked = showMeasures;
+    }
+    var inpCourses = document.getElementById('d2-toggle-courses');
+    if (inpCourses) {
+      inpCourses.max = String(maxCourses);
+      inpCourses.value = String(visibleCourses);
+    }
+    if (saved.cam && typeof saved.cam === 'object') {
+      if (saved.cam.mode === 'top' || saved.cam.mode === 'side' || saved.cam.mode === '3d') {
+        cameraMode = saved.cam.mode;
+      }
+      if (typeof saved.cam.side === 'number') sideIndex = ((saved.cam.side % 4) + 4) % 4;
+      if (typeof saved.cam.topYaw === 'number') topYawIndex = ((saved.cam.topYaw % 4) + 4) % 4;
+      if (typeof saved.cam.pYaw === 'number') perspectiveYawIndex = ((saved.cam.pYaw % 4) + 4) % 4;
+      pendingCamPose = (Array.isArray(saved.cam.pos) && Array.isArray(saved.cam.target)) ? saved.cam : null;
+    } else {
+      pendingCamPose = null;
+    }
+    return true;
+  }
+
+  var toastTimer = null;
+  function showToast(message, variant) {
+    var toast = document.getElementById('d2-toast');
+    if (!toast || !message) return;
+    toast.classList.remove('is-visible', 'aipool-toast--warn', 'aipool-toast--error');
+    if (variant === 'warn') toast.classList.add('aipool-toast--warn');
+    else if (variant === 'error') toast.classList.add('aipool-toast--error');
+    toast.textContent = message;
+    void toast.offsetWidth;
+    toast.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toast.classList.remove('is-visible');
+    }, 2000);
+  }
+
+  function triggerAutosaveIndicator() {
+    var bar = document.getElementById('d2-autosave-bar');
+    if (!bar) return;
+    bar.classList.remove('is-saving');
+    void bar.offsetWidth;
+    bar.classList.add('is-saving');
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(function () {
+      bar.classList.remove('is-saving');
+    }, 520);
+  }
+
+  function syncAppUI() {
+    var appBar = document.getElementById('d2-app-bar');
+    var ws = document.getElementById('d2-workspace');
+    var dimsBar = document.getElementById('d2-dimensions-bar');
+    var newBtn = document.getElementById('d2-new-pool-btn');
+    var clearBtn = document.getElementById('d2-clear-drawing-btn');
+    var saveGrp = document.getElementById('d2-save-group');
+    var badge = document.getElementById('d2-active-pool-badge');
+    var badgeName = document.getElementById('d2-active-pool-name');
+    if (appBar) appBar.classList.remove('hidden');
+    if (ws) ws.classList.toggle('hidden', !hasActiveDrawing);
+    if (dimsBar) dimsBar.classList.toggle('hidden', hasActiveDrawing);
+    if (newBtn) newBtn.classList.toggle('hidden', !hasActiveDrawing);
+    if (clearBtn) clearBtn.classList.toggle('hidden', !hasActiveDrawing || Boolean(loadedPoolName));
+    if (saveGrp) saveGrp.classList.toggle('hidden', !hasActiveDrawing || Boolean(loadedPoolName));
+    if (badge) badge.classList.toggle('hidden', !hasActiveDrawing || !loadedPoolName);
+    if (badgeName) badgeName.textContent = loadedPoolName || '';
+    if (hasActiveDrawing) {
+      resizeThreeScene();
+      requestAnimationFrame(resizeThreeScene);
+    }
+  }
+
+  function clearTempDrawing() {
+    if (window.AIPoolCookies) window.AIPoolCookies.saveDesigner2D(null);
+  }
+
+  function saveToCookie(markDirty) {
+    if (markDirty !== false) {
+      if (loadedPoolName) {
+        isPoolDirty = false;
+        if (window.AIPoolCookies) window.AIPoolCookies.saveNamedPool(loadedPoolName, serializeDrawing());
+      } else if (hasActiveDrawing) {
+        isTempModified = true;
+      }
+    }
+    if (window.AIPoolCookies && hasActiveDrawing) {
+      window.AIPoolCookies.saveDesigner2D(serializeDrawing());
+      triggerAutosaveIndicator();
+    }
+  }
+
+  function pushHistory() {
+    if (isApplyingHistory) return;
+    var snap = JSON.stringify(serializeDrawing());
+    if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+    undoStack.push(snap);
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    isApplyingHistory = true;
+    redoStack.push(JSON.stringify(serializeDrawing()));
+    var prev = JSON.parse(undoStack.pop());
+    applyDrawingData(prev);
+    selectedKeys = {};
+    selectBox = null;
+    saveToCookie();
+    renderAll(false);
+    isApplyingHistory = false;
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    isApplyingHistory = true;
+    undoStack.push(JSON.stringify(serializeDrawing()));
+    var next = JSON.parse(redoStack.pop());
+    applyDrawingData(next);
+    selectedKeys = {};
+    selectBox = null;
+    saveToCookie();
+    renderAll(false);
+    isApplyingHistory = false;
+  }
+
+  function loadFromCookie() {
+    if (!window.AIPoolCookies) return false;
+    var saved = window.AIPoolCookies.getDesigner2D();
+    if (!saved || !Array.isArray(saved.c) || saved.c.length === 0) return false;
+    return applyDrawingData(saved);
+  }
+
+  /* ---------- Segmentanalys & Stats ---------- */
+  function getBounds() {
+    var keys = Object.keys(cells);
+    if (keys.length === 0) return { minX: 0, maxX: 40, minY: 0, maxY: 24, empty: true };
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (var i = 0; i < keys.length; i++) {
+      var c = cells[keys[i]];
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.y < minY) minY = c.y;
+      if (c.y > maxY) maxY = c.y;
+    }
+    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, empty: false };
+  }
+
+  function isWallCell(c) {
+    return Boolean(c && c.fixture !== 'stairs');
+  }
+
+  function analyzeWallSegments() {
+    if (cachedWallSegments) return cachedWallSegments;
+    var b = getBounds();
+    if (b.empty) { cachedWallSegments = []; return cachedWallSegments; }
+    var segments = [];
+    for (var y = b.minY; y <= b.maxY; y++) {
+      var x = b.minX;
+      while (x <= b.maxX) {
+        if (isWallCell(cells[keyOf(x, y)]) && isWallCell(cells[keyOf(x + 1, y)])) {
+          var startX = x;
+          while (x <= b.maxX && isWallCell(cells[keyOf(x, y)])) x++;
+          var hPos = y === b.minY ? 'Topp' : (y === b.maxY ? 'Botten' : 'Mellanvägg');
+          segments.push({
+            id: '#' + (segments.length + 1), isHoriz: true, dir: 'Horisontell · ' + hPos,
+            x1: startX, y1: y, x2: x - 1, y2: y,
+            cellCount: x - startX, lengthM: (x - startX) * 0.25
+          });
+        } else { x++; }
+      }
+    }
+    for (var cx = b.minX; cx <= b.maxX; cx++) {
+      var cy = b.minY;
+      while (cy <= b.maxY) {
+        if (isWallCell(cells[keyOf(cx, cy)]) && isWallCell(cells[keyOf(cx, cy + 1)])) {
+          var startY = cy;
+          while (cy <= b.maxY && isWallCell(cells[keyOf(cx, cy)])) cy++;
+          var vPos = cx === b.minX ? 'Vänster' : (cx === b.maxX ? 'Höger' : 'Mellanvägg');
+          segments.push({
+            id: '#' + (segments.length + 1), isHoriz: false, dir: 'Vertikal · ' + vPos,
+            x1: cx, y1: startY, x2: cx, y2: cy - 1,
+            cellCount: cy - startY, lengthM: (cy - startY) * 0.25
+          });
+        } else { cy++; }
+      }
+    }
+    for (var i = 0; i < segments.length; i++) {
+      var seg = segments[i];
+      var straightMm = Math.round(seg.lengthM * 1000);
+      var barsPerLine = 1;
+      var bendDesc = '';
+      var spillMmPerLine = 0;
+
+      if (straightMm <= 5400) {
+        barsPerLine = 1;
+        var legMm = Math.max(600, 6000 - straightMm);
+        bendDesc = '1 okapad 6 000 mm per spår · 1 st 90°-bock vid ' + straightMm + ' mm → ' + legMm + ' mm hörnben (0 kap, 0 spill)';
+      } else if (straightMm <= 6000) {
+        barsPerLine = 1;
+        bendDesc = '1 okapad 6 000 mm rak (0 bockningar) + överlapp ≥ 600 mm från anslutande hörnjärn (0 kap, 0 spill)';
+      } else {
+        // Längre än 6000 mm: okapade 6000 mm-järn + max 1-bocksjärn med 600 mm skarvöverlapp
+        var remAfterFirst = straightMm - 5400; // första 6000 mm täcker 5400 mm + 600 mm skarvzon
+        var extraFull = Math.floor(Math.max(0, remAfterFirst - 600) / 5400);
+        var tailMm = straightMm - (1 + extraFull) * 5400;
+        if (tailMm <= 0) {
+          barsPerLine = 1 + extraFull;
+          bendDesc = barsPerLine + ' st okapade 6 000 mm raka (600 mm skarvöverlapp) + anslutande hörnjärn';
+        } else {
+          barsPerLine = 2 + extraFull;
+          var neededLastMm = tailMm + 600; // inkl. 600 mm skarv/hörnöverlapp
+          if (neededLastMm <= 6000) {
+            spillMmPerLine = 6000 - neededLastMm;
+            bendDesc = (1 + extraFull) + ' st okapad 6 000 mm rak + 1 st kapad till ' + neededLastMm + ' mm (1 bock vid ' + tailMm + ' mm + 600 mm ben; rest ' + spillMmPerLine + ' mm)';
+          } else {
+            bendDesc = barsPerLine + ' st à 6 000 mm med 600 mm överlapp (max 1 bock/järn)';
+          }
+        }
+      }
+      seg.straightMm = straightMm;
+      seg.barsPerLine = barsPerLine;
+      seg.barsPerCourse = barsPerLine * 2;
+      seg.spillMmPerCourse = spillMmPerLine * 2;
+      seg.cutPlan = bendDesc;
+      seg.bendKind = straightMm <= 5400 ? 'corner' : (straightMm <= 6000 ? 'straight' : 'splice');
+      seg.legMm = straightMm <= 5400 ? Math.max(600, 6000 - straightMm) : 600;
+      seg.tailMm = straightMm > 6000 ? (straightMm - (1 + Math.floor(Math.max(0, straightMm - 6000) / 5400)) * 5400) : straightMm;
+    }
+    cachedWallSegments = segments;
+    return segments;
+  }
+
+  function planRebarBars() {
+    var b = getBounds();
+    if (b.empty) return [];
+    var wallSet = {};
+    var allKeys = Object.keys(cells);
+    var wallKeys = [];
+    for (var i = 0; i < allKeys.length; i++) {
+      var c = cells[allKeys[i]];
+      if (isWallCell(c)) {
+        wallSet[allKeys[i]] = c;
+        wallKeys.push(allKeys[i]);
+      }
+    }
+    if (wallKeys.length < 2) return [];
+
+    var dirs = [
+      { dx: 1, dy: 0 },
+      { dx: 0, dy: 1 },
+      { dx: -1, dy: 0 },
+      { dx: 0, dy: -1 }
+    ];
+    function neighbors(x, y) {
+      var res = [];
+      for (var d = 0; d < 4; d++) {
+        var nx = x + dirs[d].dx, ny = y + dirs[d].dy;
+        if (wallSet[keyOf(nx, ny)]) res.push({ x: nx, y: ny, dx: dirs[d].dx, dy: dirs[d].dy });
+      }
+      return res;
+    }
+
+    // Bygg en eller flera sammanhängande kedjor av väggceller
+    var visited = {};
+    var chains = [];
+    // Sortera startkandidater: grad 1 (öppna ändar) först, annars överst till vänster
+    var endpoints = [];
+    var otherCells = [];
+    for (var wi = 0; wi < wallKeys.length; wi++) {
+      var wc = wallSet[wallKeys[wi]];
+      var nb = neighbors(wc.x, wc.y);
+      if (nb.length === 1) endpoints.push(wc);
+      else if (nb.length >= 2) otherCells.push(wc);
+    }
+    endpoints.sort(function (a, c2) { return a.y !== c2.y ? a.y - c2.y : a.x - c2.x; });
+    otherCells.sort(function (a, c2) { return a.y !== c2.y ? a.y - c2.y : a.x - c2.x; });
+    var startCandidates = endpoints.concat(otherCells);
+
+    for (var si = 0; si < startCandidates.length; si++) {
+      var sc = startCandidates[si];
+      var sk = keyOf(sc.x, sc.y);
+      if (visited[sk]) continue;
+      var chain = [{ x: sc.x, y: sc.y }];
+      visited[sk] = true;
+      var curX = sc.x, curY = sc.y;
+      var prevDx = 0, prevDy = 0;
+      var isClosed = false;
+      while (true) {
+        var nbs = neighbors(curX, curY);
+        var next = null;
+        // Föredra att fortsätta rakt fram
+        for (var ni = 0; ni < nbs.length; ni++) {
+          if (!visited[keyOf(nbs[ni].x, nbs[ni].y)] && nbs[ni].dx === prevDx && nbs[ni].dy === prevDy) {
+            next = nbs[ni];
+            break;
+          }
+        }
+        if (!next) {
+          for (var ni2 = 0; ni2 < nbs.length; ni2++) {
+            if (!visited[keyOf(nbs[ni2].x, nbs[ni2].y)]) {
+              next = nbs[ni2];
+              break;
+            }
+          }
+        }
+        if (!next) {
+          // Kolla om vi kan sluta loopen tillbaka till chain[0]
+          if (chain.length >= 4 && Math.abs(curX - chain[0].x) + Math.abs(curY - chain[0].y) === 1) {
+            isClosed = true;
+          }
+          break;
+        }
+        visited[keyOf(next.x, next.y)] = true;
+        chain.push({ x: next.x, y: next.y });
+        prevDx = next.dx;
+        prevDy = next.dy;
+        curX = next.x;
+        curY = next.y;
+      }
+      if (chain.length >= 2) chains.push({ cells: chain, closed: isClosed });
+    }
+
+    var bars = [];
+    for (var ci = 0; ci < chains.length; ci++) {
+      var ch = chains[ci];
+      var pts = [];
+      for (var k = 0; k < ch.cells.length; k++) {
+        pts.push({ x: ch.cells[k].x + 0.5, y: ch.cells[k].y + 0.5 });
+      }
+      if (ch.closed) pts.push({ x: pts[0].x, y: pts[0].y });
+
+      // Förenkla till hörn/raka delsträckor (mm)
+      var verts = [pts[0]];
+      for (var vi = 1; vi < pts.length - 1; vi++) {
+        var dx1 = pts[vi].x - pts[vi - 1].x, dy1 = pts[vi].y - pts[vi - 1].y;
+        var dx2 = pts[vi + 1].x - pts[vi].x, dy2 = pts[vi + 1].y - pts[vi].y;
+        if (Math.abs(dx1 - dx2) > 0.01 || Math.abs(dy1 - dy2) > 0.01) {
+          verts.push(pts[vi]);
+        }
+      }
+      verts.push(pts[pts.length - 1]);
+
+      // Förläng öppna ändar 0.4 cell (100 mm från cellcentrum, ca 25 mm betongtäckning från ytterkant)
+      if (!ch.closed && verts.length >= 2) {
+        var d0x = verts[1].x - verts[0].x, d0y = verts[1].y - verts[0].y;
+        var l0 = Math.hypot(d0x, d0y) || 1;
+        verts[0] = { x: verts[0].x - (d0x / l0) * 0.4, y: verts[0].y - (d0y / l0) * 0.4 };
+        var lastI = verts.length - 1;
+        var dLx = verts[lastI].x - verts[lastI - 1].x, dLy = verts[lastI].y - verts[lastI - 1].y;
+        var lL = Math.hypot(dLx, dLy) || 1;
+        verts[lastI] = { x: verts[lastI].x + (dLx / lL) * 0.4, y: verts[lastI].y + (dLy / lL) * 0.4 };
+      }
+
+      var legs = [];
+      for (var li = 0; li < verts.length - 1; li++) {
+        var dx = verts[li + 1].x - verts[li].x;
+        var dy = verts[li + 1].y - verts[li].y;
+        var lenCells = Math.hypot(dx, dy);
+        legs.push({
+          x1: verts[li].x, y1: verts[li].y,
+          x2: verts[li + 1].x, y2: verts[li + 1].y,
+          ux: dx / (lenCells || 1), uy: dy / (lenCells || 1),
+          lenMm: Math.round(lenCells * 250)
+        });
+      }
+
+      // Gå längs sträckorna och dela upp i 6 000 mm-järn med max 1 bockning & 600 mm överlapp
+      var legIdx = 0;
+      var offsetMm = 0;
+      var isFirstInChain = true;
+      var safety = 0;
+      while (legIdx < legs.length && safety++ < 200) {
+        var curLeg = legs[legIdx];
+        var rem1 = curLeg.lenMm - offsetMm;
+        if (rem1 <= 50) {
+          legIdx++;
+          offsetMm = 0;
+          continue;
+        }
+        var overlapMm = isFirstInChain ? 0 : 600;
+        var barStartPt = {
+          x: curLeg.x1 + curLeg.ux * (offsetMm / 250),
+          y: curLeg.y1 + curLeg.uy * (offsetMm / 250)
+        };
+
+        var barStartSign = (legIdx % 2 === 0) ? 1 : -1;
+        if (rem1 >= 6000) {
+          // Rak 6 000 mm-stång längs denna vägg
+          var barEndOffset = offsetMm + 6000;
+          var barEndPt = {
+            x: curLeg.x1 + curLeg.ux * (barEndOffset / 250),
+            y: curLeg.y1 + curLeg.uy * (barEndOffset / 250)
+          };
+          bars.push({
+            id: '#' + (bars.length + 1),
+            pts: [barStartPt, barEndPt],
+            startSign: barStartSign,
+            leg1Mm: 6000, leg2Mm: 0, totalMm: 6000,
+            overlapMm: overlapMm,
+            cutPlan: 'Okapad 6 000 mm rak' + (overlapMm ? ' (600 mm överlapp på föregående)' : '')
+          });
+          offsetMm = barEndOffset - 600;
+          isFirstInChain = false;
+        } else if (legIdx + 1 < legs.length) {
+          // Når hörn vid rem1 mm -> max 1 bockning in i nästa sträcka
+          var nextLeg = legs[legIdx + 1];
+          var maxAllowed2 = 6000 - rem1;
+          var hasLegAfter = (legIdx + 2 < legs.length) || ch.closed;
+          var take2 = Math.min(maxAllowed2, nextLeg.lenMm);
+          // Om hela nästa sträcka får plats och väggen fortsätter vidare, avsluta vid nästa hörn (max 1 bock)
+          var cornerPt = { x: curLeg.x2, y: curLeg.y2 };
+          var endPt2 = {
+            x: nextLeg.x1 + nextLeg.ux * (take2 / 250),
+            y: nextLeg.y1 + nextLeg.uy * (take2 / 250)
+          };
+          var totMm = rem1 + take2;
+          var spillMm = 6000 - totMm;
+          var desc = (spillMm === 0 ? 'Okapad 6 000 mm' : 'Kapas till ' + totMm.toLocaleString('sv-SE') + ' mm') +
+            ' · 1 st 90°-bock vid ' + rem1.toLocaleString('sv-SE') + ' mm → ' + take2.toLocaleString('sv-SE') + ' mm ben' +
+            (overlapMm ? ' (600 mm överlapp)' : '');
+          bars.push({
+            id: '#' + (bars.length + 1),
+            pts: [barStartPt, cornerPt, endPt2],
+            startSign: barStartSign,
+            leg1Mm: rem1, leg2Mm: take2, totalMm: totMm,
+            overlapMm: overlapMm,
+            cutPlan: desc
+          });
+          isFirstInChain = false;
+          if (take2 >= nextLeg.lenMm && !hasLegAfter) {
+            break;
+          }
+          if (take2 >= 600) {
+            legIdx = legIdx + 1;
+            offsetMm = Math.max(0, take2 - 600);
+            if (take2 >= nextLeg.lenMm) {
+              // Hörnöverlappet ligger i slutet av nextLeg -> nästa järn startar 600 mm före hörnet
+              offsetMm = Math.max(0, nextLeg.lenMm - 600);
+            }
+          } else {
+            // Kort ben (< 600 mm): överlappa 600 mm tillbaka in i curLeg
+            offsetMm = Math.max(0, curLeg.lenMm - (600 - take2));
+            if (offsetMm >= curLeg.lenMm) { legIdx++; offsetMm = 0; }
+          }
+        } else {
+          // Sista raka sträckan (öppet slut)
+          var endPtLast = { x: curLeg.x2, y: curLeg.y2 };
+          bars.push({
+            id: '#' + (bars.length + 1),
+            pts: [barStartPt, endPtLast],
+            startSign: barStartSign,
+            leg1Mm: rem1, leg2Mm: 0, totalMm: rem1,
+            overlapMm: overlapMm,
+            cutPlan: (rem1 >= 5400 ? 'Okapad 6 000 mm' : 'Kapas till ' + rem1.toLocaleString('sv-SE') + ' mm') +
+              ' rak (avslut' + (overlapMm ? ', 600 mm överlapp' : '') + ')'
+          });
+          break;
+        }
+      }
+      // Om sluten loop: kontrollera att sista järnet överlappar minst 600 mm på första järnet
+      if (ch.closed && bars.length > 0 && legs.length > 0) {
+        var lastB = bars[bars.length - 1];
+        if (lastB.leg2Mm === 0 && lastB.pts.length === 2) {
+          // Förläng sista järnet med 600 mm om det slutar exakt vid start
+          var firstLeg = legs[0];
+          var extra2 = Math.min(600, 6000 - lastB.totalMm);
+          if (extra2 > 0) {
+            lastB.pts.push({
+              x: firstLeg.x1 + firstLeg.ux * (extra2 / 250),
+              y: firstLeg.y1 + firstLeg.uy * (extra2 / 250)
+            });
+            lastB.leg2Mm = extra2;
+            lastB.totalMm += extra2;
+          }
+        }
+      }
+    }
+    return bars;
+  }
+
+  function buildSegmentBendSvg(bar, isLarge) {
+    var b = getBounds();
+    var w = 620, h = isLarge ? 340 : 220;
+    var padX = isLarge ? 92 : 24;
+    var padTop = isLarge ? 58 : 18;
+    var padBot = isLarge ? 64 : 18;
+    var spanX = Math.max(1, (b.empty ? 1 : b.maxX - b.minX + 1));
+    var spanY = Math.max(1, (b.empty ? 1 : b.maxY - b.minY + 1));
+    var cellPx = Math.min((w - padX * 2) / spanX, (h - padTop - padBot) / spanY);
+    var ox = (w - spanX * cellPx) / 2;
+    var oy = padTop + (h - padTop - padBot - spanY * cellPx) / 2;
+    function cx2p(cx) { return ox + (cx - b.minX) * cellPx; }
+    function cy2p(cy) { return oy + (cy - b.minY) * cellPx; }
+
+    var cls = isLarge ? 'w-full h-auto block' : 'w-40 h-16 block';
+    var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="' + cls + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bockskiss ' + escapeHtml(bar.id) + '">';
+    svg += '<rect width="' + w + '" height="' + h + '" rx="6" fill="#f8fafc"/>';
+
+    // 1. Helhetssiluett av poolväggarna (endast yttre/inre ram utan blockindelning)
+    if (!b.empty) {
+      var fillRects = '';
+      var edgeLines = '';
+      var keysAll = Object.keys(cells);
+      for (var ki = 0; ki < keysAll.length; ki++) {
+        var c = cells[keysAll[ki]];
+        if (!isWallCell(c)) continue;
+        var rx = cx2p(c.x), ry = cy2p(c.y);
+        fillRects += '<rect x="' + rx.toFixed(1) + '" y="' + ry.toFixed(1) + '" width="' + (cellPx + 0.4).toFixed(1) + '" height="' + (cellPx + 0.4).toFixed(1) + '" fill="#e2e8f0"/>';
+        if (!isWallCell(cells[keyOf(c.x, c.y - 1)])) {
+          edgeLines += '<line x1="' + rx.toFixed(1) + '" y1="' + ry.toFixed(1) + '" x2="' + (rx + cellPx).toFixed(1) + '" y2="' + ry.toFixed(1) + '"/>';
+        }
+        if (!isWallCell(cells[keyOf(c.x, c.y + 1)])) {
+          edgeLines += '<line x1="' + rx.toFixed(1) + '" y1="' + (ry + cellPx).toFixed(1) + '" x2="' + (rx + cellPx).toFixed(1) + '" y2="' + (ry + cellPx).toFixed(1) + '"/>';
+        }
+        if (!isWallCell(cells[keyOf(c.x - 1, c.y)])) {
+          edgeLines += '<line x1="' + rx.toFixed(1) + '" y1="' + ry.toFixed(1) + '" x2="' + rx.toFixed(1) + '" y2="' + (ry + cellPx).toFixed(1) + '"/>';
+        }
+        if (!isWallCell(cells[keyOf(c.x + 1, c.y)])) {
+          edgeLines += '<line x1="' + (rx + cellPx).toFixed(1) + '" y1="' + ry.toFixed(1) + '" x2="' + (rx + cellPx).toFixed(1) + '" y2="' + (ry + cellPx).toFixed(1) + '"/>';
+        }
+      }
+      svg += '<g>' + fillRects + '</g>';
+      svg += '<g stroke="#162e51" stroke-width="' + (isLarge ? '1.8' : '2.4') + '" stroke-linecap="square">' + edgeLines + '</g>';
+    }
+
+    // 2. Rita exakt de två armeringsjärnen för denna post (bar.pts)
+    var pts = bar.pts || [];
+    var offPx = cellPx * 0.2;
+    var strokeW = isLarge ? 3.5 : 4.5;
+    if (pts.length >= 2) {
+      function offsetPolyline(polyPts, trackSign) {
+        var res = [];
+        var baseSign = (bar.startSign || 1) * trackSign;
+        for (var pi = 0; pi < polyPts.length; pi++) {
+          var pCur = { x: cx2p(polyPts[pi].x), y: cy2p(polyPts[pi].y) };
+          if (pi === 0) {
+            var pNext = { x: cx2p(polyPts[1].x), y: cy2p(polyPts[1].y) };
+            var dx = pNext.x - pCur.x, dy = pNext.y - pCur.y;
+            var l = Math.hypot(dx, dy) || 1;
+            res.push({ x: pCur.x + (-dy / l) * offPx * baseSign, y: pCur.y + (dx / l) * offPx * baseSign });
+          } else if (pi === polyPts.length - 1) {
+            var pPrev = { x: cx2p(polyPts[pi - 1].x), y: cy2p(polyPts[pi - 1].y) };
+            var dxL = pCur.x - pPrev.x, dyL = pCur.y - pPrev.y;
+            var lL = Math.hypot(dxL, dyL) || 1;
+            var endSign = (pi % 2 === 1) ? baseSign : -baseSign;
+            res.push({ x: pCur.x + (-dyL / lL) * offPx * endSign, y: pCur.y + (dxL / lL) * offPx * endSign });
+          } else {
+            // Hörn: byt spår (ytter -> inner / inner -> ytter)
+            var pP = { x: cx2p(polyPts[pi - 1].x), y: cy2p(polyPts[pi - 1].y) };
+            var pN = { x: cx2p(polyPts[pi + 1].x), y: cy2p(polyPts[pi + 1].y) };
+            var d1x = pCur.x - pP.x, d1y = pCur.y - pP.y;
+            var l1 = Math.hypot(d1x, d1y) || 1;
+            var d2x = pN.x - pCur.x, d2y = pN.y - pCur.y;
+            var l2 = Math.hypot(d2x, d2y) || 1;
+            var n1x = -d1y / l1, n1y = d1x / l1;
+            var n2x = -d2y / l2, n2y = d2x / l2;
+            var sIn = (pi % 2 === 1) ? baseSign : -baseSign;
+            var sOut = -sIn;
+            res.push({
+              x: pCur.x + (n1x * sIn + n2x * sOut) * offPx,
+              y: pCur.y + (n1y * sIn + n2y * sOut) * offPx
+            });
+          }
+        }
+        return res;
+      }
+      function toPathD(arr) {
+        var dStr = 'M ' + arr[0].x.toFixed(1) + ' ' + arr[0].y.toFixed(1);
+        for (var ai = 1; ai < arr.length; ai++) dStr += ' L ' + arr[ai].x.toFixed(1) + ' ' + arr[ai].y.toFixed(1);
+        return dStr;
+      }
+      var trackA = offsetPolyline(pts, 1);
+      var trackB = offsetPolyline(pts, -1);
+      svg += '<path d="' + toPathD(trackA) + '" fill="none" stroke="#0f62fe" stroke-width="' + strokeW + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      svg += '<path d="' + toPathD(trackB) + '" fill="none" stroke="#b34d00" stroke-width="' + strokeW + '" stroke-linecap="round" stroke-linejoin="round"/>';
+
+      if (isLarge) {
+        var placedBoxes = [];
+        // Reservera armeringsjärnets egna linjer så måttbrickor aldrig täcker armeringen
+        for (var rbi = 0; rbi < pts.length - 1; rbi++) {
+          var rAx = cx2p(pts[rbi].x), rAy = cy2p(pts[rbi].y);
+          var rBx = cx2p(pts[rbi + 1].x), rBy = cy2p(pts[rbi + 1].y);
+          var padBar = Math.max(10, cellPx * 0.65);
+          placedBoxes.push({
+            l: Math.min(rAx, rBx) - padBar,
+            r: Math.max(rAx, rBx) + padBar,
+            t: Math.min(rAy, rBy) - padBar,
+            b: Math.max(rAy, rBy) + padBar
+          });
+        }
+        function boxesOverlap(a, b2) {
+          return !(a.r < b2.l || a.l > b2.r || a.b < b2.t || a.t > b2.b);
+        }
+        function drawMeasureTape(pA, pB, pOther, mmVal, bgCol) {
+          var ax = cx2p(pA.x), ay = cy2p(pA.y);
+          var bx = cx2p(pB.x), by = cy2p(pB.y);
+          var lx = bx - ax, ly = by - ay;
+          var lenPx = Math.hypot(lx, ly) || 1;
+          // Enhetsnormaler vinkelrätt mot sträckan
+          var nx = -ly / lenPx, ny = lx / lenPx;
+          // Välj sida bort från eventuellt angränsande hörnben så måtten inte krockar
+          if (pOther) {
+            var ox2 = cx2p(pOther.x), oy2 = cy2p(pOther.y);
+            var refX = (ax + bx) / 2, refY = (ay + by) / 2;
+            var toOtherX = ox2 - refX, toOtherY = oy2 - refY;
+            if (toOtherX * nx + toOtherY * ny > 0) {
+              nx = -nx;
+              ny = -ny;
+            }
+          } else {
+            var midX = (ax + bx) / 2, midY = (ay + by) / 2;
+            if ((midX - w / 2) * nx + (midY - h / 2) * ny < 0) {
+              nx = -nx;
+              ny = -ny;
+            }
+          }
+          var txt = mmVal.toLocaleString('sv-SE') + ' mm';
+          var pillW = Math.max(66, txt.length * 7.2 + 16);
+          var pillH = 19;
+          var minClearOff = (Math.abs(nx) * (pillW / 2)) + (Math.abs(ny) * (pillH / 2)) + Math.max(16, cellPx * 0.75);
+          var dimOff = Math.max(28, minClearOff);
+          var pillX = 0, pillY = 0, candBox = null;
+          for (var step = 0; step < 8; step++) {
+            var testOff = dimOff + step * 22;
+            var dx1 = ax + nx * testOff, dy1 = ay + ny * testOff;
+            var dx2 = bx + nx * testOff, dy2 = by + ny * testOff;
+            pillX = Math.max(pillW / 2 + 8, Math.min(w - pillW / 2 - 8, (dx1 + dx2) / 2));
+            pillY = Math.max(pillH / 2 + 6, Math.min(h - 32 - pillH / 2, (dy1 + dy2) / 2));
+            candBox = { l: pillX - pillW / 2 - 4, r: pillX + pillW / 2 + 4, t: pillY - pillH / 2 - 4, b: pillY + pillH / 2 + 4 };
+            var hitAny = false;
+            for (var bi = 0; bi < placedBoxes.length; bi++) {
+              if (boxesOverlap(candBox, placedBoxes[bi])) { hitAny = true; break; }
+            }
+            if (!hitAny) {
+              dimOff = testOff;
+              break;
+            }
+            if (step === 7) dimOff = testOff;
+          }
+          placedBoxes.push(candBox);
+
+          var ex1 = ax + nx * dimOff, ey1 = ay + ny * dimOff;
+          var ex2 = bx + nx * dimOff, ey2 = by + ny * dimOff;
+          // Start- & slutpunktsmarkeringar (som måttbandet)
+          svg += '<circle cx="' + ax.toFixed(1) + '" cy="' + ay.toFixed(1) + '" r="3" fill="' + bgCol + '"/>';
+          svg += '<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="3" fill="' + bgCol + '"/>';
+          // Streckade hjälplinjer till måttlinjen
+          svg += '<line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + ex1.toFixed(1) + '" y2="' + ey1.toFixed(1) + '" stroke="#334155" stroke-width="1.2" stroke-dasharray="4,3"/>';
+          svg += '<line x1="' + bx.toFixed(1) + '" y1="' + by.toFixed(1) + '" x2="' + ex2.toFixed(1) + '" y2="' + ey2.toFixed(1) + '" stroke="#334155" stroke-width="1.2" stroke-dasharray="4,3"/>';
+          // Heldragen måttlinje
+          svg += '<line x1="' + ex1.toFixed(1) + '" y1="' + ey1.toFixed(1) + '" x2="' + ex2.toFixed(1) + '" y2="' + ey2.toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.5"/>';
+          // Ändstreck på måttlinjen
+          var tx = lx / lenPx, ty = ly / lenPx;
+          svg += '<line x1="' + (ex1 - nx * 4).toFixed(1) + '" y1="' + (ey1 - ny * 4).toFixed(1) + '" x2="' + (ex1 + nx * 4).toFixed(1) + '" y2="' + (ey1 + ny * 4).toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.6"/>';
+          svg += '<line x1="' + (ex2 - nx * 4).toFixed(1) + '" y1="' + (ey2 - ny * 4).toFixed(1) + '" x2="' + (ex2 + nx * 4).toFixed(1) + '" y2="' + (ey2 + ny * 4).toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.6"/>';
+          // Måttbricka
+          svg += '<rect x="' + (pillX - pillW / 2).toFixed(1) + '" y="' + (pillY - pillH / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + pillH + '" rx="4" fill="' + bgCol + '"/>';
+          svg += '<text x="' + pillX.toFixed(1) + '" y="' + (pillY + 4).toFixed(1) + '" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="#ffffff">' + txt + '</text>';
+        }
+        drawMeasureTape(pts[0], pts[1], pts.length >= 3 ? pts[2] : null, bar.leg1Mm, '#0b0c0c');
+        if (pts.length >= 3 && bar.leg2Mm > 0) {
+          drawMeasureTape(pts[1], pts[2], pts[0], bar.leg2Mm, '#1e3a8a');
+        }
+        var footerTxt = bar.leg2Mm > 0
+          ? ('Total längd ' + bar.totalMm.toLocaleString('sv-SE') + ' mm · 90° bock vid ' + bar.leg1Mm.toLocaleString('sv-SE') + ' mm → ' + bar.leg2Mm.toLocaleString('sv-SE') + ' mm hörnben')
+          : ('Rak sträcka ' + bar.totalMm.toLocaleString('sv-SE') + ' mm' + (bar.overlapMm ? ' (inkl. 600 mm överlapp)' : ''));
+        svg += '<text x="' + (w / 2) + '" y="' + (h - 14) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12" font-weight="700" fill="#162e51">' + footerTxt + '</text>';
+      }
+    }
+
+    svg += '</svg>';
+    return svg;
+  }
+
+  var bendModalBars = [];
+  var bendModalIndex = 0;
+  var bendModalFadeTimer = null;
+
+  function renderBendModalAt(idx, animateFade) {
+    var modal = document.getElementById('d2-bend-modal');
+    if (!modal || !bendModalBars.length) return;
+    if (bendModalFadeTimer) {
+      clearTimeout(bendModalFadeTimer);
+      bendModalFadeTimer = null;
+    }
+    bendModalIndex = Math.max(0, Math.min(bendModalBars.length - 1, idx));
+    var bar = bendModalBars[bendModalIndex];
+    var svgWrap = document.getElementById('d2-bend-modal-svg');
+    var applyContent = function () {
+      document.getElementById('d2-bend-modal-sub').textContent = 'Järn ' + bar.id + ' · ' + (bar.totalMm / 1000).toFixed(2).replace('.', ',') + ' m (2 spår/skift)';
+      document.getElementById('d2-bend-modal-title').textContent = 'Kap- & bockskiss för ' + bar.id;
+      svgWrap.innerHTML = buildSegmentBendSvg(bar, true);
+      document.getElementById('d2-bend-modal-desc').textContent = bar.cutPlan || '';
+      var counterEl = document.getElementById('d2-bend-modal-counter');
+      if (counterEl) counterEl.textContent = (bendModalIndex + 1) + ' / ' + bendModalBars.length;
+      var prevBtn = document.getElementById('d2-bend-modal-prev');
+      var nextBtn = document.getElementById('d2-bend-modal-next');
+      if (prevBtn) prevBtn.disabled = bendModalIndex <= 0;
+      if (nextBtn) nextBtn.disabled = bendModalIndex >= bendModalBars.length - 1;
+    };
+    if (animateFade && svgWrap) {
+      svgWrap.style.opacity = '0';
+      svgWrap.style.transform = 'scale(0.985)';
+      bendModalFadeTimer = setTimeout(function () {
+        bendModalFadeTimer = null;
+        applyContent();
+        void svgWrap.offsetWidth;
+        svgWrap.style.opacity = '1';
+        svgWrap.style.transform = 'scale(1)';
+      }, 115);
+    } else {
+      if (svgWrap) {
+        svgWrap.style.opacity = '1';
+        svgWrap.style.transform = 'scale(1)';
+      }
+      applyContent();
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function openBendModal(idx) {
+    renderBendModalAt(typeof idx === 'number' ? idx : 0, false);
+  }
+
+  function buildRebarBarWorldTracks(bar, rY) {
+    if (!bar || !bar.pts || bar.pts.length < 2 || !three.centerOffset) return null;
+    var off = 0.05;
+    function toWorldXZ(pt) {
+      return {
+        x: (pt.x - 0.5) * CELL_M - three.centerOffset.x,
+        z: (pt.y - 0.5) * CELL_M - three.centerOffset.z
+      };
+    }
+    function offsetWorldPolyline(polyPts, trackSign) {
+      var res = [];
+      var baseSign = (bar.startSign || 1) * trackSign;
+      for (var pi = 0; pi < polyPts.length; pi++) {
+        var pCur = toWorldXZ(polyPts[pi]);
+        if (pi === 0) {
+          var pNext = toWorldXZ(polyPts[1]);
+          var dx = pNext.x - pCur.x, dz = pNext.z - pCur.z;
+          var l = Math.hypot(dx, dz) || 1;
+          res.push(new THREE.Vector3(pCur.x + (-dz / l) * off * baseSign, rY, pCur.z + (dx / l) * off * baseSign));
+        } else if (pi === polyPts.length - 1) {
+          var pPrev = toWorldXZ(polyPts[pi - 1]);
+          var dxL = pCur.x - pPrev.x, dzL = pCur.z - pPrev.z;
+          var lL = Math.hypot(dxL, dzL) || 1;
+          var endSign = (pi % 2 === 1) ? baseSign : -baseSign;
+          res.push(new THREE.Vector3(pCur.x + (-dzL / lL) * off * endSign, rY, pCur.z + (dxL / lL) * off * endSign));
+        } else {
+          var pP = toWorldXZ(polyPts[pi - 1]);
+          var pN = toWorldXZ(polyPts[pi + 1]);
+          var d1x = pCur.x - pP.x, d1z = pCur.z - pP.z;
+          var l1 = Math.hypot(d1x, d1z) || 1;
+          var d2x = pN.x - pCur.x, d2z = pN.z - pCur.z;
+          var l2 = Math.hypot(d2x, d2z) || 1;
+          var n1x = -d1z / l1, n1z = d1x / l1;
+          var n2x = -d2z / l2, n2z = d2x / l2;
+          var sIn = (pi % 2 === 1) ? baseSign : -baseSign;
+          var sOut = -sIn;
+          res.push(new THREE.Vector3(
+            pCur.x + (n1x * sIn + n2x * sOut) * off,
+            rY,
+            pCur.z + (n1z * sIn + n2z * sOut) * off
+          ));
+        }
+      }
+      if (res.length < 3) return res;
+      var out = [res[0]];
+      for (var ri = 1; ri < res.length - 1; ri++) {
+        var prev = res[ri - 1], cur = res[ri], next = res[ri + 1];
+        var d1 = new THREE.Vector3().subVectors(cur, prev);
+        var d2 = new THREE.Vector3().subVectors(next, cur);
+        var rad = Math.min(0.055, d1.length() * 0.4, d2.length() * 0.4);
+        if (rad < 0.005) { out.push(cur); continue; }
+        var pIn = cur.clone().addScaledVector(d1.normalize(), -rad);
+        var pOut = cur.clone().addScaledVector(d2.normalize(), rad);
+        var segPts = new THREE.QuadraticBezierCurve3(pIn, cur, pOut).getPoints(6);
+        for (var bi = 0; bi < segPts.length; bi++) out.push(segPts[bi]);
+      }
+      out.push(res[res.length - 1]);
+      return out;
+    }
+    return {
+      trackA: offsetWorldPolyline(bar.pts, 1),
+      trackB: offsetWorldPolyline(bar.pts, -1)
+    };
+  }
+
+  function scrollToCutlistRow(barIdx) {
+    var tbody = document.getElementById('d2-cutlist-body');
+    if (!tbody) return;
+    var rows = tbody.querySelectorAll('tr');
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].classList.remove('bg-amber-100', 'ring-2', 'ring-inset', 'ring-amber-500');
+    }
+    var target = tbody.querySelector('tr[data-bar-idx="' + barIdx + '"]');
+    if (target) {
+      target.classList.add('bg-amber-100', 'ring-2', 'ring-inset', 'ring-amber-500');
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function renderStats() {
+    var keys = Object.keys(cells);
+    var cellCount = keys.length;
+    var courses = Math.round(heightM / 0.25);
+    var wallCells = 0;
+    var stairCellCourses = 0;
+    var wallConcrete = 0;
+
+    var skimmers = 0, inlets = 0, lights = 0, jets = 0, stairs = 0;
+    for (var i = 0; i < keys.length; i++) {
+      var cItem = cells[keys[i]];
+      var f = cItem.fixture;
+      if (f === 'skimmer') skimmers++;
+      else if (f === 'inlet') inlets++;
+      else if (f === 'light') lights++;
+      else if (f === 'jetstream') jets++;
+      else if (f === 'stairs') stairs++;
+
+      if (f === 'stairs') {
+        var sc = Math.max(1, Math.min(courses, Number(cItem.stairCourses) || 1));
+        stairCellCourses += sc;
+        wallConcrete += 0.25 * 0.15 * (sc * 0.25);
+      } else {
+        wallCells++;
+        wallConcrete += 0.25 * 0.15 * (courses * 0.25);
+      }
+    }
+
+    var totalCellCourses = wallCells * courses + stairCellCourses;
+    var wholeBlocks = Math.ceil(totalCellCourses / 4);
+    var blocksPerCourse = Math.ceil(wallCells / 4);
+
+    var bFactor = heightM > 1.501 ? 2 : 1;
+    var totalBIrons = wallCells * bFactor;
+    var bPerRod = heightM > 1.501 ? 3 : 4; // ~1,4 m vid 1,5 m (4 st/6 m) · ~1,75–2,0 m vid högre pool (3 st/6 m)
+    var bRods6m = Math.ceil(totalBIrons / bPerRod);
+
+    var segments = analyzeWallSegments();
+    var plannedBars = planRebarBars();
+    var totalRebarMm = 0;
+    for (var pb = 0; pb < plannedBars.length; pb++) {
+      totalRebarMm += plannedBars[pb].totalMm;
+    }
+    var wallLengthM = wallCells * 0.25;
+    var baseRebarPerCourseM = wallLengthM * 2;
+    var totalRebarM = (totalRebarMm / 1000) * 2 * courses;
+    var totalWallRods = Math.ceil(totalRebarM / 6);
+    var planBox = document.getElementById('d2-rebar-plan');
+    if (planBox) {
+      if (plannedBars.length === 0) {
+        planBox.innerHTML = 'Rita eller välj en pooldimension ovan för att beräkna exakt materialåtgång och bockningsordning.';
+      } else {
+        var totalOrderedM = totalWallRods * 6;
+        var baseTotalM = baseRebarPerCourseM * courses;
+        var totalOverlapM = Math.max(0, totalRebarM - baseTotalM);
+        planBox.innerHTML =
+          '<div class="font-bold text-[#162e51] mb-1.5">Sammanfattning av skiftarmering (' + totalWallRods + ' st à 6 000 mm Ø10 mm · ' + courses + ' skift)</div>' +
+          '<ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm">' +
+          '<li><strong>Verklig stållängd:</strong> ' + baseTotalM.toFixed(1).replace('.', ',') + ' m grundlängd (' + wallLengthM.toFixed(1).replace('.', ',') + ' m × 2 spår × ' + courses + ' skift) + ' + totalOverlapM.toFixed(1).replace('.', ',') + ' m för 600 mm skarvöverlapp = <strong>' + totalRebarM.toFixed(1).replace('.', ',') + ' m</strong> (' + totalWallRods + ' st 6 m-stänger = ' + totalOrderedM + ' m).</li>' +
+          '<li><strong>Max 1 bockning per järn &amp; 600 mm överlapp:</strong> ' + plannedBars.length + ' st järnlägen per spår och skift — inga onödiga dubbelöverlapp runt hörn.</li>' +
+          '<li><strong>Korsande hörn:</strong> I varje hörn byter järnen spår (ytterspår → innerspår och innerspår → ytterspår).</li>' +
+          '</ul>';
+      }
+    }
+
+    document.getElementById('d2-kpi-cells').textContent = wholeBlocks + ' st block';
+    document.getElementById('d2-kpi-blocks').textContent = stairCellCourses > 0
+      ? (blocksPerCourse + ' st/skift × ' + courses + ' skift + ' + Math.ceil(stairCellCourses / 4) + ' trappblock')
+      : (blocksPerCourse + ' st/skift × ' + courses + ' skift');
+    document.getElementById('d2-kpi-birons').textContent = totalBIrons + ' st (' + bRods6m + ' stänger)';
+    document.getElementById('d2-kpi-birons-sub').textContent = bFactor + ' st/25 cm · ' + bPerRod + ' st per 6 m-stång (Ø12 mm)';
+    document.getElementById('d2-kpi-wallrods').textContent = totalWallRods + ' stänger';
+    document.getElementById('d2-kpi-wallrods-sub').textContent = baseRebarPerCourseM.toFixed(1).replace('.', ',') + ' m/skift × ' + courses + ' skift + överlapp (' + Math.round(totalRebarM) + ' m)';
+    var fixEl = document.getElementById('d2-kpi-fixtures');
+    if (fixEl) {
+      var fixItems = [
+        { key: 'skimmer', label: 'Bräddavlopp', count: Math.ceil(skimmers / 2) },
+        { key: 'inlet', label: 'Inlopp', count: inlets },
+        { key: 'light', label: 'Lampa', count: lights },
+        { key: 'jetstream', label: 'Jetstream', count: jets },
+        { key: 'stairs', label: 'Trappblock', count: stairs }
+      ];
+      var fixHtml = '';
+      for (var fi = 0; fi < fixItems.length; fi++) {
+        var fItem = fixItems[fi];
+        var fBtnSvg = document.querySelector('[data-tool="' + fItem.key + '"] svg');
+        var fIcon = fBtnSvg ? fBtnSvg.outerHTML.replace(/class="[^"]*"/, 'class="w-4 h-4 shrink-0"') : '';
+        fixHtml += '<span class="inline-flex items-center gap-1" title="' + fItem.label + '">' + fIcon + '<span>' + fItem.count + '</span></span>';
+      }
+      fixEl.innerHTML = fixHtml;
+    }
+
+    // Slab concrete (C30/37 S4), wall concrete (S5, 150 mm kärna), and rebar mesh (+15% overlap)
+    var slabEl = document.getElementById('d2-kpi-slab');
+    if (slabEl) {
+      var slabConcrete = 0;
+      var meshArea = 0;
+      var formDesc = '0,00 × 0,00 m (12 cm platta)';
+      if (cellCount > 0) {
+        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (var kIdx = 0; kIdx < keys.length; kIdx++) {
+          var cObj = cells[keys[kIdx]];
+          if (cObj.x < minX) minX = cObj.x;
+          if (cObj.x > maxX) maxX = cObj.x;
+          if (cObj.y < minY) minY = cObj.y;
+          if (cObj.y > maxY) maxY = cObj.y;
+        }
+        var formL = (maxX - minX + 1) * 0.25;
+        var formW = (maxY - minY + 1) * 0.25;
+        var formArea = formL * formW;
+        slabConcrete = formArea * 0.12;
+        meshArea = formArea * 1.15;
+        formDesc = formL.toFixed(2).replace('.', ',') + ' × ' + formW.toFixed(2).replace('.', ',') + ' m form';
+      }
+      slabEl.textContent = slabConcrete.toFixed(2).replace('.', ',') + ' m³';
+      document.getElementById('d2-kpi-slab-sub').textContent = 'C30/37 S4 · ' + formDesc;
+      document.getElementById('d2-kpi-wallconcrete').textContent = wallConcrete.toFixed(2).replace('.', ',') + ' m³';
+      document.getElementById('d2-kpi-wallconcrete-sub').textContent = 'S5 pumpbetong (150 mm kärna) · Totalt ' + (slabConcrete + wallConcrete).toFixed(2).replace('.', ',') + ' m³';
+      document.getElementById('d2-kpi-mesh').textContent = Math.ceil(meshArea) + ' m²';
+      document.getElementById('d2-kpi-mesh-sub').textContent = 'Inkl. 15 % överlapp (platta)';
+    }
+
+    var tbody = document.getElementById('d2-cutlist-body');
+    tbody.innerHTML = '';
+    bendModalBars = plannedBars.slice();
+    if (plannedBars.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-3.5 py-3 text-slate-500">Placera väggblock på rutnätet för att beräkna kap- och bocklista.</td></tr>';
+    } else {
+      for (var j = 0; j < plannedBars.length; j++) {
+        (function (bar, barIdx) {
+          var barM = bar.totalMm / 1000;
+          var barPerCourseM = barM * 2;
+          var barTotalM = barPerCourseM * courses;
+          var tr = document.createElement('tr');
+          tr.setAttribute('data-bar-idx', String(barIdx));
+          tr.className = 'group cursor-pointer hover:bg-blue-50 transition-colors';
+          tr.title = 'Klicka på raden för att förstora bockskiss';
+          tr.innerHTML =
+            '<td class="px-3.5 py-2.5 border-b border-slate-200"><strong>Järn ' + bar.id + '</strong></td>' +
+            '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col">' + barM.toFixed(2).replace('.', ',') + ' m</td>' +
+            '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col">' + barPerCourseM.toFixed(1).replace('.', ',') + ' m/skift</td>' +
+            '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col"><strong>' + barTotalM.toFixed(1).replace('.', ',') + ' m</strong></td>' +
+            '<td class="px-3.5 py-2.5 border-b border-slate-200">' + bar.cutPlan + '</td>' +
+            '<td class="px-3.5 py-2 border-b border-slate-200"><div class="border border-slate-300 rounded bg-white p-1 inline-block group-hover:border-[#0f62fe] group-hover:shadow-sm transition-all">' + buildSegmentBendSvg(bar, false) + '</div></td>';
+          tr.addEventListener('click', function () {
+            openBendModal(barIdx);
+          });
+          tbody.appendChild(tr);
+        })(plannedBars[j], j);
+      }
+    }
+
+    var rulesOverlay = document.getElementById('d2-rules-overlay');
+    var rulesPill = document.getElementById('d2-rules-pill');
+    var rulesPopover = document.getElementById('d2-rules-popover');
+    var rulesList = document.getElementById('d2-rules-list');
+    if (rulesOverlay && rulesPill && rulesList && window.AIPoolRules) {
+      var allIssues = window.AIPoolRules.validatePlacement(cells, selectedModels);
+      var errCount = 0;
+      var warnCount = 0;
+      for (var r = 0; r < allIssues.length; r++) {
+        if (allIssues[r].level === 'error') errCount++;
+        else if (allIssues[r].level === 'warn') warnCount++;
+      }
+      if (allIssues.length === 0) {
+        rulesOverlay.classList.add('hidden');
+        if (rulesPopover) rulesPopover.classList.remove('is-open');
+      } else {
+        rulesOverlay.classList.remove('hidden');
+        rulesPill.removeAttribute('data-tooltip');
+        if (errCount > 0) {
+          rulesPill.style.backgroundColor = '#dc2626';
+          rulesPill.style.border = '2px solid #991b1b';
+          rulesPill.style.color = '#ffffff';
+          rulesPill.textContent = String(errCount + warnCount);
+          rulesPill.style.setProperty('--aipool-rules-pulse-color', 'rgba(220, 38, 38, 0.55)');
+          rulesPill.classList.add('aipool-rules-pulse');
+        } else if (warnCount > 0) {
+          rulesPill.style.backgroundColor = '#f59e0b';
+          rulesPill.style.border = '2px solid #b45309';
+          rulesPill.style.color = '#ffffff';
+          rulesPill.textContent = String(warnCount);
+          rulesPill.style.setProperty('--aipool-rules-pulse-color', 'rgba(245, 158, 11, 0.55)');
+          rulesPill.classList.add('aipool-rules-pulse');
+        } else {
+          rulesPill.style.backgroundColor = '#059669';
+          rulesPill.style.border = '2px solid #047857';
+          rulesPill.style.color = '#ffffff';
+          rulesPill.textContent = '✓';
+          rulesPill.classList.remove('aipool-rules-pulse');
+        }
+        var levelOrder = { error: 0, warn: 1, ok: 2 };
+        var sortedIssues = allIssues.slice().sort(function (a, b) {
+          var ra = Object.prototype.hasOwnProperty.call(levelOrder, a.level) ? levelOrder[a.level] : 3;
+          var rb = Object.prototype.hasOwnProperty.call(levelOrder, b.level) ? levelOrder[b.level] : 3;
+          return ra - rb;
+        });
+        rulesList.innerHTML = '';
+        for (var ai = 0; ai < sortedIssues.length; ai++) {
+          var iss = sortedIssues[ai];
+          var cls = iss.level === 'error'
+            ? 'bg-red-50 border-l-4 border-red-600 text-red-950'
+            : iss.level === 'warn'
+              ? 'bg-amber-50 border-l-4 border-amber-500 text-amber-950'
+              : iss.level === 'ok'
+                ? 'bg-emerald-50 border-l-4 border-emerald-600 text-emerald-950'
+                : 'bg-slate-50 border-l-4 border-slate-400 text-slate-800';
+          var div = document.createElement('div');
+          div.className = 'p-2.5 rounded-r text-xs ' + cls;
+          div.innerHTML = '<strong>' + escapeHtml(iss.title) + ':</strong> ' + escapeHtml(iss.detail);
+          rulesList.appendChild(div);
+        }
+      }
+    }
+
+    var selCount = Object.keys(selectedKeys).length;
+    var delSelBtn = document.getElementById('d2-delete-selected');
+    var clrSelBtn = document.getElementById('d2-clear-selected');
+    if (delSelBtn && clrSelBtn) {
+      if (selCount > 0) {
+        delSelBtn.textContent = 'Radera markerade (' + selCount + ')';
+        delSelBtn.classList.remove('hidden');
+        clrSelBtn.classList.remove('hidden');
+      } else {
+        delSelBtn.classList.add('hidden');
+        clrSelBtn.classList.add('hidden');
+      }
+    }
+  }
+
+  /* ---------- 3D WebGL Scen (gemensam för 2D: Topp, 2D: Sida & 3D) ---------- */
+  function isCellFrontOnSide(cell, sIdx) {
+    var keys = Object.keys(cells);
+    for (var i = 0; i < keys.length; i++) {
+      var other = cells[keys[i]];
+      if (sIdx === 0 && other.x === cell.x && other.y > cell.y) return false;
+      if (sIdx === 1 && other.y === cell.y && other.x > cell.x) return false;
+      if (sIdx === 2 && other.x === cell.x && other.y < cell.y) return false;
+      if (sIdx === 3 && other.y === cell.y && other.x < cell.x) return false;
+    }
+    return true;
+  }
+
+  function cellToWorld(cx, cy) {
+    return {
+      x: cx * CELL_M - three.centerOffset.x,
+      z: cy * CELL_M - three.centerOffset.z
+    };
+  }
+
+  function worldToCell(wx, wz) {
+    return {
+      x: Math.round((wx + three.centerOffset.x) / CELL_M),
+      y: Math.round((wz + three.centerOffset.z) / CELL_M)
+    };
+  }
+
+  function worldToCorner(wx, wz) {
+    return {
+      x: Math.round((wx + three.centerOffset.x) / CELL_M + 0.5),
+      y: Math.round((wz + three.centerOffset.z) / CELL_M + 0.5)
+    };
+  }
+
+  function cornerToWorld(kx, ky) {
+    return {
+      x: (kx - 0.5) * CELL_M - three.centerOffset.x,
+      z: (ky - 0.5) * CELL_M - three.centerOffset.z
+    };
+  }
+
+  function getCameraPose(mode) {
+    var courses = Math.round(heightM / 0.25);
+    var topY = courses * CELL_M;
+    var midY = topY / 2;
+
+    if (mode === 'top') {
+      var tAng = topYawIndex * (Math.PI / 2);
+      return {
+        pos: new THREE.Vector3(Math.sin(tAng) * 0.25, 190, Math.cos(tAng) * 0.25),
+        target: new THREE.Vector3(0, topY * 0.5, 0),
+        fov: 3
+      };
+    }
+    if (mode === 'side') {
+      var dist = 157;
+      var sx = sideIndex === 1 ? dist : sideIndex === 3 ? -dist : 0;
+      var sz = sideIndex === 0 ? dist : sideIndex === 2 ? -dist : 0;
+      return {
+        pos: new THREE.Vector3(sx, midY, sz),
+        target: new THREE.Vector3(0, midY, 0),
+        fov: 3
+      };
+    }
+    var pAng = (Math.PI / 4) + perspectiveYawIndex * (Math.PI / 2);
+    var pRad = 14.2;
+    return {
+      pos: new THREE.Vector3(Math.sin(pAng) * pRad, 8.2, Math.cos(pAng) * pRad),
+      target: new THREE.Vector3(0, midY, 0),
+      fov: 45
+    };
+  }
+
+  function animateToMode(mode, instant) {
+    if (!three.initialized) return;
+    var pose = getCameraPose(mode);
+    three.controls.enableRotate = (mode === '3d');
+    three.controls.enablePan = (mode === '3d' || mode === 'top' || mode === 'side');
+    syncOrbitMouseButtons();
+
+    if (instant) {
+      three.camera.position.copy(pose.pos);
+      three.controls.target.copy(pose.target);
+      three.camera.fov = pose.fov;
+      three.camera.updateProjectionMatrix();
+      three.controls.update();
+      three.anim = null;
+      return;
+    }
+
+    three.anim = {
+      startTime: performance.now(),
+      duration: 280,
+      fromPos: three.camera.position.clone(),
+      toPos: pose.pos,
+      fromTarget: three.controls.target.clone(),
+      toTarget: pose.target,
+      fromFov: three.camera.fov,
+      toFov: pose.fov
+    };
+  }
+
+  function updateDimOverlay() {
+    var overlay = document.getElementById('d2-3d-dim-overlay');
+    if (!overlay) return;
+    var b = getBounds();
+    if (!showDimensions || b.empty) {
+      overlay.classList.add('hidden');
+      return;
+    }
+    var lenMm = (b.maxX - b.minX + 1) * 250;
+    var widMm = (b.maxY - b.minY + 1) * 250;
+    var hMm = Math.round(heightM * 1000);
+    if (cameraMode === 'top' || cameraMode === '3d') {
+      overlay.textContent = 'Yttermått: ' + lenMm.toLocaleString('sv-SE') + ' × ' + widMm.toLocaleString('sv-SE') + ' mm  ·  Höjd: ' + hMm.toLocaleString('sv-SE') + ' mm';
+    } else {
+      var sideNames = ['Sida 1/4 (Fram / Syd)', 'Sida 2/4 (Höger / Öst)', 'Sida 3/4 (Bak / Nord)', 'Sida 4/4 (Vänster / Väst)'];
+      var spanMm = (sideIndex === 0 || sideIndex === 2) ? lenMm : widMm;
+      overlay.textContent = sideNames[sideIndex] + '  ·  Längd: ' + spanMm.toLocaleString('sv-SE') + ' mm  ·  Höjd: ' + hMm.toLocaleString('sv-SE') + ' mm';
+    }
+    overlay.classList.remove('hidden');
+  }
+
+  function getCurrentMeasureViewKey() {
+    if (cameraMode === 'side') return 'side-' + sideIndex;
+    return cameraMode; // 'top' | '3d'
+  }
+
+  function measurePointToWorld(pt, topY) {
+    if (pt && typeof pt.wx === 'number') {
+      return { x: pt.wx, y: pt.wy, z: pt.wz };
+    }
+    var w = cornerToWorld(pt.x, pt.y);
+    return { x: w.x, y: topY, z: w.z };
+  }
+
+  var _tmpMeasureVec = null;
+  var measureOverlayCache = { sig: '', items: [] };
+
+  function updateMeasureOverlay() {
+    var wrap = document.getElementById('d2-measure-overlay');
+    if (!wrap || !three.initialized) return;
+    if (!showMeasures) {
+      if (measureOverlayCache.sig !== 'off') {
+        wrap.innerHTML = '';
+        measureOverlayCache.sig = 'off';
+        measureOverlayCache.items = [];
+      }
+      return;
+    }
+
+    var curView = getCurrentMeasureViewKey();
+    var w = three.renderer.domElement.clientWidth;
+    var h = three.renderer.domElement.clientHeight;
+    var courses = Math.round(heightM / 0.25);
+    var topY = courses * CELL_M + 0.04;
+
+    var sig = curView + '|' + selectedMeasureId + '|' + courses + '|' + measurements.length;
+    for (var si = 0; si < measurements.length; si++) {
+      var sm = measurements[si];
+      if ((sm.view || 'top') === curView) {
+        sig += ';' + sm.id + ':' + sm.p1.x + ',' + sm.p1.y + ':' + sm.p2.x + ',' + sm.p2.y + ':' + (sm.offsetPx || 0);
+      }
+    }
+
+    if (sig !== measureOverlayCache.sig) {
+      wrap.innerHTML = '';
+      measureOverlayCache.items = [];
+      measureOverlayCache.sig = sig;
+      for (var i = 0; i < measurements.length; i++) {
+        var m = measurements[i];
+        if ((m.view || 'top') !== curView) continue;
+        var p1 = measurePointToWorld(m.p1, topY);
+        var p2 = measurePointToWorld(m.p2, topY);
+        var dx = p2.x - p1.x, dy = p2.y - p1.y, dz = p2.z - p1.z;
+        var len = Math.hypot(dx, dy, dz);
+        var nx = 0, ny = 0, nz = 0;
+        if (cameraMode === 'side') {
+          ny = 1;
+        } else {
+          var lenXZ = Math.hypot(dx, dz);
+          nx = lenXZ > 0.01 ? -dz / lenXZ : 0;
+          nz = lenXZ > 0.01 ? dx / lenXZ : -1;
+        }
+        var offM = (m.offsetPx || 0) * 0.015;
+        var distMm = Math.round(len * 1000);
+        var pill = document.createElement('div');
+        pill.setAttribute('data-measure-id', m.id);
+        var pillBg = m.id === selectedMeasureId ? 'bg-[#0f62fe]' : 'bg-[#0b0c0c]';
+        pill.className = 'absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded ' + pillBg + ' text-white font-mono text-[11px] font-bold shadow pointer-events-auto cursor-grab select-none';
+        pill.textContent = distMm.toLocaleString('sv-SE') + ' mm';
+        wrap.appendChild(pill);
+        measureOverlayCache.items.push({
+          pill: pill,
+          wx: (p1.x + p2.x) / 2 + nx * offM,
+          wy: (p1.y + p2.y) / 2 + ny * offM,
+          wz: (p1.z + p2.z) / 2 + nz * offM
+        });
+      }
+    }
+
+    if (!_tmpMeasureVec) _tmpMeasureVec = new THREE.Vector3();
+    for (var pi = 0; pi < measureOverlayCache.items.length; pi++) {
+      var item = measureOverlayCache.items[pi];
+      _tmpMeasureVec.set(item.wx, item.wy, item.wz).project(three.camera);
+      item.pill.style.left = ((_tmpMeasureVec.x * 0.5 + 0.5) * w) + 'px';
+      item.pill.style.top = ((-_tmpMeasureVec.y * 0.5 + 0.5) * h) + 'px';
+    }
+    needsMeasureProj = false;
+  }
+
+  function addMeasure3DToGroup(targetGroup, m, isDraft, topY) {
+    var p1 = measurePointToWorld(m.p1, topY);
+    var p2 = measurePointToWorld(m.p2, topY);
+    var dx = p2.x - p1.x, dz = p2.z - p1.z;
+    var nx = 0, ny = 0, nz = 0;
+    if (cameraMode === 'side') {
+      ny = 1;
+    } else {
+      var lenXZ = Math.hypot(dx, dz);
+      nx = lenXZ > 0.01 ? -dz / lenXZ : 0;
+      nz = lenXZ > 0.01 ? dx / lenXZ : -1;
+    }
+    var offM = (m.offsetPx || 0) * 0.015;
+    var ox1 = p1.x + nx * offM, oy1 = p1.y + ny * offM, oz1 = p1.z + nz * offM;
+    var ox2 = p2.x + nx * offM, oy2 = p2.y + ny * offM, oz2 = p2.z + nz * offM;
+
+    if (!three.measureCache) {
+      three.measureCache = {
+        matBlack: new THREE.LineBasicMaterial({ color: 0x0b0c0c }),
+        matBlue: new THREE.LineBasicMaterial({ color: 0x0f62fe }),
+        dashBlack: new THREE.LineDashedMaterial({ color: 0x0b0c0c, dashSize: 0.08, gapSize: 0.05 }),
+        dashBlue: new THREE.LineDashedMaterial({ color: 0x0f62fe, dashSize: 0.08, gapSize: 0.05 }),
+        ptGeo: new THREE.SphereGeometry(0.055, 12, 12),
+        ptMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe }),
+        sphGeo: new THREE.SphereGeometry(0.06, 12, 12),
+        sphMat: new THREE.MeshBasicMaterial({ color: 0x0b0c0c })
+      };
+    }
+    var mc = three.measureCache;
+    var isSelMeasure = !isDraft && m.id === selectedMeasureId;
+    var gMain = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(ox1, oy1, oz1),
+      new THREE.Vector3(ox2, oy2, oz2)
+    ]);
+    var mainLine = new THREE.Line(gMain, isSelMeasure ? mc.matBlue : mc.matBlack);
+    mainLine.userData.disposeGeo = true;
+    targetGroup.add(mainLine);
+
+    if (Math.abs(offM) > 0.03) {
+      var dashMat = isSelMeasure ? mc.dashBlue : mc.dashBlack;
+      var g1 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p1.x, p1.y, p1.z), new THREE.Vector3(ox1, oy1, oz1)]);
+      var l1 = new THREE.Line(g1, dashMat); l1.computeLineDistances(); l1.userData.disposeGeo = true;
+      var g2 = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p2.x, p2.y, p2.z), new THREE.Vector3(ox2, oy2, oz2)]);
+      var l2 = new THREE.Line(g2, dashMat); l2.computeLineDistances(); l2.userData.disposeGeo = true;
+      targetGroup.add(l1, l2);
+    }
+
+    if (isSelMeasure) {
+      var mPt1 = new THREE.Mesh(mc.ptGeo, mc.ptMat);
+      mPt1.position.set(p1.x, p1.y + 0.01, p1.z);
+      var mPt2 = new THREE.Mesh(mc.ptGeo, mc.ptMat);
+      mPt2.position.set(p2.x, p2.y + 0.01, p2.z);
+      targetGroup.add(mPt1, mPt2);
+    }
+  }
+
+  function rebuildMeasures3D() {
+    if (!three.initialized || !three.measureGroup) return;
+    while (three.measureGroup.children.length > 0) {
+      var mcChild = three.measureGroup.children[0];
+      if (mcChild.userData && mcChild.userData.disposeGeo && mcChild.geometry) mcChild.geometry.dispose();
+      three.measureGroup.remove(mcChild);
+    }
+    if (showMeasures) {
+      var curView = getCurrentMeasureViewKey();
+      var topY = Math.round(heightM / 0.25) * CELL_M + 0.02;
+      for (var mi = 0; mi < measurements.length; mi++) {
+        if ((measurements[mi].view || 'top') === curView) {
+          addMeasure3DToGroup(three.measureGroup, measurements[mi], false, topY);
+        }
+      }
+    }
+    requestRender();
+  }
+
+  function rebuildPreviewGroup() {
+    if (!three.initialized) return;
+    while (three.previewGroup.children.length > 0) {
+      var pvChild = three.previewGroup.children[0];
+      if (pvChild.userData && pvChild.userData.disposeGeo && pvChild.geometry) pvChild.geometry.dispose();
+      three.previewGroup.remove(pvChild);
+    }
+
+    var courses = Math.round(heightM / 0.25);
+    var topY = courses * CELL_M + 0.02;
+
+    if (showMeasures && measureDraft && hoverCorner) {
+      addMeasure3DToGroup(three.previewGroup, { p1: measureDraft.p1, p2: hoverCorner, offsetPx: 0 }, true, topY);
+    }
+    if (tool === 'measure' && hoverCorner) {
+      var mw = measurePointToWorld(hoverCorner, topY);
+      if (!three.measureCache) addMeasure3DToGroup(three.previewGroup, { p1: hoverCorner, p2: hoverCorner, offsetPx: 0 }, true, topY);
+      var mSph = new THREE.Mesh(three.measureCache.sphGeo, three.measureCache.sphMat);
+      mSph.position.set(mw.x, mw.y + 0.01, mw.z);
+      three.previewGroup.add(mSph);
+    }
+    if (cameraMode !== 'top') {
+      requestRender();
+      return;
+    }
+
+    if (!three.previewCache) {
+      three.previewCache = {
+        selGeo: new THREE.BoxGeometry(CELL_M * 0.98, 0.04, CELL_M * 0.98),
+        selMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.35 }),
+        eqSelGeo: new THREE.RingGeometry(0.32, 0.42, 24),
+        eqSelMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe, side: THREE.DoubleSide }),
+        hdlGeo: new THREE.CylinderGeometry(0.08, 0.08, 0.08, 12),
+        hdlMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe }),
+        draftPipeMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.7 })
+      };
+    }
+    var pvc = three.previewCache;
+
+    // Markerade celler & teknikrumskomponenter (städa alltid bort nycklar som inte längre finns)
+    var selKeys = Object.keys(selectedKeys);
+    for (var si = 0; si < selKeys.length; si++) {
+      var sc = cells[selKeys[si]];
+      if (!sc) { delete selectedKeys[selKeys[si]]; continue; }
+      var sw = cellToWorld(sc.x, sc.y);
+      var sm = new THREE.Mesh(pvc.selGeo, pvc.selMat);
+      sm.position.set(sw.x, topY, sw.z);
+      three.previewGroup.add(sm);
+    }
+    for (var eqSi = 0; eqSi < equip.length; eqSi++) {
+      if (!selectedEquipIds[equip[eqSi].id]) continue;
+      var eqSelMesh = new THREE.Mesh(pvc.eqSelGeo, pvc.eqSelMat);
+      eqSelMesh.rotation.x = -Math.PI / 2;
+      eqSelMesh.position.set(equip[eqSi].x, 0.03, equip[eqSi].z);
+      three.previewGroup.add(eqSelMesh);
+    }
+
+    // Drag-markeringsram
+    if (selectBox) {
+      var minSX = Math.min(selectBox.startPt.x, selectBox.endPt.x);
+      var maxSX = Math.max(selectBox.startPt.x, selectBox.endPt.x);
+      var minSY = Math.min(selectBox.startPt.y, selectBox.endPt.y);
+      var maxSY = Math.max(selectBox.startPt.y, selectBox.endPt.y);
+      var boxW = (maxSX - minSX + 1) * CELL_M;
+      var boxD = (maxSY - minSY + 1) * CELL_M;
+      var boxGeo = new THREE.BoxGeometry(boxW, 0.04, boxD);
+      var boxMesh = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.25 }));
+      var bCenter = cellToWorld((minSX + maxSX) / 2, (minSY + maxSY) / 2);
+      boxMesh.position.set(bCenter.x, topY, bCenter.z);
+      three.previewGroup.add(boxMesh);
+    }
+
+    // Slanghandtag & pågående slangritning
+    if (showComponents && cameraMode !== 'side') {
+      if (tool === 'pipe' || tool === 'move') {
+        for (var pi = 0; pi < pipes.length; pi++) {
+          var pObj = pipes[pi];
+          for (var pti = 1; pti < pObj.pts.length; pti++) {
+            if (pti === pObj.pts.length - 1 && pObj.teeAt) continue;
+            var nearAnyTee = false;
+            for (var tk = 0; tk < pipes.length; tk++) {
+              var tat = pipes[tk].teeAt;
+              if (tat && tat.pt && Math.hypot(pObj.pts[pti].x - tat.pt.x, pObj.pts[pti].z - tat.pt.z) < 0.25) {
+                nearAnyTee = true;
+                break;
+              }
+            }
+            if (nearAnyTee) continue;
+            var hm = new THREE.Mesh(pvc.hdlGeo, pvc.hdlMat);
+            hm.position.set(pObj.pts[pti].x, 0.14, pObj.pts[pti].z);
+            three.previewGroup.add(hm);
+          }
+        }
+      }
+      if (pipeDraft && pipeDraft.pts.length >= 1) {
+        var draftPts = pipeDraft.pts.slice();
+        if (hoverWorld) draftPts.push({ x: hoverWorld.x, z: hoverWorld.z });
+        if (draftPts.length >= 2) {
+          var draftCurve = buildRoundedPipeCurve(draftPts, 0.14);
+          if (draftCurve) {
+            var draftGeo = new THREE.TubeGeometry(draftCurve, Math.max(20, draftPts.length * 14), 0.032, 8, false);
+            var draftMesh = new THREE.Mesh(draftGeo, pvc.draftPipeMat);
+            draftMesh.userData.disposeGeo = true;
+            three.previewGroup.add(draftMesh);
+          }
+        }
+      }
+    }
+
+    // Hover-förhandsvisning i rätt verktygsfärg
+    if (tool === 'measure' && hoverCorner) {
+      var cw = cornerToWorld(hoverCorner.x, hoverCorner.y);
+      var ring = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.09, 20), new THREE.MeshBasicMaterial({ color: 0x0b0c0c, side: THREE.DoubleSide }));
+      ring.userData.disposeGeo = true;
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(cw.x, topY + 0.01, cw.z);
+      three.previewGroup.add(ring);
+    } else if (hoverPt && tool !== 'measure') {
+      var hColor = 0xca8a04;
+      if (tool === 'block') hColor = 0x162e51;
+      else if (tool === 'move') hColor = dragState && dragState.kind === 'fixture' ? new THREE.Color(getColorHex(dragState.fixture)).getHex() : 0x0f62fe;
+      else if (tool === 'erase') hColor = 0xd4351c;
+      else if (tool !== 'info' && tool !== null) hColor = new THREE.Color(getColorHex(tool)).getHex();
+
+      if (tool === 'hatch' && hoverWorld) {
+        var hx = hoverWorld.x, hz = hoverWorld.z;
+        var hPrevGeo = new THREE.BoxGeometry(1.0, 0.04, 1.0);
+        var hPrevMesh = new THREE.Mesh(hPrevGeo, new THREE.MeshBasicMaterial({ color: 0xfee2e2, transparent: true, opacity: 0.55 }));
+        hPrevMesh.userData.disposeGeo = true;
+        hPrevMesh.position.set(hx, 0.02, hz);
+        var hDashPts = [
+          new THREE.Vector3(hx - 0.5, 0.05, hz - 0.5),
+          new THREE.Vector3(hx + 0.5, 0.05, hz - 0.5),
+          new THREE.Vector3(hx + 0.5, 0.05, hz + 0.5),
+          new THREE.Vector3(hx - 0.5, 0.05, hz + 0.5),
+          new THREE.Vector3(hx - 0.5, 0.05, hz - 0.5)
+        ];
+        var hDashLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(hDashPts), new THREE.LineDashedMaterial({ color: 0xdc2626, dashSize: 0.10, gapSize: 0.06 }));
+        hDashLine.userData.disposeGeo = true;
+        hDashLine.computeLineDistances();
+        three.previewGroup.add(hPrevMesh, hDashLine);
+      } else if (EQUIP_META[tool] && hoverWorld) {
+        var em = EQUIP_META[tool];
+        var eqPrevGeo = new THREE.CylinderGeometry(em.w / 2, em.w / 2, em.h, 20);
+        var eqPrevMat = new THREE.MeshBasicMaterial({ color: em.color, transparent: true, opacity: 0.45 });
+        var eqPrevMesh = new THREE.Mesh(eqPrevGeo, eqPrevMat);
+        eqPrevMesh.userData.disposeGeo = true;
+        eqPrevMesh.position.set(hoverWorld.x, em.h / 2, hoverWorld.z);
+        three.previewGroup.add(eqPrevMesh);
+      } else if (tool === 'skimmer') {
+        var sFp = getSkimmerFootprint(hoverPt.x, hoverPt.y);
+        var tooClose = cells[keyOf(hoverPt.x, hoverPt.y)] ? isSkimmerFootprintTooClose(sFp) : false;
+        var sGeo = new THREE.BoxGeometry(CELL_M * 0.96, 0.06, CELL_M * 0.96);
+        var sMat = new THREE.MeshBasicMaterial({ color: tooClose ? 0xd4351c : hColor, transparent: true, opacity: 0.52 });
+        for (var sp = 0; sp < sFp.length; sp++) {
+          var sw = cellToWorld(sFp[sp].x, sFp[sp].y);
+          var sm = new THREE.Mesh(sGeo, sMat);
+          sm.userData.disposeGeo = true;
+          sm.position.set(sw.x, topY, sw.z);
+          three.previewGroup.add(sm);
+        }
+      } else if (tool === 'block') {
+        var pts = getBlockFootprint(hoverPt.x, hoverPt.y, orientation);
+        var bGeo = new THREE.BoxGeometry(CELL_M * 0.96, 0.06, CELL_M * 0.96);
+        var bMat = new THREE.MeshBasicMaterial({ color: hColor, transparent: true, opacity: 0.4 });
+        for (var p = 0; p < pts.length; p++) {
+          var pw = cellToWorld(pts[p].x, pts[p].y);
+          var pm = new THREE.Mesh(bGeo, bMat);
+          pm.userData.disposeGeo = true;
+          pm.position.set(pw.x, topY, pw.z);
+          three.previewGroup.add(pm);
+        }
+      } else if (tool === 'move' && dragState && dragState.kind === 'block') {
+        var dx = hoverPt.x - dragState.originPt.x;
+        var dy = hoverPt.y - dragState.originPt.y;
+        var mGeo = new THREE.BoxGeometry(CELL_M * 0.96, 0.06, CELL_M * 0.96);
+        var mMat = new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.42 });
+        for (var di = 0; di < dragState.items.length; di++) {
+          var mw = cellToWorld(dragState.items[di].x + dx, dragState.items[di].y + dy);
+          var mm = new THREE.Mesh(mGeo, mMat);
+          mm.userData.disposeGeo = true;
+          mm.position.set(mw.x, topY, mw.z);
+          three.previewGroup.add(mm);
+        }
+      } else if (tool === 'pan') {
+        // Ingen cell-highlight i handverktyget
+      } else if (hoverTarget && (tool === 'info' || tool === null || tool === 'move' || tool === 'erase')) {
+        var hlColor = tool === 'erase' ? 0xdc2626 : 0x0f62fe;
+        if (hoverTarget.kind === 'cells' && hoverTarget.pts) {
+          var hlGeo = new THREE.BoxGeometry(CELL_M * 0.98, 0.07, CELL_M * 0.98);
+          var hlMat = new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.48 });
+          for (var hci = 0; hci < hoverTarget.pts.length; hci++) {
+            var hcw = cellToWorld(hoverTarget.pts[hci].x, hoverTarget.pts[hci].y);
+            var hcm = new THREE.Mesh(hlGeo, hlMat);
+            hcm.userData.disposeGeo = true;
+            hcm.position.set(hcw.x, topY, hcw.z);
+            three.previewGroup.add(hcm);
+          }
+        } else if (hoverTarget.kind === 'tee' && hoverTarget.pt) {
+          var htBox = new THREE.Mesh(
+            new THREE.BoxGeometry(0.30, 0.14, 0.30),
+            new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.38 })
+          );
+          htBox.userData.disposeGeo = true;
+          htBox.position.set(hoverTarget.pt.x, (hoverTarget.pt.y || 0.12), hoverTarget.pt.z);
+          three.previewGroup.add(htBox);
+        } else if (hoverTarget.kind === 'pipe') {
+          for (var hpi = 0; hpi < pipes.length; hpi++) {
+            if (pipes[hpi].id === hoverTarget.id && pipes[hpi].pts && pipes[hpi].pts.length >= 2) {
+              var hpCurve = buildRoundedPipeCurve(pipes[hpi].pts, 0.12);
+              if (hpCurve) {
+                var hpGeo = new THREE.TubeGeometry(hpCurve, Math.max(24, pipes[hpi].pts.length * 18), 0.052, 10, false);
+                var hpMat = new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.48 });
+                var hpMesh = new THREE.Mesh(hpGeo, hpMat);
+                hpMesh.userData.disposeGeo = true;
+                three.previewGroup.add(hpMesh);
+              }
+              break;
+            }
+          }
+        } else if (hoverTarget.kind === 'hatch') {
+          for (var hhi = 0; hhi < hatches.length; hhi++) {
+            if (hatches[hhi].id === hoverTarget.id) {
+              var hhMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.06, 0.06, 1.06),
+                new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.42 })
+              );
+              hhMesh.userData.disposeGeo = true;
+              hhMesh.position.set(hatches[hhi].x, 0.03, hatches[hhi].z);
+              three.previewGroup.add(hhMesh);
+              break;
+            }
+          }
+        } else if (hoverTarget.kind === 'equip') {
+          for (var hei = 0; hei < equip.length; hei++) {
+            if (equip[hei].id === hoverTarget.id) {
+              var heMeta = EQUIP_META[equip[hei].type];
+              var heRad = heMeta ? (heMeta.w / 2 + 0.08) : 0.35;
+              var heRing = new THREE.Mesh(
+                new THREE.RingGeometry(heRad - 0.06, heRad + 0.06, 28),
+                new THREE.MeshBasicMaterial({ color: hlColor, side: THREE.DoubleSide })
+              );
+              heRing.userData.disposeGeo = true;
+              heRing.rotation.x = -Math.PI / 2;
+              heRing.position.set(equip[hei].x, 0.035, equip[hei].z);
+              three.previewGroup.add(heRing);
+              break;
+            }
+          }
+        } else if (hoverTarget.kind === 'rebar' && typeof hoverTarget.barIdx === 'number') {
+          var hBar = bendModalBars[hoverTarget.barIdx];
+          if (hBar) {
+            var hTracks = buildRebarBarWorldTracks(hBar, topY + 0.036);
+            if (hTracks) {
+              var hlRebarMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.92 });
+              [hTracks.trackA, hTracks.trackB].forEach(function (trk) {
+                if (trk && trk.length >= 2) {
+                  var rCurve = new THREE.CatmullRomCurve3(trk, false, 'centripetal', 0.1);
+                  var rTube = new THREE.TubeGeometry(rCurve, Math.max(16, trk.length * 3), 0.018, 6, false);
+                  var rMesh = new THREE.Mesh(rTube, hlRebarMat);
+                  rMesh.userData.disposeGeo = true;
+                  three.previewGroup.add(rMesh);
+                }
+              });
+            }
+          }
+        }
+      } else {
+        var hw = cellToWorld(hoverPt.x, hoverPt.y);
+        var hMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(CELL_M * 0.98, 0.06, CELL_M * 0.98),
+          new THREE.MeshBasicMaterial({ color: hColor, transparent: true, opacity: 0.48 })
+        );
+        hMesh.userData.disposeGeo = true;
+        hMesh.position.set(hw.x, topY, hw.z);
+        three.previewGroup.add(hMesh);
+      }
+    }
+    requestRender();
+  }
+
+  function rebuildWorldGroup(recenter) {
+    if (!three.initialized) return;
+    invalidateSegmentCache();
+    while (three.worldGroup.children.length > 0) {
+      three.worldGroup.remove(three.worldGroup.children[0]);
+    }
+    three.fixtureMeshes = [];
+    three.blockMeshes = [];
+    three.bIronMeshes = [];
+    three.rebarMeshes = [];
+
+    if (!three.worldCache) {
+      three.worldCache = {
+        matWallEven: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 }),
+        matWallOdd: new THREE.MeshStandardMaterial({ color: 0xd0d9e4, roughness: 0.75 }),
+        edgeMat: new THREE.LineBasicMaterial({ color: 0x162e51 }),
+        bIronMat: new THREE.MeshStandardMaterial({ color: 0x8c3b00, roughness: 0.5 }),
+        cutInnerMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+        cutOuterGeo: new THREE.BoxGeometry(CELL_M * 0.92, 0.025, CELL_M * 0.92),
+        cutInnerGeo: new THREE.BoxGeometry(CELL_M * 0.42, 0.032, CELL_M * 0.42),
+        bIronGeo: new THREE.CylinderGeometry(0.024, 0.024, 0.80, 10),
+        blockGeoCache: {},
+        tmpMat4: new THREE.Matrix4(),
+        matMap: {
+          skimmer: new THREE.MeshStandardMaterial({ color: getColorHex('skimmer'), roughness: 0.45 }),
+          inlet: new THREE.MeshStandardMaterial({ color: getColorHex('inlet'), roughness: 0.45 }),
+          light: new THREE.MeshStandardMaterial({ color: getColorHex('light'), roughness: 0.4 }),
+          jetstream: new THREE.MeshStandardMaterial({ color: getColorHex('jetstream'), roughness: 0.45 }),
+          stairs: new THREE.MeshStandardMaterial({ color: getColorHex('stairs'), roughness: 0.55 })
+        }
+      };
+    }
+    var wc = three.worldCache;
+
+    function getBlockGeoPair(spanX, spanZ, isFix) {
+      var gk = (isFix ? 'f_' : 'b_') + spanX + 'x' + spanZ;
+      if (!wc.blockGeoCache[gk]) {
+        var proud = isFix ? 0.008 : 0;
+        var wM = spanX * CELL_M - 0.008 + proud;
+        var dM = spanZ * CELL_M - 0.008 + proud;
+        var hM = CELL_M - 0.008 + (isFix ? 0.004 : 0);
+        var box = new THREE.BoxGeometry(wM, hM, dM);
+        var edge = new THREE.EdgesGeometry(box);
+        wc.blockGeoCache[gk] = { box: box, edge: edge };
+      }
+      return wc.blockGeoCache[gk];
+    }
+
+    var keys = Object.keys(cells);
+    var b = getBounds();
+    if (recenter && !b.empty) {
+      three.centerOffset.x = ((b.minX + b.maxX) / 2) * CELL_M;
+      three.centerOffset.z = ((b.minY + b.maxY) / 2) * CELL_M;
+    }
+
+    updateDimOverlay();
+
+    var courses = Math.round(heightM / 0.25);
+    var isDoubleB = heightM > 1.501;
+
+    var matWallEven = wc.matWallEven;
+    var matWallOdd = wc.matWallOdd;
+    var edgeMat = wc.edgeMat;
+    var matMap = wc.matMap;
+
+    if (keys.length > 0) {
+      function addBlockMesh(x0, y0, spanX, spanZ, course, fixMat, fixType) {
+        var gp = getBlockGeoPair(spanX, spanZ, Boolean(fixType));
+        var mat = fixMat || (course % 2 === 0 ? matWallEven : matWallOdd);
+        var mesh = new THREE.Mesh(gp.box, mat);
+        var wp = cellToWorld(x0 + (spanX - 1) / 2, y0 + (spanZ - 1) / 2);
+        mesh.position.set(wp.x, course * CELL_M + CELL_M / 2, wp.z);
+        if (fixType) {
+          mesh.userData = { fixture: fixType, cellKey: keyOf(x0, y0) };
+          three.fixtureMeshes.push(mesh);
+        } else {
+          mesh.userData = { blockCell: { x: x0, y: y0, spanX: spanX, spanZ: spanZ } };
+          three.blockMeshes.push(mesh);
+        }
+        three.worldGroup.add(mesh);
+        var edges = new THREE.LineSegments(gp.edge, edgeMat);
+        edges.position.copy(mesh.position);
+        three.worldGroup.add(edges);
+      }
+
+      function emitStaggeredRun(startIdx, endIdx, takeCorner, emitFn) {
+        var cur = startIdx;
+        var first = true;
+        while (cur < endIdx) {
+          var span = (first && takeCorner) ? Math.min(3, endIdx - cur) : Math.min(4, endIdx - cur);
+          first = false;
+          emitFn(cur, span);
+          cur += span;
+        }
+      }
+
+      var renderCourses = Math.max(1, Math.min(courses, visibleCourses));
+      for (var course = 0; course < renderCourses; course++) {
+        var used = {};
+        var preferXFirst = (course % 2 === 0);
+
+        function buildHorizontalRuns(takeCorner) {
+          for (var y = b.minY; y <= b.maxY; y++) {
+            var x = b.minX;
+            while (x <= b.maxX) {
+              if (cells[keyOf(x, y)] && !used[keyOf(x, y)] && cells[keyOf(x + 1, y)] && !used[keyOf(x + 1, y)]) {
+                var startX = x;
+                while (x <= b.maxX && cells[keyOf(x, y)] && !used[keyOf(x, y)]) x++;
+                emitStaggeredRun(startX, x, takeCorner, function (pos, span) {
+                  for (var u = 0; u < span; u++) used[keyOf(pos + u, y)] = true;
+                  addBlockMesh(pos, y, span, 1, course, null, null);
+                });
+              } else { x++; }
+            }
+          }
+        }
+
+        function buildVerticalRuns(takeCorner) {
+          for (var vx = b.minX; vx <= b.maxX; vx++) {
+            var vy = b.minY;
+            while (vy <= b.maxY) {
+              if (cells[keyOf(vx, vy)] && !used[keyOf(vx, vy)] && cells[keyOf(vx, vy + 1)] && !used[keyOf(vx, vy + 1)]) {
+                var startY = vy;
+                while (vy <= b.maxY && cells[keyOf(vx, vy)] && !used[keyOf(vx, vy)]) vy++;
+                emitStaggeredRun(startY, vy, takeCorner, function (posY, spanY) {
+                  for (var uy = 0; uy < spanY; uy++) used[keyOf(vx, posY + uy)] = true;
+                  addBlockMesh(vx, posY, 1, spanY, course, null, null);
+                });
+              } else { vy++; }
+            }
+          }
+        }
+
+        if (preferXFirst) {
+          buildHorizontalRuns(true);
+          buildVerticalRuns(false);
+        } else {
+          buildVerticalRuns(true);
+          buildHorizontalRuns(false);
+        }
+
+        for (var sk = 0; sk < keys.length; sk++) {
+          var sc = cells[keys[sk]];
+          if (!used[keyOf(sc.x, sc.y)]) {
+            used[keyOf(sc.x, sc.y)] = true;
+            addBlockMesh(sc.x, sc.y, 1, 1, course, null, null);
+          }
+        }
+
+        for (var fk = 0; fk < keys.length; fk++) {
+          if (!showComponents) break;
+          var fc = cells[keys[fk]];
+          if (!fc.fixture) continue;
+          if (fc.fixture === 'stairs') {
+            var sMax = fc.stairCourses || 1;
+            if (course < sMax) addBlockMesh(fc.x, fc.y, 1, 1, course, matMap.stairs, 'stairs');
+          } else {
+            var fCourse = fc.fixture === 'skimmer' ? courses - 1 : fc.fixture === 'light' ? Math.floor(courses / 2) : courses - 2;
+            if (course === fCourse) addBlockMesh(fc.x, fc.y, 1, 1, course, matMap[fc.fixture], fc.fixture);
+            // I 2D: Topp visas installationer i genomskärning ovanpå översta skiftet så de inte döljs
+            if (course === courses - 1) {
+              var fw = cellToWorld(fc.x, fc.y);
+              var cutGroup = new THREE.Group();
+              var cutOuter = new THREE.Mesh(wc.cutOuterGeo, matMap[fc.fixture]);
+              var cutInner = new THREE.Mesh(wc.cutInnerGeo, wc.cutInnerMat);
+              cutGroup.add(cutOuter, cutInner);
+              cutGroup.position.set(fw.x, courses * CELL_M + 0.012, fw.z);
+              cutGroup.userData = { cellKey: keyOf(fc.x, fc.y), fixture: fc.fixture };
+              three.worldGroup.add(cutGroup);
+              three.fixtureMeshes.push(cutOuter);
+              cutOuter.userData = { cellKey: keyOf(fc.x, fc.y), fixture: fc.fixture };
+            }
+          }
+        }
+      }
+
+      // B-järn (1 eller 2 bruna stavar/prickar i varje väggcell, ej trappor, via InstancedMesh)
+      if (showBIrons && keys.length > 0) {
+        var bWallKeys = [];
+        for (var bki = 0; bki < keys.length; bki++) {
+          if (isWallCell(cells[keys[bki]])) bWallKeys.push(keys[bki]);
+        }
+        if (bWallKeys.length > 0) {
+          var bCount = bWallKeys.length * (isDoubleB ? 2 : 1);
+          var bInst = new THREE.InstancedMesh(wc.bIronGeo, wc.bIronMat, bCount);
+          var bIdx = 0;
+          for (var bi = 0; bi < bWallKeys.length; bi++) {
+            var bc = cells[bWallKeys[bi]];
+            var bw = cellToWorld(bc.x, bc.y);
+            if (isDoubleB) {
+              wc.tmpMat4.makeTranslation(bw.x - 0.04, 0.40, bw.z);
+              bInst.setMatrixAt(bIdx++, wc.tmpMat4);
+              wc.tmpMat4.makeTranslation(bw.x + 0.04, 0.40, bw.z);
+              bInst.setMatrixAt(bIdx++, wc.tmpMat4);
+            } else {
+              wc.tmpMat4.makeTranslation(bw.x, 0.40, bw.z);
+              bInst.setMatrixAt(bIdx++, wc.tmpMat4);
+            }
+          }
+          bInst.instanceMatrix.needsUpdate = true;
+          bInst.userData = { bIron: true };
+          three.worldGroup.add(bInst);
+          three.bIronMeshes.push(bInst);
+        }
+      }
+
+      // Skiftarmering ovanpå översta synliga skiftet (exakt samma plan som Kap- & bocklistan)
+      if (showRebarOverlay) {
+        var planned3D = planRebarBars();
+        var rY = renderCourses * CELL_M + 0.028;
+        var matBlue = new THREE.LineBasicMaterial({ color: 0x0f62fe });
+        var matBrown = new THREE.LineBasicMaterial({ color: 0xb34d00 });
+        for (var pbIdx = 0; pbIdx < planned3D.length; pbIdx++) {
+          var bar3D = planned3D[pbIdx];
+          var tracks3D = buildRebarBarWorldTracks(bar3D, rY);
+          if (!tracks3D) continue;
+          var lineA = new THREE.Line(new THREE.BufferGeometry().setFromPoints(tracks3D.trackA), matBlue);
+          var lineB = new THREE.Line(new THREE.BufferGeometry().setFromPoints(tracks3D.trackB), matBrown);
+          var rUd = { rebarBarIdx: pbIdx, rebarBarId: bar3D.id, rebarCutPlan: bar3D.cutPlan, rebarTotalMm: bar3D.totalMm };
+          lineA.userData = rUd;
+          lineB.userData = rUd;
+          three.worldGroup.add(lineA, lineB);
+          three.rebarMeshes.push(lineA, lineB);
+        }
+      }
+    } // end if (keys.length > 0)
+
+    function isPipeConnectedToTechRoom(pipeObj, ptsArr) {
+      if (pipeObj.sourceKey) {
+        for (var qi = 0; qi < equip.length; qi++) {
+          if (equip[qi].id === pipeObj.sourceKey) return true;
+        }
+      }
+      var checkPts = [];
+      if (ptsArr && ptsArr.length > 0) {
+        checkPts.push(ptsArr[0], ptsArr[ptsArr.length - 1]);
+      }
+      for (var ci = 0; ci < checkPts.length; ci++) {
+        var cp = checkPts[ci];
+        if (!cp) continue;
+        if (findEquipNear(cp, 0.56)) return true;
+      }
+      return false;
+    }
+
+    if (!showTechRoom) {
+      // Equip already skipped below
+    }
+    rebuildPipesOnly(false);
+
+    // Cylinderformade teknikrumskomponenter (Pump, Filter, Värmepump, Klorinator)
+    three.equipMeshes = [];
+    if (showTechRoom) {
+      for (var eqIdx = 0; eqIdx < equip.length; eqIdx++) {
+        var eq = equip[eqIdx];
+        var meta = EQUIP_META[eq.type];
+        if (!meta) continue;
+        var eqMat = new THREE.MeshStandardMaterial({ color: meta.color, roughness: 0.42 });
+        var eqMesh = new THREE.Mesh(new THREE.CylinderGeometry(meta.w / 2, meta.w / 2, meta.h, 24), eqMat);
+        eqMesh.position.set(eq.x, meta.h / 2, eq.z);
+        eqMesh.userData = { equipId: eq.id, equipType: eq.type };
+        three.worldGroup.add(eqMesh);
+        three.equipMeshes.push(eqMesh);
+      }
+    }
+
+    // Inspektionsluckor (4x4 celler = 1,00 x 1,00 m med rödstreckad kant)
+    if (showComponents) {
+      for (var hIdx = 0; hIdx < hatches.length; hIdx++) {
+        var ht = hatches[hIdx];
+        var hPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(1.0, 0.04, 1.0),
+          new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.7 })
+        );
+        hPlate.position.set(ht.x, 0.02, ht.z);
+        hPlate.userData = { hatchId: ht.id, hatchLabel: 'Inspektionslucka (4×4)' };
+        var hBorderPts = [
+          new THREE.Vector3(ht.x - 0.5, 0.045, ht.z - 0.5),
+          new THREE.Vector3(ht.x + 0.5, 0.045, ht.z - 0.5),
+          new THREE.Vector3(ht.x + 0.5, 0.045, ht.z + 0.5),
+          new THREE.Vector3(ht.x - 0.5, 0.045, ht.z + 0.5),
+          new THREE.Vector3(ht.x - 0.5, 0.045, ht.z - 0.5)
+        ];
+        var hBorder = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(hBorderPts),
+          new THREE.LineDashedMaterial({ color: 0xdc2626, dashSize: 0.10, gapSize: 0.06 })
+        );
+        hBorder.computeLineDistances();
+        three.worldGroup.add(hPlate, hBorder);
+        three.equipMeshes.push(hPlate);
+      }
+    }
+
+    rebuildMeasures3D();
+    updateMeasureOverlay();
+    rebuildPreviewGroup();
+  }
+
+  var _tmpPipeVIn = null;
+  var _tmpPipeVOut = null;
+  function buildRoundedPipeCurve(pts, yDefault) {
+    if (!pts || pts.length < 2) return null;
+    if (!_tmpPipeVIn) {
+      _tmpPipeVIn = new THREE.Vector3();
+      _tmpPipeVOut = new THREE.Vector3();
+    }
+    var path = new THREE.CurvePath();
+    var vecs = [];
+    for (var i = 0; i < pts.length; i++) {
+      var py = typeof pts[i].y === 'number' ? pts[i].y : yDefault;
+      vecs.push(new THREE.Vector3(pts[i].x, py, pts[i].z));
+    }
+    if (vecs.length === 2) {
+      path.add(new THREE.LineCurve3(vecs[0], vecs[1]));
+      return path;
+    }
+    var curStart = vecs[0];
+    for (var j = 1; j < vecs.length - 1; j++) {
+      var prev = vecs[j - 1];
+      var corner = vecs[j];
+      var next = vecs[j + 1];
+      _tmpPipeVIn.subVectors(corner, prev);
+      _tmpPipeVOut.subVectors(next, corner);
+      var lenIn = _tmpPipeVIn.length();
+      var lenOut = _tmpPipeVOut.length();
+      if (lenIn < 0.05 || lenOut < 0.05) continue;
+      var rad = Math.min(0.45, lenIn * 0.4, lenOut * 0.4);
+      var pEnter = corner.clone().addScaledVector(_tmpPipeVIn.normalize(), -rad);
+      var pExit = corner.clone().addScaledVector(_tmpPipeVOut.normalize(), rad);
+      if (curStart.distanceTo(pEnter) > 0.01) {
+        path.add(new THREE.LineCurve3(curStart, pEnter));
+      }
+      path.add(new THREE.QuadraticBezierCurve3(pEnter, corner, pExit));
+      curStart = pExit;
+    }
+    var last = vecs[vecs.length - 1];
+    if (curStart.distanceTo(last) > 0.01) {
+      path.add(new THREE.LineCurve3(curStart, last));
+    }
+    return path;
+  }
+
+  function findEquipNear(worldPt, maxDist) {
+    for (var i = 0; i < equip.length; i++) {
+      if (Math.hypot(equip[i].x - worldPt.x, equip[i].z - worldPt.z) <= maxDist) return equip[i];
+    }
+    return null;
+  }
+
+  function rebuildPipesOnly(isDragging) {
+    if (!three.initialized || !three.pipeGroup) return;
+    while (three.pipeGroup.children.length > 0) {
+      var child = three.pipeGroup.children[0];
+      if (child.userData && child.userData.isTube && child.geometry) child.geometry.dispose();
+      three.pipeGroup.remove(child);
+    }
+    three.pipeMeshes = [];
+    if (!showComponents || pipes.length === 0) {
+      requestRender();
+      return;
+    }
+
+    if (!three.pipeCache) {
+      var fadeUniforms = {
+        uFadeStartY: { value: 1.0 },
+        uFadeEndY: { value: 1.5 },
+        uFadeMinAlpha: { value: 0.05 }
+      };
+      var pipeFadeMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.45,
+        transparent: true,
+        depthWrite: true
+      });
+      pipeFadeMat.onBeforeCompile = function (shader) {
+        shader.uniforms.uFadeStartY = fadeUniforms.uFadeStartY;
+        shader.uniforms.uFadeEndY = fadeUniforms.uFadeEndY;
+        shader.uniforms.uFadeMinAlpha = fadeUniforms.uFadeMinAlpha;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vPipeWorldY;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPipeWorldY = transformed.y;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uFadeStartY;\nuniform float uFadeEndY;\nuniform float uFadeMinAlpha;\nvarying float vPipeWorldY;')
+          .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nfloat fadeT = clamp((vPipeWorldY - uFadeStartY) / max(0.05, uFadeEndY - uFadeStartY), 0.0, 1.0);\ndiffuseColor.a *= mix(1.0, uFadeMinAlpha, fadeT);');
+      };
+      three.pipeCache = {
+        pipeMat: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 }),
+        pipeFadeMat: pipeFadeMat,
+        fadeUniforms: fadeUniforms,
+        teeMat: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35 }),
+        tCollarGeo: new THREE.SphereGeometry(0.072, 12, 12),
+        tCyl1Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.28, 14),
+        tCyl2Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.20, 14)
+      };
+    }
+    var pc = three.pipeCache;
+    var courses = Math.round(heightM / 0.25);
+    var renderCourses = Math.max(1, Math.min(courses, visibleCourses));
+    var hasHiddenCourses = renderCourses < courses;
+    var visibleTopY = renderCourses * CELL_M;
+    if (hasHiddenCourses) {
+      pc.fadeUniforms.uFadeStartY.value = visibleTopY;
+      pc.fadeUniforms.uFadeEndY.value = Math.max(visibleTopY + 0.12, (courses - 0.5) * CELL_M);
+    }
+    var pipeYDefault = 0.12;
+
+    function isPipeTech(pipeObj, ptsArr) {
+      if (pipeObj.sourceKey) {
+        for (var qi = 0; qi < equip.length; qi++) {
+          if (equip[qi].id === pipeObj.sourceKey) return true;
+        }
+      }
+      if (ptsArr && ptsArr.length > 0) {
+        if (findEquipNear(ptsArr[0], 0.56) || findEquipNear(ptsArr[ptsArr.length - 1], 0.56)) return true;
+      }
+      return false;
+    }
+
+    function computeTeeYaw(teePipe) {
+      var tPt = teePipe.teeAt.pt;
+      var stemDx = 0, stemDz = 0;
+      for (var outIdx = 0; outIdx < pipes.length; outIdx++) {
+        var op = pipes[outIdx];
+        if (op.sourceType === 'tee' && op.pts && op.pts.length >= 2 && Math.hypot(op.pts[0].x - tPt.x, op.pts[0].z - tPt.z) < 0.25) {
+          stemDx = op.pts[1].x - tPt.x;
+          stemDz = op.pts[1].z - tPt.z;
+          break;
+        }
+      }
+      if (Math.hypot(stemDx, stemDz) < 0.01) {
+        var inX = 0, inZ = 0;
+        if (teePipe.pts && teePipe.pts.length >= 2) {
+          var pPrev2 = teePipe.pts[teePipe.pts.length - 2];
+          var d2x = pPrev2.x - tPt.x, d2z = pPrev2.z - tPt.z;
+          var l2 = Math.hypot(d2x, d2z) || 1;
+          inX += d2x / l2;
+          inZ += d2z / l2;
+        }
+        for (var tip = 0; tip < pipes.length; tip++) {
+          if (pipes[tip].id === teePipe.teeAt.pipeId && pipes[tip].pts && pipes[tip].pts.length >= 2) {
+            var tpPrev = pipes[tip].pts[pipes[tip].pts.length - 2];
+            var d1x = tpPrev.x - tPt.x, d1z = tpPrev.z - tPt.z;
+            var l1 = Math.hypot(d1x, d1z) || 1;
+            inX += d1x / l1;
+            inZ += d1z / l1;
+            break;
+          }
+        }
+        if (Math.hypot(inX, inZ) > 0.01) {
+          stemDx = -inX;
+          stemDz = -inZ;
+        } else if (teePipe.pts && teePipe.pts.length >= 2) {
+          var pLast = teePipe.pts[teePipe.pts.length - 1];
+          var pPrev = teePipe.pts[teePipe.pts.length - 2];
+          stemDx = pPrev.z - pLast.z;
+          stemDz = pLast.x - pPrev.x;
+        }
+      }
+      return Math.hypot(stemDx, stemDz) > 0.01 ? Math.atan2(stemDx, stemDz) : 0;
+    }
+
+    var segMult = isDragging ? 9 : 18;
+    var segMin = isDragging ? 12 : 24;
+    var radSegs = isDragging ? 7 : 10;
+
+    for (var pIdx = 0; pIdx < pipes.length; pIdx++) {
+      var pipeObj = pipes[pIdx];
+      if (!pipeObj.pts || pipeObj.pts.length < 2) continue;
+      var renderPts = pipeObj.pts.slice();
+      if (pipeObj.sourceKey && cells[pipeObj.sourceKey]) {
+        var scSrc = cells[pipeObj.sourceKey];
+        var srcW = cellToWorld(scSrc.x, scSrc.y);
+        var srcY = scSrc.fixture === 'skimmer' ? (courses - 0.5) * CELL_M
+          : scSrc.fixture === 'light' ? (Math.floor(courses / 2) + 0.5) * CELL_M
+            : (courses - 1.5) * CELL_M;
+        renderPts[0] = { x: srcW.x, y: srcY, z: srcW.z };
+      } else if (pipeObj.sourceKey) {
+        var foundSource = false;
+        for (var qIdx = 0; qIdx < equip.length; qIdx++) {
+          if (equip[qIdx].id === pipeObj.sourceKey) {
+            var qMeta = EQUIP_META[equip[qIdx].type];
+            renderPts[0] = { x: equip[qIdx].x, y: qMeta ? qMeta.yPort : 0.25, z: equip[qIdx].z };
+            foundSource = true;
+            break;
+          }
+        }
+        if (!foundSource) {
+          for (var hqIdx = 0; hqIdx < hatches.length; hqIdx++) {
+            if (hatches[hqIdx].id === pipeObj.sourceKey) {
+              renderPts[0] = { x: hatches[hqIdx].x, y: 0.06, z: hatches[hqIdx].z };
+              break;
+            }
+          }
+        }
+      }
+      if (!showTechRoom && isPipeTech(pipeObj, renderPts)) continue;
+
+      if (pipeObj.teeAt && pipeObj.teeAt.pt && renderPts.length >= 2) {
+        var tPtA = pipeObj.teeAt.pt;
+        var tyA = typeof tPtA.y === 'number' ? tPtA.y : pipeYDefault;
+        var yawA = computeTeeYaw(pipeObj);
+        var sxA = Math.cos(yawA), szA = -Math.sin(yawA);
+        var prevA = renderPts[renderPts.length - 2];
+        var signA = ((prevA.x - tPtA.x) * sxA + (prevA.z - tPtA.z) * szA) >= 0 ? 1 : -1;
+        renderPts[renderPts.length - 1] = { x: tPtA.x + signA * sxA * 0.28, y: tyA, z: tPtA.z + signA * szA * 0.28 };
+        renderPts.push({ x: tPtA.x + signA * sxA * 0.13, y: tyA, z: tPtA.z + signA * szA * 0.13 });
+      } else if (pipeObj.sourceType === 'tee' && renderPts.length >= 2) {
+        for (var tkOut = 0; tkOut < pipes.length; tkOut++) {
+          if (pipes[tkOut].teeAt && pipes[tkOut].teeAt.pt && Math.hypot(pipes[tkOut].teeAt.pt.x - renderPts[0].x, pipes[tkOut].teeAt.pt.z - renderPts[0].z) < 0.25) {
+            var tPtO = pipes[tkOut].teeAt.pt;
+            var tyO = typeof tPtO.y === 'number' ? tPtO.y : pipeYDefault;
+            var yawO = computeTeeYaw(pipes[tkOut]);
+            var stxO = Math.sin(yawO), stzO = Math.cos(yawO);
+            renderPts[0] = { x: tPtO.x + stxO * 0.14, y: tyO, z: tPtO.z + stzO * 0.14 };
+            renderPts.splice(1, 0, { x: tPtO.x + stxO * 0.28, y: tyO, z: tPtO.z + stzO * 0.28 });
+            break;
+          }
+        }
+      } else {
+        for (var tkIn = 0; tkIn < pipes.length; tkIn++) {
+          var joiner = pipes[tkIn];
+          if (joiner.teeAt && joiner.teeAt.pipeId === pipeObj.id && joiner.teeAt.pt && renderPts.length >= 2) {
+            var tPtB = joiner.teeAt.pt;
+            var lastB = renderPts[renderPts.length - 1];
+            if (Math.hypot(lastB.x - tPtB.x, lastB.z - tPtB.z) < 0.35) {
+              var tyB = typeof tPtB.y === 'number' ? tPtB.y : pipeYDefault;
+              var yawB = computeTeeYaw(joiner);
+              var sxB = Math.cos(yawB), szB = -Math.sin(yawB);
+              var prevB = renderPts[renderPts.length - 2];
+              var signB = ((prevB.x - tPtB.x) * sxB + (prevB.z - tPtB.z) * szB) >= 0 ? 1 : -1;
+              renderPts[renderPts.length - 1] = { x: tPtB.x + signB * sxB * 0.28, y: tyB, z: tPtB.z + signB * szB * 0.28 };
+              renderPts.push({ x: tPtB.x + signB * sxB * 0.13, y: tyB, z: tPtB.z + signB * szB * 0.13 });
+            }
+            break;
+          }
+        }
+      }
+
+      var curve = buildRoundedPipeCurve(renderPts, pipeYDefault);
+      if (curve) {
+        var reachesHidden = false;
+        if (hasHiddenCourses) {
+          for (var rpi = 0; rpi < renderPts.length; rpi++) {
+            var rpy = typeof renderPts[rpi].y === 'number' ? renderPts[rpi].y : pipeYDefault;
+            if (rpy > visibleTopY + 0.001) {
+              reachesHidden = true;
+              break;
+            }
+          }
+        }
+        var tubeGeo = new THREE.TubeGeometry(curve, Math.max(segMin, renderPts.length * segMult), 0.036, radSegs, false);
+        var tubeMesh = new THREE.Mesh(tubeGeo, reachesHidden ? pc.pipeFadeMat : pc.pipeMat);
+        tubeMesh.userData = { pipeId: pipeObj.id, pipeLabel: 'Slang 50 mm', isTube: true };
+        three.pipeGroup.add(tubeMesh);
+        three.pipeMeshes.push(tubeMesh);
+      }
+      if (pipeObj.teeAt && pipeObj.teeAt.pt) {
+        var ty = typeof pipeObj.teeAt.pt.y === 'number' ? pipeObj.teeAt.pt.y : pipeYDefault;
+        var teeGrp = new THREE.Group();
+        var tCollar = new THREE.Mesh(pc.tCollarGeo, pc.teeMat);
+        tCollar.userData = { teePipeId: pipeObj.id, pipeId: pipeObj.id, pipeLabel: 'T-koppling 50 mm' };
+        var tCyl1 = new THREE.Mesh(pc.tCyl1Geo, pc.teeMat);
+        tCyl1.rotation.z = Math.PI / 2;
+        tCyl1.userData = { teePipeId: pipeObj.id, pipeId: pipeObj.id, pipeLabel: 'T-koppling 50 mm' };
+        var tCyl2 = new THREE.Mesh(pc.tCyl2Geo, pc.teeMat);
+        tCyl2.rotation.x = Math.PI / 2;
+        tCyl2.position.z = 0.05;
+        tCyl2.userData = { teePipeId: pipeObj.id, pipeId: pipeObj.id, pipeLabel: 'T-koppling 50 mm' };
+        teeGrp.add(tCollar, tCyl1, tCyl2);
+        teeGrp.rotation.y = computeTeeYaw(pipeObj);
+        teeGrp.position.set(pipeObj.teeAt.pt.x, ty, pipeObj.teeAt.pt.z);
+        three.pipeGroup.add(teeGrp);
+        three.pipeMeshes.push(tCollar, tCyl1, tCyl2);
+      }
+    }
+    requestRender();
+  }
+
+  function resizeThreeScene() {
+    var wrap = document.getElementById('d2-webgl-container');
+    if (!wrap || !three.initialized || !three.renderer || !three.camera) return;
+    var w = wrap.clientWidth;
+    var h = 520;
+    if (w <= 0) return;
+    three.camera.aspect = w / h;
+    three.camera.updateProjectionMatrix();
+    three.renderer.setSize(w, h);
+    requestRender();
+    needsMeasureProj = true;
+  }
+
+  function initThreeScene() {
+    var wrap = document.getElementById('d2-webgl-container');
+    if (!window.THREE || three.initialized) return;
+
+    var width = wrap.clientWidth || 800;
+    var height = 520;
+    var scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf1f5f9);
+
+    var camera = new THREE.PerspectiveCamera(3, width / height, 0.5, 5000);
+    var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.domElement.style.display = 'block';
+    wrap.appendChild(renderer.domElement);
+    window.addEventListener('resize', resizeThreeScene);
+
+    var controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
+    var camSaveTimer = null;
+    if (controls) {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.14;
+      controls.rotateSpeed = 0.42;
+      controls.minDistance = 2;
+      controls.maxDistance = 1200;
+      controls.addEventListener('change', function () {
+        requestRender();
+        needsMeasureProj = true;
+        if (hasActiveDrawing && !three.anim) {
+          if (camSaveTimer) clearTimeout(camSaveTimer);
+          camSaveTimer = setTimeout(function () {
+            camSaveTimer = null;
+            if (hasActiveDrawing && !three.anim) saveToCookie(false);
+          }, 300);
+        }
+      });
+      controls.addEventListener('end', function () {
+        if (hasActiveDrawing && !three.anim) saveToCookie(false);
+      });
+    }
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    var dir = new THREE.DirectionalLight(0xffffff, 0.75);
+    dir.position.set(12, 18, 10);
+    scene.add(dir);
+    scene.add(new THREE.GridHelper(24, 96, 0x94a3b8, 0xe2e8f0));
+
+    var worldGroup = new THREE.Group();
+    var pipeGroup = new THREE.Group();
+    var measureGroup = new THREE.Group();
+    var previewGroup = new THREE.Group();
+    var effectGroup = new THREE.Group();
+    scene.add(worldGroup, pipeGroup, measureGroup, previewGroup, effectGroup);
+
+    three.initialized = true;
+    three.renderer = renderer;
+    three.scene = scene;
+    three.camera = camera;
+    three.controls = controls;
+    three.worldGroup = worldGroup;
+    three.pipeGroup = pipeGroup;
+    three.measureGroup = measureGroup;
+    three.previewGroup = previewGroup;
+    three.effectGroup = effectGroup;
+
+    // Capture-phase Ctrl (rotera runt poolen) eller Alt (justera kamerans vinkel) i samtliga lägen
+    renderer.domElement.addEventListener('pointerdown', function (e) {
+      if ((e.ctrlKey || e.metaKey || e.altKey) && e.button === 0) {
+        if (cameraMode !== '3d') enterFree3DFromCurrentView();
+        controls.enableRotate = true;
+        controls.enablePan = true;
+        controls.mouseButtons.LEFT = (e.altKey && !e.ctrlKey && !e.metaKey) ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      }
+    }, true);
+
+    window.addEventListener('pointerup', function () {
+      syncOrbitMouseButtons();
+    });
+
+    var raycaster = new THREE.Raycaster();
+    var mouse = new THREE.Vector2();
+    var topPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    var paintMode = null;
+
+    function getHitOnGrid(evt) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      topPlane.constant = (EQUIP_META[tool] || tool === 'hatch') ? 0 : -(Math.round(heightM / 0.25) * CELL_M);
+      var hit = new THREE.Vector3();
+      if (!raycaster.ray.intersectPlane(topPlane, hit)) return null;
+      return { pt: worldToCell(hit.x, hit.z), corner: worldToCorner(hit.x, hit.z), world: hit };
+    }
+
+    function raycastComponentTooltip(evt) {
+      if (tool === 'pan' || tool === 'select') return null;
+      var actionMode = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : (tool === 'info' || tool === null ? 'info' : null));
+      if (!actionMode) return null;
+      if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
+      var targets = three.fixtureMeshes.concat(
+        three.equipMeshes,
+        three.pipeMeshes,
+        (showRebarOverlay && actionMode === 'info') ? (three.rebarMeshes || []) : [],
+        three.bIronMeshes || [],
+        three.blockMeshes || []
+      );
+      var hits = raycaster.intersectObjects(targets, false);
+      for (var hi = 0; hi < hits.length; hi++) {
+        var ud = hits[hi].object.userData || {};
+        if (ud.rebarBarIdx !== undefined && showRebarOverlay && actionMode === 'info') {
+          return buildTooltipPayload('Skiftarmering Ø10 mm', 'Järn ' + ud.rebarBarId, [
+            ud.rebarCutPlan,
+            'Klicka för att visa och markera raden i kap- & bocklistan'
+          ], 'block', '', 'info');
+        }
+        if (ud.fixture) {
+          if (!showComponents) continue;
+          return formatComponentTooltip(ud.fixture, ud.cellKey ? cells[ud.cellKey] : null, actionMode);
+        }
+        if (ud.equipType && EQUIP_META[ud.equipType]) {
+          if (!showTechRoom) continue;
+          return formatEquipTooltip(ud.equipType, actionMode);
+        }
+        if (ud.hatchLabel) {
+          if (!showComponents) continue;
+          return formatHatchTooltip(ud.hatchLabel, actionMode);
+        }
+        if (ud.teePipeId) {
+          if (!showComponents) continue;
+          return formatTeeTooltip(actionMode);
+        }
+        if (ud.pipeLabel) {
+          if (!showComponents) continue;
+          return formatPipeTooltip(ud.pipeLabel, actionMode);
+        }
+        if (ud.bIron && showBIrons && actionMode === 'info') {
+          return formatBIronTooltip();
+        }
+        if (ud.blockCell && actionMode === 'info') {
+          if (cameraMode === 'side') return formatThermoBlockTooltip();
+          return formatBlockRebarTooltip({ x: ud.blockCell.x, y: ud.blockCell.y }, 'info');
+        }
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointermove', function (e) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+
+      var rayTip = (!dragState && !measureDrag && !selectBox) ? raycastComponentTooltip(e) : null;
+
+      if (measureDrag) {
+        var dragCorner = getMeasureCornerHit(e);
+        var dragHit = getHitOnGrid(e);
+        for (var mi = 0; mi < measurements.length; mi++) {
+          if (measurements[mi].id === measureDrag.id) {
+            var m = measurements[mi];
+            if (measureDrag.which === 'p1' || measureDrag.which === 'p2') {
+              if (dragCorner) m[measureDrag.which] = dragCorner;
+            } else if (dragHit) {
+              var p1 = measurePointToWorld(m.p1, Math.round(heightM / 0.25) * CELL_M);
+              var p2 = measurePointToWorld(m.p2, Math.round(heightM / 0.25) * CELL_M);
+              if (cameraMode === 'side') {
+                m.offsetPx = Math.round((dragHit.world.y - (p1.y + p2.y) / 2) / 0.015);
+              } else {
+                var dx = p2.x - p1.x, dz = p2.z - p1.z;
+                var len = Math.hypot(dx, dz);
+                if (len > 0.01) {
+                  var nx = -dz / len, nz = dx / len;
+                  var offM = (dragHit.world.x - (p1.x + p2.x) / 2) * nx + (dragHit.world.z - (p1.z + p2.z) / 2) * nz;
+                  m.offsetPx = Math.round(offM / 0.015);
+                }
+              }
+            }
+            break;
+          }
+        }
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+        return;
+      }
+
+      if (cameraMode !== 'top') {
+        if (tool === 'measure') {
+          hoverCorner = getMeasureCornerHit(e);
+          rebuildPreviewGroup();
+          showTooltipText(e, rayTip || (measureDraft ? 'Klicka för att sätta slutpunkt för mätning' : 'Klicka för att mäta avstånd'));
+        } else {
+          showTooltipText(e, rayTip);
+        }
+        return;
+      }
+
+      if (tool === 'pan') {
+        showTooltipText(e, rayTip);
+        return;
+      }
+
+      var gHit = getHitOnGrid(e);
+      if (!gHit) {
+        showTooltipText(e, rayTip);
+        return;
+      }
+
+      if (measureDrag) {
+        for (var mi = 0; mi < measurements.length; mi++) {
+          if (measurements[mi].id === measureDrag.id) {
+            var m = measurements[mi];
+            if (measureDrag.which === 'p1' || measureDrag.which === 'p2') {
+              m[measureDrag.which] = gHit.corner;
+            } else {
+              var p1 = cornerToWorld(m.p1.x, m.p1.y);
+              var p2 = cornerToWorld(m.p2.x, m.p2.y);
+              var dx = p2.x - p1.x, dz = p2.z - p1.z;
+              var len = Math.hypot(dx, dz);
+              if (len > 0.01) {
+                var nx = -dz / len, nz = dx / len;
+                var offM = (gHit.world.x - (p1.x + p2.x) / 2) * nx + (gHit.world.z - (p1.z + p2.z) / 2) * nz;
+                m.offsetPx = Math.round(offM / 0.015);
+              }
+            }
+            break;
+          }
+        }
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+        return;
+      }
+
+      if (selectBox) {
+        selectBox.endPt = gHit.pt;
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (dragState && dragState.kind === 'hatch') {
+        dragState.hatch.x = gHit.world.x;
+        dragState.hatch.z = gHit.world.z;
+        rebuildWorldGroup(false);
+        return;
+      }
+
+      if (dragState && dragState.kind === 'equip') {
+        dragState.eq.x = gHit.world.x;
+        dragState.eq.z = gHit.world.z;
+        rebuildWorldGroup(false);
+        return;
+      }
+
+      if (dragState && dragState.kind === 'tee') {
+        var oldX = dragState.pipe.teeAt.pt.x;
+        var oldZ = dragState.pipe.teeAt.pt.z;
+        var nx = gHit.world.x;
+        var nz = gHit.world.z;
+        dragState.pipe.teeAt.pt.x = nx;
+        dragState.pipe.teeAt.pt.z = nz;
+        if (dragState.pipe.pts && dragState.pipe.pts.length >= 1) {
+          dragState.pipe.pts[dragState.pipe.pts.length - 1].x = nx;
+          dragState.pipe.pts[dragState.pipe.pts.length - 1].z = nz;
+        }
+        for (var ti = 0; ti < pipes.length; ti++) {
+          var tp = pipes[ti];
+          if (tp.id === dragState.pipe.teeAt.pipeId && tp.pts && tp.pts.length >= 1) {
+            var tpEnd = tp.pts[tp.pts.length - 1];
+            if (Math.hypot(tpEnd.x - oldX, tpEnd.z - oldZ) < 0.35) {
+              tpEnd.x = nx;
+              tpEnd.z = nz;
+            }
+          }
+          if (tp.sourceType === 'tee' && tp.pts && tp.pts.length >= 1) {
+            if (Math.hypot(tp.pts[0].x - oldX, tp.pts[0].z - oldZ) < 0.35) {
+              tp.pts[0].x = nx;
+              tp.pts[0].z = nz;
+            }
+          }
+        }
+        rebuildPipesOnly(true);
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (dragState && dragState.kind === 'pipePt') {
+        dragState.pipe.pts[dragState.ptIdx] = { x: gHit.world.x, y: 0.12, z: gHit.world.z };
+        if (dragState.ptIdx === dragState.pipe.pts.length - 1) {
+          dragState.pipe.teeAt = null;
+          var dragSnap = dragState.pipe.sourceType === 'inlet' ? findInletPipeSnap(gHit.world, dragState.pipe.id) : null;
+          if (dragSnap) {
+            showTooltipText(e, buildTooltipPayload('T-koppling', null, ['T-koppla dessa slangar genom att dra samman ändpunkterna'], 'pipe', '', 'place'));
+          } else {
+            showTooltipText(e, null);
+          }
+        }
+        rebuildPipesOnly(true);
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (paintMode && (e.buttons & 1) === 1) {
+        var pk = keyOf(gHit.pt.x, gHit.pt.y);
+        if (pk !== paintMode.lastKey) {
+          paintMode.lastKey = pk;
+          if (paintMode.tool === 'block') {
+            placeBlock(gHit.pt.x, gHit.pt.y, orientation);
+            renderAll(false);
+          } else if (paintMode.tool === 'erase') {
+            if (cells[pk]) {
+              eraseAt(gHit.pt.x, gHit.pt.y, paintMode.singleCell);
+              renderAll(false);
+            } else {
+              var eqDragDel = findEquipNear(gHit.world, 0.55);
+              if (eqDragDel) {
+                equip = equip.filter(function (q) { return q.id !== eqDragDel.id; });
+                pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDragDel.id; });
+                renderAll(false);
+              } else {
+                var pDragDel = findPipeHandleNear(gHit.world, 0.35);
+                if (pDragDel) {
+                  pipes = pipes.filter(function (pp) { return pp.id !== pDragDel.pipe.id; });
+                  renderAll(false);
+                }
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      hoverPt = gHit.pt;
+      hoverCorner = gHit.corner;
+      hoverWorld = gHit.world;
+      hoverTarget = null;
+      if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
+        if ((tool === 'info' || tool === null) && showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
+          if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
+          var rebarHits = raycaster.intersectObjects(three.rebarMeshes, false);
+          if (rebarHits.length > 0 && rebarHits[0].object.userData && rebarHits[0].object.userData.rebarBarIdx !== undefined) {
+            hoverTarget = { kind: 'rebar', barIdx: rebarHits[0].object.userData.rebarBarIdx };
+          }
+        }
+        var rTargets = three.fixtureMeshes.concat(three.equipMeshes, three.pipeMeshes);
+        var rHits = hoverTarget ? [] : raycaster.intersectObjects(rTargets, false);
+        for (var rhi = 0; rhi < rHits.length; rhi++) {
+          var rud = rHits[rhi].object.userData || {};
+          if (rud.teePipeId && showComponents) {
+            var tPipeObj = null;
+            for (var tpi = 0; tpi < pipes.length; tpi++) { if (pipes[tpi].id === rud.teePipeId) { tPipeObj = pipes[tpi]; break; } }
+            hoverTarget = { kind: 'tee', id: rud.teePipeId, pt: tPipeObj && tPipeObj.teeAt ? tPipeObj.teeAt.pt : gHit.world };
+            break;
+          }
+          if (rud.pipeId && showComponents) { hoverTarget = { kind: 'pipe', id: rud.pipeId }; break; }
+          if (rud.hatchId && showComponents) { hoverTarget = { kind: 'hatch', id: rud.hatchId }; break; }
+          if (rud.equipId && showTechRoom) { hoverTarget = { kind: 'equip', id: rud.equipId }; break; }
+        }
+        if (!hoverTarget && showTechRoom) {
+          var eqNearH = findEquipNear(gHit.world, 0.5);
+          if (eqNearH) hoverTarget = { kind: 'equip', id: eqNearH.id };
+        }
+        if (!hoverTarget && showComponents) {
+          var htNearH = findHatchNear(gHit.world, 0.6);
+          if (htNearH) hoverTarget = { kind: 'hatch', id: htNearH.id };
+        }
+        if (!hoverTarget) {
+          var hCell = cells[keyOf(hoverPt.x, hoverPt.y)];
+          if (hCell) {
+            if (hCell.fixture && showComponents) {
+              if (hCell.fixture === 'skimmer') {
+                var skPts = [{ x: hCell.x, y: hCell.y }];
+                var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (var sdi = 0; sdi < dirs.length; sdi++) {
+                  var nb = cells[keyOf(hCell.x + dirs[sdi][0], hCell.y + dirs[sdi][1])];
+                  if (nb && nb.fixture === 'skimmer') { skPts.push({ x: nb.x, y: nb.y }); break; }
+                }
+                hoverTarget = { kind: 'cells', pts: skPts };
+              } else {
+                hoverTarget = { kind: 'cells', pts: [{ x: hCell.x, y: hCell.y }] };
+              }
+            } else {
+              var blkPts = [];
+              var allK = Object.keys(cells);
+              for (var bki = 0; bki < allK.length; bki++) {
+                var bc = cells[allK[bki]];
+                if (bc.blockId === hCell.blockId) blkPts.push({ x: bc.x, y: bc.y });
+              }
+              hoverTarget = { kind: 'cells', pts: blkPts.length ? blkPts : [{ x: hCell.x, y: hCell.y }] };
+            }
+          }
+        }
+      }
+      if (tool === 'pan' || tool === 'select') {
+        showTooltipText(e, null);
+      } else if (rayTip) {
+        showTooltipText(e, rayTip);
+      } else {
+        var eqHover = (showTechRoom && (tool === 'info' || tool === null || tool === 'erase' || tool === 'move')) ? findEquipNear(gHit.world, 0.5) : null;
+        if (eqHover && EQUIP_META[eqHover.type]) {
+          var eqAction = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : 'info');
+          showTooltipText(e, formatEquipTooltip(eqHover.type, eqAction));
+        } else {
+          updateTooltip(e, hoverPt);
+        }
+      }
+      rebuildPreviewGroup();
+    });
+
+    renderer.domElement.addEventListener('pointerleave', function (e) {
+      hoverPt = null;
+      hoverCorner = null;
+      hoverWorld = null;
+      hoverTarget = null;
+      showTooltipText(e, null);
+      rebuildPreviewGroup();
+    });
+
+    function getMeasureCornerHit(evt) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      if (cameraMode === 'side') {
+        var b = getBounds();
+        var plane;
+        if (sideIndex === 0) plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), (b.maxY + 0.5) * CELL_M - three.centerOffset.z);
+        else if (sideIndex === 2) plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -((b.minY - 0.5) * CELL_M - three.centerOffset.z));
+        else if (sideIndex === 1) plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), (b.maxX + 0.5) * CELL_M - three.centerOffset.x);
+        else plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -((b.minX - 0.5) * CELL_M - three.centerOffset.x));
+        var sHit = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(plane, sHit)) return null;
+        var sx = Math.round((sHit.x + three.centerOffset.x) / CELL_M + 0.5);
+        var sy = Math.round(sHit.y / CELL_M);
+        var sz = Math.round((sHit.z + three.centerOffset.z) / CELL_M + 0.5);
+        var wx = (sideIndex === 0 || sideIndex === 2) ? (sx - 0.5) * CELL_M - three.centerOffset.x : sHit.x;
+        var wz = (sideIndex === 1 || sideIndex === 3) ? (sz - 0.5) * CELL_M - three.centerOffset.z : sHit.z;
+        var wy = Math.max(0, sy * CELL_M);
+        return { x: sx, y: sy, wx: wx, wy: wy, wz: wz };
+      }
+      var gHit = getHitOnGrid(evt);
+      if (!gHit) return null;
+      var w = cornerToWorld(gHit.corner.x, gHit.corner.y);
+      var topY = Math.round(heightM / 0.25) * CELL_M + 0.02;
+      return { x: gHit.corner.x, y: gHit.corner.y, wx: w.x, wy: topY, wz: w.z };
+    }
+
+    function findMeasurePointNear(worldPt, maxDist) {
+      var curView = getCurrentMeasureViewKey();
+      var topY = Math.round(heightM / 0.25) * CELL_M + 0.02;
+      for (var i = 0; i < measurements.length; i++) {
+        var m = measurements[i];
+        if ((m.view || 'top') !== curView) continue;
+        var w1 = measurePointToWorld(m.p1, topY);
+        if (Math.hypot(w1.x - worldPt.x, w1.y - worldPt.y, w1.z - worldPt.z) <= maxDist) return { id: m.id, which: 'p1' };
+        var w2 = measurePointToWorld(m.p2, topY);
+        if (Math.hypot(w2.x - worldPt.x, w2.y - worldPt.y, w2.z - worldPt.z) <= maxDist) return { id: m.id, which: 'p2' };
+      }
+      return null;
+    }
+
+    function findHatchNear(worldPt, maxDist) {
+      for (var i = 0; i < hatches.length; i++) {
+        if (Math.hypot(hatches[i].x - worldPt.x, hatches[i].z - worldPt.z) <= maxDist) return hatches[i];
+      }
+      return null;
+    }
+
+    function findTeeNear(worldPt, maxDist) {
+      for (var i = 0; i < pipes.length; i++) {
+        var t = pipes[i].teeAt;
+        if (t && t.pt && Math.hypot(t.pt.x - worldPt.x, t.pt.z - worldPt.z) <= maxDist) {
+          return t.pt;
+        }
+      }
+      return null;
+    }
+
+    function findTeePipeNear(worldPt, maxDist) {
+      for (var i = 0; i < pipes.length; i++) {
+        var t = pipes[i].teeAt;
+        if (t && t.pt && Math.hypot(t.pt.x - worldPt.x, t.pt.z - worldPt.z) <= maxDist) {
+          return pipes[i];
+        }
+      }
+      return null;
+    }
+
+    function findPipeHandleNear(worldPt, maxDist) {
+      for (var i = 0; i < pipes.length; i++) {
+        var p = pipes[i];
+        for (var j = 1; j < p.pts.length; j++) {
+          var d = Math.hypot(p.pts[j].x - worldPt.x, p.pts[j].z - worldPt.z);
+          if (d <= maxDist) return { pipe: p, ptIdx: j };
+        }
+      }
+      return null;
+    }
+
+    function findInletPipeSnap(worldPt, excludePipeId) {
+      for (var i = 0; i < pipes.length; i++) {
+        var p = pipes[i];
+        if (p.id === excludePipeId || p.sourceType !== 'inlet') continue;
+        for (var j = 1; j < p.pts.length; j++) {
+          var a = p.pts[j - 1], b = p.pts[j];
+          var abx = b.x - a.x, abz = b.z - a.z;
+          var lenSq = abx * abx + abz * abz;
+          var t = lenSq > 0.0001 ? Math.max(0, Math.min(1, ((worldPt.x - a.x) * abx + (worldPt.z - a.z) * abz) / lenSq)) : 0;
+          var px = a.x + abx * t, pz = a.z + abz * t;
+          if (Math.hypot(worldPt.x - px, worldPt.z - pz) <= 0.45) {
+            var ay = typeof a.y === 'number' ? a.y : 0.12;
+            var by = typeof b.y === 'number' ? b.y : 0.12;
+            return { pipeId: p.id, pt: { x: px, y: ay + (by - ay) * t, z: pz } };
+          }
+        }
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('dblclick', function () {
+      if (tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
+        pipes.push(pipeDraft);
+        pipeDraft = null;
+        var fpBtn = document.getElementById('d2-finish-pipe');
+        if (fpBtn) fpBtn.classList.add('hidden');
+        saveToCookie();
+        renderAll(false);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && cameraMode === '3d' && e.button === 0) {
+        renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+      if (tool === 'pan' && (cameraMode === 'top' || cameraMode === 'side') && e.button === 0) {
+        renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+      if ((tool === 'info' || tool === null) && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var iRect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - iRect.left) / iRect.width) * 2 - 1;
+        mouse.y = -((e.clientY - iRect.top) / iRect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        if (showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
+          if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
+          var iRebarHits = raycaster.intersectObjects(three.rebarMeshes, false);
+          if (iRebarHits.length > 0 && iRebarHits[0].object.userData && iRebarHits[0].object.userData.rebarBarIdx !== undefined) {
+            scrollToCutlistRow(iRebarHits[0].object.userData.rebarBarIdx);
+            return;
+          }
+        }
+        var iTargets = (three.fixtureMeshes || []).concat(three.blockMeshes || []);
+        var iHits = raycaster.intersectObjects(iTargets, false);
+        for (var ihi = 0; ihi < iHits.length; ihi++) {
+          var iud = iHits[ihi].object.userData || {};
+          if (iud.fixture && !showComponents) continue;
+          if (iud.cellKey && cells[iud.cellKey]) {
+            showInspector(cells[iud.cellKey]);
+            return;
+          }
+          if (iud.blockCell) {
+            var bCell = cells[keyOf(iud.blockCell.x, iud.blockCell.y)];
+            if (bCell) { showInspector(bCell); return; }
+          }
+        }
+        if (cameraMode === 'top') {
+          var igHit = getHitOnGrid(e);
+          showInspector(igHit ? cells[keyOf(igHit.pt.x, igHit.pt.y)] : null);
+        } else {
+          showInspector(null);
+        }
+        return;
+      }
+      var canGroundPlace = (EQUIP_META[tool] || tool === 'hatch') && cameraMode !== 'side';
+      if ((cameraMode !== 'top' && !(tool === 'measure' && cameraMode !== 'top') && !canGroundPlace) || e.button !== 0 || e.altKey) return;
+      if (tool === 'pan') {
+        showTooltipText(e, null);
+        return;
+      }
+
+      var gHit = getHitOnGrid(e);
+      if (tool === 'measure') {
+        var mCornerPre = getMeasureCornerHit(e);
+        if (mCornerPre) gHit = { pt: { x: 0, y: 0 }, corner: mCornerPre, world: new THREE.Vector3(mCornerPre.wx, mCornerPre.wy, mCornerPre.wz) };
+      }
+      if (!gHit) return;
+      var pt = gHit.pt;
+
+      if (tool === 'hatch') {
+        pushHistory();
+        hatches.push({ id: 'h' + (hatchSeq++), x: gHit.world.x, z: gHit.world.z });
+        saveToCookie();
+        renderAll(false);
+        return;
+      }
+
+      if (EQUIP_META[tool]) {
+        pushHistory();
+        var newEq = { id: 'eq' + (equipSeq++), type: tool, x: gHit.world.x, z: gHit.world.z };
+        equip.push(newEq);
+        saveToCookie();
+        renderAll(false);
+        return;
+      }
+
+      if (tool === 'pipe') {
+        var coursesNow = Math.round(heightM / 0.25);
+        if (!pipeDraft) {
+          var teeStart = findTeeNear(gHit.world, 0.45);
+          if (teeStart) {
+            pipeDraft = {
+              id: 'p' + (pipeSeq++),
+              sourceKey: 'tee_' + pipeSeq,
+              sourceType: 'tee',
+              pts: [{ x: teeStart.x, y: typeof teeStart.y === 'number' ? teeStart.y : 0.12, z: teeStart.z }],
+              teeAt: null
+            };
+            var fpTee = document.getElementById('d2-finish-pipe');
+            if (fpTee) fpTee.classList.remove('hidden');
+            rebuildPreviewGroup();
+            return;
+          }
+          var hatchStart = findHatchNear(gHit.world, 0.55);
+          if (hatchStart) {
+            pipeDraft = {
+              id: 'p' + (pipeSeq++),
+              sourceKey: hatchStart.id,
+              sourceType: 'hatch',
+              pts: [{ x: hatchStart.x, y: 0.06, z: hatchStart.z }],
+              teeAt: null
+            };
+            var fpHatch = document.getElementById('d2-finish-pipe');
+            if (fpHatch) fpHatch.classList.remove('hidden');
+            rebuildPreviewGroup();
+            return;
+          }
+          var eqStart = findEquipNear(gHit.world, 0.55);
+          if (eqStart) {
+            var eqMeta = EQUIP_META[eqStart.type];
+            pipeDraft = {
+              id: 'p' + (pipeSeq++),
+              sourceKey: eqStart.id,
+              sourceType: eqStart.type,
+              pts: [{ x: eqStart.x, y: eqMeta ? eqMeta.yPort : 0.25, z: eqStart.z }],
+              teeAt: null
+            };
+            var fpEq = document.getElementById('d2-finish-pipe');
+            if (fpEq) fpEq.classList.remove('hidden');
+            rebuildPreviewGroup();
+            return;
+          }
+          var handle = findPipeHandleNear(gHit.world, 0.35);
+          if (handle) {
+            dragState = { kind: 'pipePt', pipe: handle.pipe, ptIdx: handle.ptIdx };
+            return;
+          }
+          var scKey = keyOf(pt.x, pt.y);
+          var scCell = cells[scKey];
+          if (!scCell || (scCell.fixture !== 'inlet' && scCell.fixture !== 'skimmer')) {
+            showTooltipText(e, 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Teknikrumskomponent för att dra 50 mm PEM-slang.');
+            return;
+          }
+          for (var ep = 0; ep < pipes.length; ep++) {
+            if (pipes[ep].sourceKey === scKey) {
+              showTooltipText(e, 'Endast en slang per komponent är tillåten.');
+              return;
+            }
+          }
+          var cw = cellToWorld(pt.x, pt.y);
+          var portY = scCell.fixture === 'skimmer' ? (coursesNow - 0.5) * CELL_M : (coursesNow - 1.5) * CELL_M;
+          pipeDraft = { id: 'p' + (pipeSeq++), sourceKey: scKey, sourceType: scCell.fixture, pts: [{ x: cw.x, y: portY, z: cw.z }], teeAt: null };
+          var fpBtn = document.getElementById('d2-finish-pipe');
+          if (fpBtn) fpBtn.classList.remove('hidden');
+          rebuildPreviewGroup();
+          return;
+        }
+
+        // Avsluta mot inspektionslucka (t.ex. från poolen till inspektionslucka)
+        var hatchEnd = findHatchNear(gHit.world, 0.55);
+        if (hatchEnd && hatchEnd.id !== pipeDraft.sourceKey) {
+          pushHistory();
+          pipeDraft.pts.push({ x: hatchEnd.x, y: 0.06, z: hatchEnd.z });
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpHDone = document.getElementById('d2-finish-pipe');
+          if (fpHDone) fpHDone.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+
+        // Avsluta mot befintlig teknikrumskomponent
+        var eqEnd = findEquipNear(gHit.world, 0.55);
+        if (eqEnd && eqEnd.id !== pipeDraft.sourceKey) {
+          pushHistory();
+          var endMeta = EQUIP_META[eqEnd.type];
+          pipeDraft.pts.push({ x: eqEnd.x, y: endMeta ? endMeta.yPort : 0.25, z: eqEnd.z });
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpEqDone = document.getElementById('d2-finish-pipe');
+          if (fpEqDone) fpEqDone.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+
+        var snap = pipeDraft.sourceType === 'inlet' ? findInletPipeSnap(gHit.world, pipeDraft.id) : null;
+        if (snap) {
+          pushHistory();
+          pipeDraft.pts.push({ x: snap.pt.x, y: snap.pt.y, z: snap.pt.z });
+          pipeDraft.teeAt = snap;
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpDone = document.getElementById('d2-finish-pipe');
+          if (fpDone) fpDone.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+        pipeDraft.pts.push({ x: gHit.world.x, y: 0.12, z: gHit.world.z });
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (tool === 'info' || tool === null) {
+        showInspector(cells[keyOf(pt.x, pt.y)]);
+        return;
+      }
+
+      if (tool === 'select') {
+        if (!e.shiftKey) { selectedKeys = {}; selectedEquipIds = {}; }
+        selectBox = { startPt: pt, endPt: pt };
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (tool === 'measure') {
+        var mCorner = getMeasureCornerHit(e) || gHit.corner;
+        var mWorld = new THREE.Vector3(mCorner.wx, mCorner.wy, mCorner.wz);
+        if (!measureDraft && selectedMeasureId) {
+          var mpHit = findMeasurePointNear(mWorld, 0.35);
+          if (mpHit && mpHit.id === selectedMeasureId) {
+            measureDrag = mpHit;
+            return;
+          }
+        }
+        selectedMeasureId = null;
+        if (!measureDraft) measureDraft = { p1: mCorner };
+        else {
+          if (mCorner.x !== measureDraft.p1.x || mCorner.y !== measureDraft.p1.y || mCorner.wx !== measureDraft.p1.wx || mCorner.wy !== measureDraft.p1.wy || mCorner.wz !== measureDraft.p1.wz) {
+            pushHistory();
+            var newMId = 'm' + (measureSeq++);
+            measurements.push({ id: newMId, view: getCurrentMeasureViewKey(), p1: measureDraft.p1, p2: mCorner, offsetPx: 0 });
+            selectedMeasureId = newMId;
+            saveToCookie();
+          }
+          measureDraft = null;
+        }
+        renderStats();
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+        return;
+      }
+
+      if (tool === 'move') {
+        if (selectedMeasureId) {
+          var mpMove = findMeasurePointNear(gHit.world, 0.25);
+          if (mpMove && mpMove.id === selectedMeasureId) {
+            measureDrag = mpMove;
+            return;
+          }
+        }
+        if (hasSelection()) {
+          var selGroup = [];
+          var sKeys = Object.keys(selectedKeys);
+          for (var si = 0; si < sKeys.length; si++) {
+            if (cells[sKeys[si]]) selGroup.push(cells[sKeys[si]]);
+          }
+          var selEqGroup = equip.filter(function (q) { return Boolean(selectedEquipIds[q.id]); });
+          dragState = { kind: 'block', isSelection: true, originPt: pt, items: selGroup, equipItems: selEqGroup };
+          rebuildPreviewGroup();
+          return;
+        }
+        var hatchMove = findHatchNear(gHit.world, 0.55);
+        if (hatchMove) {
+          pushHistory();
+          dragState = { kind: 'hatch', hatch: hatchMove };
+          return;
+        }
+        var eqMove = findEquipNear(gHit.world, 0.55);
+        if (eqMove) {
+          dragState = { kind: 'equip', eq: eqMove };
+          return;
+        }
+        var teeMovePipe = findTeePipeNear(gHit.world, 0.45);
+        if (teeMovePipe) {
+          pushHistory();
+          dragState = { kind: 'tee', pipe: teeMovePipe };
+          return;
+        }
+        var pipeHit = findPipeHandleNear(gHit.world, 0.35);
+        if (pipeHit) {
+          dragState = { kind: 'pipePt', pipe: pipeHit.pipe, ptIdx: pipeHit.ptIdx };
+          return;
+        }
+        var c = cells[keyOf(pt.x, pt.y)];
+        if (!c) return;
+        if (c.fixture) {
+          dragState = { kind: 'fixture', fromKey: keyOf(pt.x, pt.y), fixture: c.fixture };
+        } else {
+          var group = [];
+          var keys = Object.keys(cells);
+          for (var i = 0; i < keys.length; i++) {
+            if (cells[keys[i]].blockId === c.blockId) group.push(cells[keys[i]]);
+          }
+          dragState = { kind: 'block', blockId: c.blockId, originPt: pt, items: group };
+        }
+        rebuildPreviewGroup();
+        return;
+      }
+
+      if (tool === 'block') {
+        pushHistory();
+        placeBlock(pt.x, pt.y, orientation);
+        paintMode = { tool: 'block', lastKey: keyOf(pt.x, pt.y), singleCell: false };
+      }
+      else if (tool === 'stairs') { pushHistory(); placeStairBlock(pt.x, pt.y); }
+      else if (tool === 'erase') {
+        pushHistory();
+        paintMode = { tool: 'erase', lastKey: keyOf(pt.x, pt.y), singleCell: Boolean(e.ctrlKey || e.metaKey) };
+        var cellUnder = cells[keyOf(pt.x, pt.y)];
+        if (!cellUnder) {
+          var hatchDel = findHatchNear(gHit.world, 0.55);
+          if (hatchDel) {
+            hatches = hatches.filter(function (hh) { return hh.id !== hatchDel.id; });
+            pipes = pipes.filter(function (pp) { return pp.sourceKey !== hatchDel.id; });
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          var eqDel = findEquipNear(gHit.world, 0.55);
+          if (eqDel) {
+            equip = equip.filter(function (q) { return q.id !== eqDel.id; });
+            pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDel.id; });
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          var teeDelPipe = findTeePipeNear(gHit.world, 0.45);
+          if (teeDelPipe) {
+            teeDelPipe.teeAt = null;
+            if (teeDelPipe.pts && teeDelPipe.pts.length >= 2) {
+              var lp = teeDelPipe.pts[teeDelPipe.pts.length - 1];
+              var pp = teeDelPipe.pts[teeDelPipe.pts.length - 2];
+              var dxT = lp.x - pp.x, dzT = lp.z - pp.z;
+              var lenT = Math.hypot(dxT, dzT);
+              if (lenT > 0.45) {
+                lp.x -= (dxT / lenT) * 0.35;
+                lp.z -= (dzT / lenT) * 0.35;
+              }
+            }
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          var pHit = findPipeHandleNear(gHit.world, 0.35);
+          if (pHit) {
+            pipes = pipes.filter(function (pp) { return pp.id !== pHit.pipe.id; });
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+        }
+        eraseAt(pt.x, pt.y, Boolean(e.ctrlKey || e.metaKey));
+      }
+      else {
+        pushHistory();
+        if (!placeFixtureAt(pt.x, pt.y, tool)) return;
+      }
+
+      saveToCookie();
+      renderAll(false);
+    });
+
+    window.addEventListener('pointerup', function (e) {
+      if (dragState && dragState.kind === 'pipePt' && dragState.ptIdx === dragState.pipe.pts.length - 1 && dragState.pipe.sourceType === 'inlet') {
+        var endPt = dragState.pipe.pts[dragState.ptIdx];
+        var dropSnap = findInletPipeSnap(endPt, dragState.pipe.id);
+        if (dropSnap) {
+          dragState.pipe.pts[dragState.ptIdx] = { x: dropSnap.pt.x, y: dropSnap.pt.y, z: dropSnap.pt.z };
+          dragState.pipe.teeAt = dropSnap;
+          for (var dp = 0; dp < pipes.length; dp++) {
+            if (pipes[dp].id === dropSnap.pipeId && pipes[dp].teeAt && pipes[dp].teeAt.pipeId === dragState.pipe.id) {
+              pipes[dp].teeAt = null;
+            }
+          }
+          showTooltipText(e, null);
+        }
+      }
+      if (paintMode) {
+        paintMode = null;
+        saveToCookie();
+      }
+      if (tool === 'pan' && three.renderer) {
+        three.renderer.domElement.style.cursor = 'grab';
+      }
+      if (measureDrag) {
+        measureDrag = null;
+        saveToCookie();
+        return;
+      }
+      if (selectBox) {
+        var minX = Math.min(selectBox.startPt.x, selectBox.endPt.x);
+        var maxX = Math.max(selectBox.startPt.x, selectBox.endPt.x);
+        var minY = Math.min(selectBox.startPt.y, selectBox.endPt.y);
+        var maxY = Math.max(selectBox.startPt.y, selectBox.endPt.y);
+        for (var sx = minX; sx <= maxX; sx++) {
+          for (var sy = minY; sy <= maxY; sy++) {
+            var sk = keyOf(sx, sy);
+            if (cells[sk]) selectedKeys[sk] = true;
+          }
+        }
+        var wMin = cornerToWorld(minX, minY);
+        var wMax = cornerToWorld(maxX + 1, maxY + 1);
+        for (var eqi = 0; eqi < equip.length; eqi++) {
+          var q = equip[eqi];
+          if (q.x >= Math.min(wMin.x, wMax.x) && q.x <= Math.max(wMin.x, wMax.x) &&
+            q.z >= Math.min(wMin.z, wMax.z) && q.z <= Math.max(wMin.z, wMax.z)) {
+            selectedEquipIds[q.id] = true;
+          }
+        }
+        selectBox = null;
+        renderStats();
+        rebuildPreviewGroup();
+        return;
+      }
+      if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'equip' || dragState.kind === 'hatch')) {
+        dragState = null;
+        saveToCookie();
+        renderAll(false);
+        return;
+      }
+      if (!dragState) return;
+      if (tool === 'pan') {
+        showTooltipText(e, null);
+        return;
+      }
+
+      var gHit = getHitOnGrid(e);
+      if (gHit) {
+        var pt = gHit.pt;
+        if (dragState.kind === 'fixture') {
+          var dest = cells[keyOf(pt.x, pt.y)];
+          if (dest && keyOf(pt.x, pt.y) !== dragState.fromKey) {
+            var src = cells[dragState.fromKey];
+            if (src) src.fixture = null;
+            dest.fixture = dragState.fixture;
+          }
+        } else if (dragState.kind === 'block') {
+          var dx = pt.x - dragState.originPt.x;
+          var dy = pt.y - dragState.originPt.y;
+          if (dx !== 0 || dy !== 0) {
+            pushHistory();
+            for (var i = 0; i < dragState.items.length; i++) {
+              var ok = keyOf(dragState.items[i].x, dragState.items[i].y);
+              delete cells[ok];
+              if (dragState.isSelection) delete selectedKeys[ok];
+            }
+            for (var j = 0; j < dragState.items.length; j++) {
+              var it = dragState.items[j];
+              var nk = keyOf(it.x + dx, it.y + dy);
+              cells[nk] = { x: it.x + dx, y: it.y + dy, blockId: it.blockId, fixture: it.fixture, stairCourses: it.stairCourses };
+              if (dragState.isSelection) selectedKeys[nk] = true;
+            }
+            if (dragState.equipItems && dragState.equipItems.length > 0) {
+              for (var ei = 0; ei < dragState.equipItems.length; ei++) {
+                dragState.equipItems[ei].x += dx * CELL_M;
+                dragState.equipItems[ei].z += dy * CELL_M;
+              }
+            }
+          }
+        }
+      }
+      dragState = null;
+      saveToCookie();
+      renderAll(false);
+    });
+
+    // Klick/drag på måttbandsetiketter
+    document.getElementById('d2-measure-overlay').addEventListener('pointerdown', function (e) {
+      var mTarget = e.target && e.target.closest ? e.target.closest('[data-measure-id]') : null;
+      if (!mTarget) return;
+      e.stopPropagation();
+      var mid = mTarget.getAttribute('data-measure-id');
+      if (tool === 'erase') {
+        measurements = measurements.filter(function (m) { return m.id !== mid; });
+        if (selectedMeasureId === mid) selectedMeasureId = null;
+        saveToCookie();
+        renderStats();
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+      } else {
+        selectedMeasureId = mid;
+        measureDrag = { id: mid, which: 'offset' };
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+      }
+    });
+
+    var _tmpFromOff = new THREE.Vector3();
+    var _tmpToOff = new THREE.Vector3();
+    var _tmpCurOff = new THREE.Vector3();
+    function loop(now) {
+      requestAnimationFrame(loop);
+      if (three.anim) {
+        var t = Math.min(1, (now - three.anim.startTime) / three.anim.duration);
+        var ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        controls.target.lerpVectors(three.anim.fromTarget, three.anim.toTarget, ease);
+        _tmpFromOff.subVectors(three.anim.fromPos, three.anim.fromTarget);
+        _tmpToOff.subVectors(three.anim.toPos, three.anim.toTarget);
+        var fromLen = _tmpFromOff.length();
+        var toLen = _tmpToOff.length();
+        if (fromLen > 0.01 && toLen > 0.01 && Math.abs(fromLen - toLen) < Math.max(fromLen, toLen) * 0.25) {
+          _tmpCurOff.lerpVectors(_tmpFromOff, _tmpToOff, ease);
+          var targetLen = fromLen + (toLen - fromLen) * ease;
+          if (_tmpCurOff.length() > 0.001) _tmpCurOff.setLength(targetLen);
+          camera.position.copy(controls.target).add(_tmpCurOff);
+        } else {
+          camera.position.lerpVectors(three.anim.fromPos, three.anim.toPos, ease);
+        }
+        camera.fov = three.anim.fromFov + (three.anim.toFov - three.anim.fromFov) * ease;
+        camera.updateProjectionMatrix();
+        if (t >= 1) three.anim = null;
+        needsRender = true;
+        needsMeasureProj = true;
+      }
+      if (actionEffects.length > 0) {
+        for (var ei = actionEffects.length - 1; ei >= 0; ei--) {
+          var ef = actionEffects[ei];
+          var et = Math.min(1, (now - ef.startTime) / ef.duration);
+          var sc = ef.kind === 'erase' ? (1.15 - et * 0.75) : (0.85 + et * 0.45);
+          for (var ci = 0; ci < ef.group.children.length; ci++) {
+            ef.group.children[ci].scale.set(sc, 1, sc);
+          }
+          ef.mat.opacity = (1 - et) * 0.85;
+          if (et >= 1) {
+            three.effectGroup.remove(ef.group);
+            actionEffects.splice(ei, 1);
+          }
+        }
+        needsRender = true;
+      }
+      if (controls && controls.update()) {
+        needsRender = true;
+        needsMeasureProj = true;
+      }
+      if (needsRender) {
+        renderer.render(scene, camera);
+        needsRender = false;
+      }
+      if (needsMeasureProj) {
+        updateMeasureOverlay();
+        needsMeasureProj = false;
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function renderAll(recenter) {
+    rebuildWorldGroup(Boolean(recenter));
+    renderStats();
+  }
+
+  /* ---------- Tooltips & Inspektionspanel ---------- */
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getTooltipIconSvg(kind) {
+    var icons = {
+      skimmer: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#162e51" stroke-width="1.8" fill="#e0f2fe"/><rect x="6" y="8" width="12" height="5" rx="1" fill="#0284c7"/><path d="M5 16h14" stroke="#0369a1" stroke-width="1.6" stroke-linecap="round"/></svg>',
+      inlet: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#0284c7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#0369a1" stroke-width="1.5" stroke-linecap="round"/></svg>',
+      light: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" stroke="#eab308" stroke-width="1.6" stroke-linecap="round"/></svg>',
+      jetstream: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="6" height="10" rx="1.5" fill="#1d4ed8"/><path d="M10 9l9-2M10 12h11M10 15l9 2" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      stairs: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 19h16v-4h-4v-4h-4V7H4v12z" fill="#cbd5e1" stroke="#334155" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+      hatch: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2" fill="#e2e8f0" stroke="#475569" stroke-width="1.8"/><path d="M4 12h16M12 4v16" stroke="#64748b" stroke-width="1.2"/><circle cx="15" cy="9" r="1.5" fill="#334155"/></svg>',
+      pipe: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 17c0-6 4-10 10-10h6" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/><path d="M4 17c0-6 4-10 10-10h6" stroke="#bae6fd" stroke-width="1.3" stroke-linecap="round"/></svg>',
+      pump: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="13" r="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8"/><path d="M11 4v3M16 13h5" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="13" r="2" fill="#dc2626"/></svg>',
+      filter: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="6" y="7" width="12" height="13" rx="5" fill="#ffedd5" stroke="#ea580c" stroke-width="1.8"/><rect x="9" y="3" width="6" height="4" rx="1" fill="#ea580c"/></svg>',
+      heatpump: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><circle cx="10" cy="12" r="4" stroke="#15803d" stroke-width="1.6"/><path d="M10 8v8M6 12h8M17 8v8" stroke="#15803d" stroke-width="1.4" stroke-linecap="round"/></svg>',
+      chlorinator: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="5" y="4" width="14" height="16" rx="2" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/><path d="M9 9h6M9 12h6M9 15h4" stroke="#6d28d9" stroke-width="1.6" stroke-linecap="round"/></svg>',
+      block: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="18" height="10" rx="1.5" fill="#f1f5f9" stroke="#162e51" stroke-width="1.8"/><path d="M6 10h12M6 14h12" stroke="#0284c7" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="12" r="1.4" fill="#b45309"/><circle cx="15" cy="12" r="1.4" fill="#b45309"/></svg>',
+      biron: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M8 4v12q0 4 4 4h7" stroke="#8c3b00" stroke-width="2.6" stroke-linecap="round"/><text x="14" y="11" font-size="7" font-weight="700" fill="#8c3b00">Ø12</text></svg>',
+      measure: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 15l12-12 6 6-12 12H3v-6z" fill="#e0f2fe" stroke="#162e51" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 9l2 2M12 6l2 2" stroke="#162e51" stroke-width="1.5" stroke-linecap="round"/></svg>'
+    };
+    return icons[kind] || '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#f1f5f9" stroke="#162e51" stroke-width="1.8"/><path d="M12 10v6M12 7.5v.5" stroke="#162e51" stroke-width="2" stroke-linecap="round"/></svg>';
+  }
+
+  function getActionBadgeSvg(actionType) {
+    if (actionType === 'delete') {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>';
+    }
+    if (actionType === 'place') {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+    }
+    if (actionType === 'move') {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>';
+    }
+    if (actionType === 'warning') {
+      return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+    }
+    return '';
+  }
+
+  function buildTooltipPayload(category, name, bullets, iconKind, extraHtml, actionType) {
+    var mode = actionType || 'info';
+    var badgeSvg = getActionBadgeSvg(mode);
+    var iconMarkup = (typeof iconKind === 'string' && iconKind.indexOf('<svg') === 0) ? iconKind : getTooltipIconSvg(iconKind);
+    var html = '<div class="aipool-tooltip-head">' +
+      '<div class="aipool-tooltip-icon">' + iconMarkup + '</div>' +
+      '<div class="aipool-tooltip-title">' + escapeHtml(category) + '</div>' +
+      (badgeSvg ? '<div class="aipool-tooltip-action">' + badgeSvg + '</div>' : '') +
+      '</div>';
+    if (name) {
+      html += '<div class="aipool-tooltip-name">' + escapeHtml(name) + '</div>';
+    }
+    if (bullets && bullets.length) {
+      html += '<ul class="aipool-tooltip-list">';
+      for (var i = 0; i < bullets.length; i++) {
+        if (!bullets[i]) continue;
+        html += '<li>' + escapeHtml(bullets[i]) + '</li>';
+      }
+      html += '</ul>';
+    }
+    if (extraHtml) html += extraHtml;
+    return { html: html, actionType: mode };
+  }
+
+  function findSegmentForCell(x, y) {
+    var segs = analyzeWallSegments();
+    var best = null;
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      if (x >= s.x1 && x <= s.x2 && y >= s.y1 && y <= s.y2) {
+        if (!best || s.cellCount > best.cellCount) best = s;
+      }
+    }
+    return best;
+  }
+
+  function buildRebarTooltipDiagram(seg) {
+    var straightMm = seg ? seg.straightMm : 250;
+    var legMm = straightMm <= 5400 ? Math.max(600, 6000 - straightMm) : 600;
+    var cutLabel = '';
+    var barSvg = '';
+    if (!seg || straightMm <= 5400) {
+      cutLabel = 'Kapas 6 000 mm · 1 st 90°-bock vid ' + straightMm + ' mm → ' + legMm + ' mm hörnben';
+      barSvg =
+        '<path d="M16 26 H185 Q192 26 192 33 V54" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>' +
+        '<text x="100" y="18" text-anchor="middle" font-size="9.5" font-weight="700" fill="#162e51">' + straightMm + ' mm</text>' +
+        '<text x="200" y="45" font-size="9.5" font-weight="700" fill="#0284c7">90° → ' + legMm + ' mm</text>';
+    } else if (straightMm <= 6000) {
+      cutLabel = '6 000 mm rak stång (0 kap, 0 bock) + 600 mm överlapp';
+      barSvg =
+        '<line x1="16" y1="30" x2="260" y2="30" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>' +
+        '<text x="138" y="21" text-anchor="middle" font-size="9.5" font-weight="700" fill="#162e51">6 000 mm (rak, 0 bockningar)</text>';
+    } else {
+      var remAfterFirst = straightMm - 5400;
+      var extraFull = Math.floor(Math.max(0, remAfterFirst - 600) / 5400);
+      var tailMm = Math.max(0, straightMm - (1 + extraFull) * 5400);
+      var neededLastMm = tailMm > 0 ? Math.min(6000, tailMm + 600) : 6000;
+      cutLabel = '6 000 mm + kap ' + neededLastMm + ' mm (600 mm skarvöverlapp)';
+      barSvg =
+        '<line x1="16" y1="26" x2="142" y2="26" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>' +
+        '<line x1="114" y1="34" x2="220" y2="34" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>' +
+        '<path d="M220 34 Q227 34 227 41 V54" fill="none" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>' +
+        '<text x="79" y="18" text-anchor="middle" font-size="9" font-weight="700" fill="#162e51">6 000 mm</text>' +
+        '<text x="168" y="48" text-anchor="middle" font-size="9" font-weight="700" fill="#b45309">600 mm skarv · ' + neededLastMm + ' mm</text>';
+    }
+
+    return '<div class="aipool-tooltip-svg">' +
+      '<svg width="286" height="74" viewBox="0 0 286 74" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="0" y="0" width="286" height="74" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+      barSvg +
+      '<text x="14" y="67" font-size="8.5" fill="#475569">' + escapeHtml(cutLabel) + '</text>' +
+      '</svg>' +
+      '</div>';
+  }
+
+  function buildComponentDiagramSvg(typeKey, cellObj) {
+    var wallMm = Math.round(heightM * 1000);
+    var topLabels = {
+      skimmer: { drop: '200 mm', boxW: 62, boxH: 22, color: '#0284c7', dim: 'Urtag 415 × 200 mm' },
+      inlet: { drop: '375 mm', boxW: 20, boxH: 20, color: '#1e3a8a', dim: 'Hål Ø60–75 mm' },
+      light: { drop: '750 mm', boxW: 26, boxH: 26, color: '#eab308', dim: 'Urtag Ø175–220 mm' },
+      jetstream: { drop: '375 mm', boxW: 34, boxH: 24, color: '#2563eb', dim: 'Nisch Ø240 mm' },
+      stairs: { drop: ((cellObj && cellObj.stairCourses) || 1) * 250 + ' mm', boxW: 54, boxH: 28, color: '#0f766e', dim: 'Steghöjd 250 mm/skift' }
+    };
+    var cfg = topLabels[typeKey];
+    if (cfg) {
+      return '<div class="aipool-tooltip-svg">' +
+        '<svg width="286" height="68" viewBox="0 0 286 68" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="0" y="0" width="286" height="68" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+        '<rect x="24" y="10" width="16" height="48" fill="#cbd5e1" stroke="#475569" stroke-width="1.2"/>' +
+        '<line x1="12" y1="10" x2="170" y2="10" stroke="#0284c7" stroke-width="1" stroke-dasharray="3 2"/>' +
+        '<rect x="52" y="20" width="' + cfg.boxW + '" height="' + cfg.boxH + '" rx="3" fill="' + cfg.color + '" opacity="0.22" stroke="' + cfg.color + '" stroke-width="1.6"/>' +
+        '<text x="148" y="26" font-size="9" font-weight="700" fill="#162e51">Placering: ' + escapeHtml(cfg.drop) + '</text>' +
+        '<text x="148" y="40" font-size="8.5" fill="#475569">' + escapeHtml(cfg.dim) + '</text>' +
+        '<text x="148" y="54" font-size="8" fill="#64748b">Vägghöjd: ' + wallMm + ' mm</text>' +
+        '</svg></div>';
+    }
+    if (typeKey === 'hatch') {
+      return '<div class="aipool-tooltip-svg">' +
+        '<svg width="286" height="66" viewBox="0 0 286 66" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="0" y="0" width="286" height="66" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+        '<rect x="22" y="13" width="40" height="40" rx="2" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4 2"/>' +
+        '<text x="76" y="28" font-size="9" font-weight="700" fill="#162e51">1 000 × 1 000 mm (4×4 celler)</text>' +
+        '<text x="76" y="43" font-size="8.5" fill="#475569">Markplan · 50 mm kopplingspunkt</text>' +
+        '</svg></div>';
+    }
+    if (typeKey === 'pipe') {
+      return '<div class="aipool-tooltip-svg">' +
+        '<svg width="286" height="62" viewBox="0 0 286 62" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="0" y="0" width="286" height="62" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+        '<path d="M20 44 C20 22, 42 20, 68 20 H108" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>' +
+        '<text x="122" y="27" font-size="9" font-weight="700" fill="#162e51">Ø50 mm PEM-slang</text>' +
+        '<text x="122" y="42" font-size="8.5" fill="#475569">T-koppling / anslutning i schakt</text>' +
+        '</svg></div>';
+    }
+    var eqMeta = EQUIP_META[typeKey];
+    if (eqMeta) {
+      var diaMm = Math.round(eqMeta.w * 1000);
+      var hMm = Math.round(eqMeta.h * 1000);
+      return '<div class="aipool-tooltip-svg">' +
+        '<svg width="286" height="66" viewBox="0 0 286 66" xmlns="http://www.w3.org/2000/svg">' +
+        '<rect x="0" y="0" width="286" height="66" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+        '<circle cx="44" cy="33" r="18" fill="#ffffff" stroke="#162e51" stroke-width="2"/>' +
+        '<text x="44" y="36" text-anchor="middle" font-size="8" font-weight="700" fill="#162e51">Ø' + diaMm + '</text>' +
+        '<text x="76" y="28" font-size="9" font-weight="700" fill="#162e51">Mått: Ø' + diaMm + ' × ' + hMm + ' mm</text>' +
+        '<text x="76" y="43" font-size="8.5" fill="#475569">Anslutning: 50 mm PVC-slang</text>' +
+        '</svg></div>';
+    }
+    return '';
+  }
+
+  function buildThermoBlockDiagramSvg() {
+    return '<div class="aipool-tooltip-svg">' +
+      '<svg width="286" height="72" viewBox="0 0 286 72" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="0" y="0" width="286" height="72" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+      '<rect x="18" y="20" width="160" height="30" rx="2" fill="#e2e8f0" stroke="#162e51" stroke-width="1.6"/>' +
+      '<line x1="58" y1="20" x2="58" y2="50" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+      '<line x1="98" y1="20" x2="98" y2="50" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+      '<line x1="138" y1="20" x2="138" y2="50" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+      '<text x="98" y="13" text-anchor="middle" font-size="8.5" font-weight="700" fill="#162e51">1 000 × 250 × 250 mm (4 celler)</text>' +
+      '<text x="38" y="63" text-anchor="middle" font-size="7.5" fill="#dc2626">25%</text>' +
+      '<text x="98" y="63" text-anchor="middle" font-size="7.5" fill="#dc2626">50%</text>' +
+      '<text x="138" y="63" text-anchor="middle" font-size="7.5" fill="#dc2626">75%</text>' +
+      '<text x="188" y="32" font-size="8.5" font-weight="700" fill="#162e51">Luxe (EPS)</text>' +
+      '<text x="188" y="46" font-size="8.5" font-weight="700" fill="#0f62fe">Dura (förstärkt)</text>' +
+      '</svg></div>';
+  }
+
+  function formatThermoBlockTooltip() {
+    return buildTooltipPayload('ThermoBlock', 'Thermopool Luxe (EPS) & Dura', [
+      'Mått: 100 × 25 × 25 cm (plats för två Ø10 mm armeringsjärn/skift)',
+      'Kapning: Kan kapas till 75 % (3 delar), 50 % (2 delar) och 25 % (1 del)',
+      'Utförande: Vanlig cellplast/EPS (Luxe) samt Dura (förstärkt insida)'
+    ], 'block', buildThermoBlockDiagramSvg(), 'info');
+  }
+
+  function buildBIronDiagramSvg(isDoubleB) {
+    return '<div class="aipool-tooltip-svg">' +
+      '<svg width="286" height="72" viewBox="0 0 286 72" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="0" y="0" width="286" height="72" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+      '<path d="M46 14 V48 Q46 56 54 56 H112" fill="none" stroke="#8c3b00" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<text x="56" y="34" font-size="9" font-weight="700" fill="#8c3b00">800 mm</text>' +
+      '<text x="82" y="67" text-anchor="middle" font-size="8.5" font-weight="700" fill="#8c3b00">600 mm fot (R64)</text>' +
+      '<text x="148" y="28" font-size="9" font-weight="700" fill="#162e51">Ø12 mm · ' + (isDoubleB ? '2 st/cell' : '1 st/cell') + '</text>' +
+      '<text x="148" y="44" font-size="8.5" fill="#475569">Slutar 50 mm ovanför skift 3</text>' +
+      '</svg></div>';
+  }
+
+  function formatBIronTooltip() {
+    var isDoubleB = heightM > 1.501;
+    return buildTooltipPayload('B-järn', 'Vertikalt L-järn Ø12 mm', [
+      'Antal: ' + (isDoubleB ? '2 st per cell (vägg > 1 500 mm)' : '1 st per cell') + ' · c/c 250 mm',
+      'Mått: 800 mm höjd + 600 mm fot (bockradie R64 mm)',
+      'Placering: 125 mm från ytterkant, slutar 50 mm ovanför skift 3 (750 mm)'
+    ], 'biron', buildBIronDiagramSvg(isDoubleB), 'info');
+  }
+
+  function formatBlockRebarTooltip(pt, actionType, actionNote) {
+    var mode = actionType || 'info';
+    if (mode !== 'info') {
+      var actText = actionNote || (mode === 'delete' ? 'Klicka för att radera block (Ctrl = enstaka cell)' : mode === 'move' ? 'Dra för att flytta block' : 'Klicka för att placera poolblock');
+      return buildTooltipPayload('Poolblock', '1 000 × 250 mm', [actText], 'block', '', mode);
+    }
+    if (!showRebarOverlay) {
+      if (showBIrons && cameraMode !== 'side') return formatBIronTooltip();
+      return formatThermoBlockTooltip();
+    }
+    var seg = pt ? findSegmentForCell(pt.x, pt.y) : null;
+    var courses = Math.round(heightM / CELL_M);
+    var bullets = [
+      'Montering: 2 spår per skift × ' + courses + ' skift',
+      seg ? ('Vägg ' + seg.id + ' (' + seg.straightMm + ' mm): ' + seg.cutPlan) : 'Enstaka cell (250 mm): ansluts till väggarmering'
+    ];
+    return buildTooltipPayload('Poolblock', 'Skiftarmering Ø10 mm', bullets, 'block', buildRebarTooltipDiagram(seg), 'info');
+  }
+
+  function formatComponentTooltip(typeKey, cellObj, actionType, actionNote) {
+    var mode = actionType || 'info';
+    if (typeKey === 'block') {
+      return formatBlockRebarTooltip(cellObj ? { x: cellObj.x, y: cellObj.y } : hoverPt, mode, actionNote);
+    }
+    if (!window.AIPoolRules) return buildTooltipPayload(String(typeKey || ''), null, actionNote ? [actionNote] : [], typeKey, '', mode);
+    var activeModelId = (cellObj && cellObj.model) ? cellObj.model : selectedModels[typeKey];
+    var info = window.AIPoolRules.getComponentDetails(typeKey, activeModelId);
+    if (!info) return buildTooltipPayload(String(typeKey || ''), null, actionNote ? [actionNote] : [], typeKey, '', mode);
+    if (mode !== 'info') {
+      var actMsg = actionNote || (mode === 'delete' ? 'Klicka för att radera komponent' : mode === 'move' ? 'Dra för att flytta komponent' : 'Klicka för att placera');
+      return buildTooltipPayload(info.categoryLabel, info.model.name, [actMsg], typeKey, '', mode);
+    }
+    var bullets = [
+      'Montering: ' + info.model.heightFromTopMm + (info.model.note ? ' · ' + info.model.note : '')
+    ];
+    if (typeKey === 'stairs' && cellObj) {
+      bullets.push('Höjd: ' + (cellObj.stairCourses || 1) + ' skift (' + ((cellObj.stairCourses || 1) * 250) + ' mm)');
+    }
+    bullets.push('Urtag insida: ' + info.model.cutoutInside);
+    bullets.push('Urtag utsida: ' + info.model.cutoutOutside);
+    return buildTooltipPayload(info.categoryLabel, info.model.name, bullets, typeKey, buildComponentDiagramSvg(typeKey, cellObj), 'info');
+  }
+
+  function formatEquipTooltip(equipType, actionType) {
+    var meta = EQUIP_META[equipType];
+    if (!meta) return null;
+    var mode = actionType || 'info';
+    if (mode !== 'info') {
+      var actMsg = mode === 'delete' ? 'Klicka för att radera från teknikrum' : mode === 'move' ? 'Dra för att flytta' : 'Klicka för att placera på marken';
+      return buildTooltipPayload('Teknikrum', meta.label, [actMsg], equipType, '', mode);
+    }
+    return buildTooltipPayload('Teknikrum', meta.label, [
+      'Montering: Markplan i anslutning till pool',
+      'Anslutning: 50 mm PEM-/PVC-slang'
+    ], equipType, buildComponentDiagramSvg(equipType), 'info');
+  }
+
+  function formatHatchTooltip(label, actionType) {
+    var mode = actionType || 'info';
+    if (mode !== 'info') {
+      var actMsg = mode === 'delete' ? 'Klicka för att radera inspektionslucka' : mode === 'move' ? 'Dra för att flytta' : 'Klicka för att placera (4×4 celler)';
+      return buildTooltipPayload('Komponent', label || 'Inspektionslucka', [actMsg], 'hatch', '', mode);
+    }
+    return buildTooltipPayload('Komponent', label || 'Inspektionslucka', [
+      'Montering: Markplan (4×4 celler = 1 000 × 1 000 mm)',
+      'Funktion: Kopplingspunkt för 50 mm-slang'
+    ], 'hatch', buildComponentDiagramSvg('hatch'), 'info');
+  }
+
+  function formatPipeTooltip(label, actionType) {
+    var mode = actionType || 'info';
+    if (mode !== 'info') {
+      var actMsg = mode === 'delete' ? 'Klicka för att radera slangdragning' : mode === 'move' ? 'Dra hörn/knutpunkt för att flytta' : 'Klicka för att dra slang';
+      return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [actMsg], 'pipe', '', mode);
+    }
+    return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [
+      'Montering: Schakt/mark mellan komponent och teknikrum',
+      'Dimension: 50 mm flexibel poolslang'
+    ], 'pipe', buildComponentDiagramSvg('pipe'), 'info');
+  }
+
+  function formatTeeTooltip(actionType) {
+    var mode = actionType || 'info';
+    if (mode === 'delete') {
+      return buildTooltipPayload('T-koppling', '50 mm (2-in-1-ut)', [
+        'Klicka för att koppla loss slangarna från varandra (slangarna förblir intakta)'
+      ], 'pipe', '', 'delete');
+    }
+    if (mode !== 'info') {
+      return buildTooltipPayload('T-koppling', '50 mm (2-in-1-ut)', ['Samlar 2 inloppsslangar till 1 utgående slang'], 'pipe', '', mode);
+    }
+    var teeSvg = '<div class="aipool-tooltip-svg">' +
+      '<svg width="286" height="68" viewBox="0 0 286 68" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="0" y="0" width="286" height="68" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>' +
+      '<path d="M22 20 H66 M22 48 H66 M66 20 V48 M66 34 H104" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="66" cy="34" r="6" fill="#0f62fe"/>' +
+      '<text x="118" y="28" font-size="9" font-weight="700" fill="#162e51">T-koppling Ø50 mm (2-in-1-ut)</text>' +
+      '<text x="118" y="43" font-size="8.5" fill="#475569">2 inlopp in → 1 utgående slang till värmepump/teknikrum</text>' +
+      '</svg></div>';
+    return buildTooltipPayload('T-koppling', '50 mm (2-in-1-ut)', [
+      'Funktion: Kopplar samman två 50 mm inloppsslangar till en gemensam utgående slang',
+      'Tips: Välj PEM-slang och klicka på T-kopplingen för att dra tredje slangen'
+    ], 'pipe', teeSvg, 'info');
+  }
+
+  function getTooltipText(pt) {
+    if (tool === 'pan' || tool === 'select') return null;
+    var c = cells[keyOf(pt.x, pt.y)];
+    var effFixture = (c && c.fixture && showComponents) ? c.fixture : null;
+    if (tool === 'info' || tool === null) {
+      if (!c) return null;
+      return effFixture ? formatComponentTooltip(effFixture, c, 'info') : formatBlockRebarTooltip(pt, 'info');
+    }
+    var fixNames = { skimmer: 'bräddavlopp', inlet: 'inlopp', light: 'lampa', jetstream: 'jetstream', stairs: 'trappblock' };
+    if (tool === 'move') {
+      if (dragState) {
+        if (dragState.kind === 'fixture') {
+          return c ? buildTooltipPayload('Flytta', fixNames[dragState.fixture], ['Släpp för att placera på blocket'], dragState.fixture, '', 'move') :
+            buildTooltipPayload('Flytta', fixNames[dragState.fixture], ['Kräver befintligt poolblock'], dragState.fixture, '', 'warning');
+        }
+        return buildTooltipPayload('Flytta', 'Poolblock', ['Släpp för att placera blocket här'], 'block', '', 'move');
+      }
+      if (!c) return null;
+      if (effFixture) return formatComponentTooltip(effFixture, c, 'move', 'Dra för att flytta ' + fixNames[effFixture]);
+      return formatBlockRebarTooltip(pt, 'move', 'Dra för att flytta block');
+    }
+    if (tool === 'erase') {
+      if (!c) return null;
+      if (effFixture) return formatComponentTooltip(effFixture, c, 'delete', 'Klicka för att radera ' + fixNames[effFixture]);
+      return formatBlockRebarTooltip(pt, 'delete', 'Klicka för att radera block (Ctrl = enstaka cell)');
+    }
+    if (tool === 'measure') {
+      if (!showMeasures) return null;
+      return buildTooltipPayload('Måttband', null, [measureDraft ? 'Klicka för att sätta slutpunkt' : 'Klicka för att mäta avstånd'], 'measure', '', 'place');
+    }
+    if (tool === 'pipe') {
+      if (!showComponents) return null;
+      return buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [pipeDraft ? 'Klicka ut nästa slangsväng (dubbelklick / Enter avslutar)' : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Teknikrum'], 'pipe', '', 'place');
+    }
+    if (tool === 'hatch') return showComponents ? buildTooltipPayload('Komponent', 'Inspektionslucka', ['Klicka för att placera inspektionslucka (4×4 celler)'], 'hatch', '', 'place') : null;
+    if (EQUIP_META[tool]) return showTechRoom ? buildTooltipPayload('Teknikrum', EQUIP_META[tool].label, ['Klicka för att placera på marken'], tool, '', 'place') : null;
+    if (tool === 'block') {
+      return buildTooltipPayload('Poolblock', orientation === 'h' ? '4×1 celler (1 000 × 250 mm)' : '1×4 celler (250 × 1 000 mm)', ['Klicka för att placera poolblock'], 'block', '', 'place');
+    }
+    if (tool === 'stairs') {
+      if (!showComponents) return null;
+      if (c && c.fixture === 'stairs') {
+        var curH = (c.stairCourses || 1) * 250;
+        return formatComponentTooltip('stairs', c, 'place', 'Klicka för +250 mm (nu ' + curH + ' mm)');
+      }
+      return buildTooltipPayload('Trappblock', '250 mm steg', ['Klicka för att placera trappblock'], 'stairs', '', 'place');
+    }
+    var targetNames = {
+      skimmer: 'bräddavlopp',
+      inlet: 'inlopp',
+      light: 'lampa',
+      jetstream: 'jetstream',
+      stairs: 'trappblock',
+      measure: 'mätning',
+      pipe: 'slangdragning',
+      pan: 'panorering',
+      info: 'inspektion'
+    };
+    var targetLabel = targetNames[tool] || tool;
+    if (!c) return buildTooltipPayload(targetLabel, null, ['Kräver befintligt block för ' + targetLabel], tool, '', 'warning');
+    if (c.fixture === tool && showComponents) return formatComponentTooltip(tool, c, 'delete', 'Klicka för att ta bort ' + targetLabel);
+    if (tool === 'skimmer') {
+      var sFpTip = getSkimmerFootprint(pt.x, pt.y);
+      var minTip = isSkimmerFootprintTooClose(sFpTip);
+      var dimTip = (sFpTip.length === 2 && sFpTip[0].y === sFpTip[1].y) ? '2×1' : '1×2';
+      if (minTip) {
+        return buildTooltipPayload('Varning', 'Bräddavlopp (' + dimTip + ')', [
+          'För nära hörn! Kräver minst ' + minTip + ' cm från hörn'
+        ], 'skimmer', '', 'warning');
+      }
+      return buildTooltipPayload('Bräddavlopp', dimTip + ' celler', ['Klicka för att placera bräddavlopp på block'], 'skimmer', '', 'place');
+    }
+    return buildTooltipPayload(targetLabel, null, ['Klicka för att placera ' + targetLabel + ' på block'], tool, '', 'place');
+  }
+
+  function showTooltipText(evt, content) {
+    var tip = document.getElementById('d2-tooltip');
+    if (!tip) return;
+    if (!content) { tip.classList.remove('is-visible'); return; }
+    tip.classList.remove('aipool-tooltip--info', 'aipool-tooltip--place', 'aipool-tooltip--move', 'aipool-tooltip--delete', 'aipool-tooltip--warning');
+    var mode = 'info';
+    if (typeof content === 'object' && content.html) {
+      tip.innerHTML = content.html;
+      if (content.actionType) mode = content.actionType;
+    } else {
+      var lines = String(content).split('\n').filter(function (l) { return l.trim() !== ''; });
+      var title = lines[0] || '';
+      var rest = lines.slice(1);
+      tip.innerHTML = buildTooltipPayload(title, null, rest, tool || 'info', '', 'info').html;
+    }
+    tip.classList.add('aipool-tooltip--' + mode);
+    var left = Math.min(window.innerWidth - 380, evt.clientX + 24);
+    var top = Math.min(window.innerHeight - 160, evt.clientY + 22);
+    tip.style.left = Math.max(8, left) + 'px';
+    tip.style.top = Math.max(8, top) + 'px';
+    tip.classList.add('is-visible');
+  }
+
+  function updateTooltip(evt, pt) {
+    if (!pt) { showTooltipText(evt, null); return; }
+    showTooltipText(evt, getTooltipText(pt));
+  }
+
+  function showInspector(cell) {
+    var panel = document.getElementById('d2-inspector');
+    if (!cell || !window.AIPoolRules) { if (panel) panel.classList.remove('is-open'); return; }
+    var typeKey = cell.fixture || 'block';
+    var info = window.AIPoolRules.getComponentDetails(typeKey, cell.model || selectedModels[typeKey]);
+    if (!info) return;
+    var badge = document.getElementById('d2-insp-badge');
+    badge.textContent = info.categoryLabel;
+    badge.style.backgroundColor = info.colorHex;
+    document.getElementById('d2-insp-title').textContent = info.model.name;
+    document.getElementById('d2-insp-details').innerHTML =
+      '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded"><strong class="block text-slate-500 uppercase text-[10px]">Placeringshöjd</strong><span>' + info.model.heightFromTopMm + '</span></div>' +
+      '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded"><strong class="block text-slate-500 uppercase text-[10px]">Urtag insida pool</strong><span>' + info.model.cutoutInside + '</span></div>' +
+      '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded"><strong class="block text-slate-500 uppercase text-[10px]">Urtag utsida pool</strong><span>' + info.model.cutoutOutside + '</span></div>' +
+      '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded"><strong class="block text-slate-500 uppercase text-[10px]">Monteringsregel</strong><span>' + info.model.note + '</span></div>';
+    panel.classList.add('is-open');
+  }
+
+  function makeSvgCursor(svgBody, hotspotX, hotspotY, fallback) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' + svgBody + '</svg>';
+    return 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '") ' + hotspotX + ' ' + hotspotY + ', ' + fallback;
+  }
+
+  function getCursorForTool(t) {
+    if (t === 'pan') return 'grab';
+    if (t === 'info' || t === null) {
+      return makeSvgCursor(
+        '<circle cx="12" cy="12" r="9.5" fill="#ffffff" stroke="#162e51" stroke-width="1.8"/>' +
+        '<path d="M9.7 9.4a2.4 2.4 0 0 1 4.6.8c0 1.6-2.3 2.1-2.3 3.4" fill="none" stroke="#162e51" stroke-width="2" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="16.8" r="1.1" fill="#162e51"/>',
+        12, 12, 'help'
+      );
+    }
+    if (t === 'erase') {
+      return makeSvgCursor(
+        '<circle cx="12" cy="12" r="9.5" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8"/>' +
+        '<path d="M7.5 12h9" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>',
+        12, 12, 'not-allowed'
+      );
+    }
+    if (t === 'measure' || t === 'select') {
+      return makeSvgCursor(
+        '<path d="M12 2v20M2 12h20" stroke="#0b0c0c" stroke-width="1.4" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="12" r="2.2" fill="none" stroke="#0f62fe" stroke-width="1.2"/>',
+        12, 12, 'crosshair'
+      );
+    }
+    if (t === 'move') {
+      return makeSvgCursor(
+        '<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" fill="none" stroke="#0f62fe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+        12, 12, 'move'
+      );
+    }
+    return makeSvgCursor(
+      '<circle cx="12" cy="12" r="9.5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.8"/>' +
+      '<path d="M12 7.5v9M7.5 12h9" stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/>',
+      12, 12, 'crosshair'
+    );
+  }
+
+  function syncOrbitMouseButtons() {
+    if (!three.initialized || !three.controls || !window.THREE) return;
+    if (cameraMode === '3d') {
+      three.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    } else if ((cameraMode === 'top' || cameraMode === 'side') && tool === 'pan') {
+      three.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+    } else {
+      three.controls.mouseButtons.LEFT = null;
+    }
+    if (three.renderer) {
+      three.renderer.domElement.style.cursor = getCursorForTool(tool);
+    }
+  }
+
+  function hexToRgba(hex, alpha) {
+    var clean = String(hex || '#162e51').replace('#', '');
+    if (clean.length !== 6) return 'rgba(22, 46, 81, ' + alpha + ')';
+    var r = parseInt(clean.slice(0, 2), 16);
+    var g = parseInt(clean.slice(2, 4), 16);
+    var b = parseInt(clean.slice(4, 6), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  }
+
+  function applyBtnStyle(btn, isActive, accentHex) {
+    if (!btn) return;
+    btn.classList.toggle('is-tool-active', Boolean(isActive));
+    if (isActive) {
+      btn.classList.remove('bg-slate-50', 'border-slate-300', 'border-t-2', 'border-t-[#162e51]', 'bg-slate-100', 'text-[#0b0c0c]', 'bg-white');
+      btn.classList.add('border-t-4', 'text-[#0b0c0c]');
+      if (accentHex) {
+        btn.style.backgroundColor = hexToRgba(accentHex, 0.14);
+        btn.style.borderColor = accentHex;
+        btn.style.borderTopColor = accentHex;
+      } else {
+        btn.classList.add('bg-[#e5effd]', 'border-[#0f62fe]', 'border-t-[#0f62fe]');
+      }
+    } else {
+      btn.classList.remove('bg-[#e5effd]', 'border-[#0f62fe]', 'border-t-4', 'border-t-[#0f62fe]', 'bg-slate-100', 'text-[#0b0c0c]');
+      btn.classList.add('bg-slate-50', 'border-slate-300', 'border-t-2', 'text-[#162e51]');
+      btn.style.backgroundColor = '';
+      btn.style.borderColor = '';
+      btn.style.borderTopColor = accentHex || '#162e51';
+    }
+  }
+
+  function mixHexWithWhite(hex, ratio) {
+    var clean = String(hex || '#162e51').replace('#', '');
+    if (clean.length !== 6) return '#f1f5f9';
+    var r = Math.round(parseInt(clean.slice(0, 2), 16) * ratio + 255 * (1 - ratio));
+    var g = Math.round(parseInt(clean.slice(2, 4), 16) * ratio + 255 * (1 - ratio));
+    var b = Math.round(parseInt(clean.slice(4, 6), 16) * ratio + 255 * (1 - ratio));
+    return 'rgb(' + r + ', ' + g + ', ' + b + ')';
+  }
+
+  var modelPickerTool = null;
+  var modelPickerTimer = null;
+
+  function syncModelPicker() {
+    var picker = document.getElementById('d2-model-picker');
+    if (!picker) return;
+    if (modelPickerTimer) {
+      clearTimeout(modelPickerTimer);
+      modelPickerTimer = null;
+    }
+    var db = (window.AIPoolRules && window.AIPoolRules.DATABASE) ? window.AIPoolRules.DATABASE : null;
+    var cat = (db && (tool === 'skimmer' || tool === 'inlet' || tool === 'light' || tool === 'jetstream' || tool === 'stairs')) ? db[tool] : null;
+    if (!cat || !cat.models) {
+      picker.classList.remove('is-open');
+      modelPickerTool = null;
+      return;
+    }
+    var modelKeys = Object.keys(cat.models).filter(function (k) {
+      return !window.AIPoolRules || !window.AIPoolRules.isModelForPoolType ||
+        window.AIPoolRules.isModelForPoolType(cat.models[k], activePoolType);
+    });
+    if (modelKeys.length === 0) {
+      picker.classList.remove('is-open');
+      modelPickerTool = null;
+      return;
+    }
+
+    var targetTool = tool;
+    var renderAndOpen = function (animateOpen) {
+      if (tool !== targetTool) return;
+      var accent = cat.colorHex || '#162e51';
+      picker.style.background = mixHexWithWhite(accent, 0.14);
+      picker.style.border = '1px solid ' + accent;
+
+      var activeBtn = document.querySelector('[data-tool="' + targetTool + '"]');
+      var arrowLeft = activeBtn ? (activeBtn.offsetLeft + activeBtn.offsetWidth / 2) : 24;
+
+      picker.innerHTML = '<span id="d2-model-arrow" style="position:absolute;top:-9px;left:' + arrowLeft + 'px;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:8px solid ' + accent + ';transform:translateX(-50%);" aria-hidden="true"></span>' +
+        '<span class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-700 mr-1">Modell:</span>';
+      for (var i = 0; i < modelKeys.length; i++) {
+        (function (mId) {
+          var mObj = cat.models[mId];
+          var isSel = (selectedModels[targetTool] || modelKeys[0]) === mId;
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = mObj.name;
+          b.className = 'aipool-ripple ' + (isSel ? 'aipool-model-active ' : 'aipool-ripple--dark ') + 'px-2.5 py-1 text-[11px] font-bold rounded border transition-colors';
+          if (isSel) {
+            b.style.backgroundColor = accent;
+            b.style.borderColor = accent;
+            b.style.color = '#ffffff';
+            b.style.setProperty('--aipool-pulse-color', hexToRgba(accent, 0.5));
+          } else {
+            b.style.backgroundColor = '#ffffff';
+            b.style.borderColor = hexToRgba(accent, 0.45);
+            b.style.color = '#0b0c0c';
+          }
+          b.addEventListener('click', function () {
+            selectedModels[targetTool] = mId;
+            saveToCookie(false);
+            syncModelPicker();
+            renderStats();
+          });
+          picker.appendChild(b);
+        })(modelKeys[i]);
+      }
+      modelPickerTool = targetTool;
+      if (animateOpen) {
+        void picker.offsetWidth;
+      }
+      picker.classList.add('is-open');
+    };
+
+    var isOpen = picker.classList.contains('is-open');
+    if (isOpen && modelPickerTool === targetTool) {
+      // Samma kategori (modellbyte): uppdatera direkt utan att stänga
+      renderAndOpen(false);
+    } else if (isOpen) {
+      // Byt kategori: låt gamla popupen slide:a upp först (och nya knappen vecklas ut klart)
+      picker.classList.remove('is-open');
+      modelPickerTimer = setTimeout(function () {
+        modelPickerTimer = null;
+        renderAndOpen(true);
+      }, 240);
+    } else {
+      // Stängd: vänta tills knappen vecklats ut så pilen hamnar exakt rätt direkt
+      modelPickerTimer = setTimeout(function () {
+        modelPickerTimer = null;
+        renderAndOpen(true);
+      }, 240);
+    }
+  }
+
+  function syncToolButtons() {
+    var toolBtns = document.querySelectorAll('[data-tool]');
+    for (var i = 0; i < toolBtns.length; i++) {
+      var btn = toolBtns[i];
+      var color = btn.getAttribute('data-active-color') || '#162e51';
+      applyBtnStyle(btn, btn.getAttribute('data-tool') === tool, color);
+    }
+    syncModelPicker();
+    syncOrbitMouseButtons();
+  }
+
+  function syncPresetButtons() {
+    var presetBtns = document.querySelectorAll('[data-d2-preset]');
+    for (var i = 0; i < presetBtns.length; i++) {
+      var name = presetBtns[i].getAttribute('data-d2-preset');
+      if (name === 'clear') continue;
+      applyBtnStyle(presetBtns[i], name === activePreset);
+    }
+    var customBtn = document.getElementById('d2-custom-toggle');
+    if (customBtn) applyBtnStyle(customBtn, activePreset === 'custom');
+  }
+
+  function syncCameraButtons() {
+    var camBtns = document.querySelectorAll('#d2-camera-bar button[data-camera]');
+    for (var i = 0; i < camBtns.length; i++) {
+      applyBtnStyle(camBtns[i], camBtns[i].getAttribute('data-camera') === cameraMode);
+    }
+  }
+
+  function enterFree3DFromCurrentView() {
+    if (!three.initialized || cameraMode === '3d') return;
+    var curDir = new THREE.Vector3().subVectors(three.camera.position, three.controls.target);
+    var curDist = curDir.length() || 1;
+    var scale = Math.tan(THREE.MathUtils.degToRad(three.camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(45 / 2));
+    var newDist = Math.max(2, curDist * scale);
+    curDir.normalize().multiplyScalar(newDist);
+    three.camera.position.copy(three.controls.target).add(curDir);
+    three.camera.fov = 45;
+    three.camera.updateProjectionMatrix();
+    cameraMode = '3d';
+    three.controls.enableRotate = true;
+    three.controls.enablePan = true;
+    three.anim = null;
+    syncCameraButtons();
+    syncOrbitMouseButtons();
+    // Synka OrbitControls interna sfäriska koordinater direkt utan damping-ryck
+    var prevDamp = three.controls.enableDamping;
+    three.controls.enableDamping = false;
+    three.controls.update();
+    three.controls.enableDamping = prevDamp;
+    updateDimOverlay();
+    rebuildMeasures3D();
+    rebuildPreviewGroup();
+    updateMeasureOverlay();
+  }
+
+  function setCameraMode(mode, instant) {
+    cameraMode = mode;
+    syncCameraButtons();
+    animateToMode(cameraMode, Boolean(instant));
+    updateDimOverlay();
+    rebuildMeasures3D();
+    rebuildPreviewGroup();
+    updateMeasureOverlay();
+    saveToCookie(false);
+  }
+
+  function showConfirmModal(title, message, actions) {
+    var modal = document.getElementById('d2-confirm-modal');
+    var titleEl = document.getElementById('d2-confirm-title');
+    var msgEl = document.getElementById('d2-confirm-msg');
+    var actEl = document.getElementById('d2-confirm-actions');
+    if (!modal || !titleEl || !msgEl || !actEl) return;
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    actEl.innerHTML = '';
+    for (var i = 0; i < actions.length; i++) {
+      (function (act) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = act.label;
+        b.className = act.cls || 'px-3.5 py-2 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-700 rounded hover:bg-slate-100';
+        b.addEventListener('click', function () {
+          modal.classList.add('hidden');
+          if (typeof act.onClick === 'function') act.onClick();
+        });
+        actEl.appendChild(b);
+      })(actions[i]);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function refreshSavedPoolsDropdown() {
+    var listEl = document.getElementById('d2-saved-list');
+    if (!listEl || !window.AIPoolCookies) return;
+    var list = window.AIPoolCookies.getSavedPools();
+    listEl.innerHTML = '';
+    if (list.length === 0) {
+      listEl.innerHTML = '<div class="py-6 text-center text-sm text-slate-500">Inga sparade pooler ännu.</div>';
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      (function (item) {
+        var row = document.createElement('div');
+        row.className = 'py-2.5 flex flex-wrap items-center justify-between gap-2';
+        var cellsArr = (item.data && Array.isArray(item.data.c)) ? item.data.c : [];
+        var hVal = (item.data && item.data.h) ? String(item.data.h).replace('.', ',') : '1,5';
+        var dimText = 'Tom ritning';
+        if (cellsArr.length > 0) {
+          var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (var ci = 0; ci < cellsArr.length; ci++) {
+            var cx = cellsArr[ci][0], cy = cellsArr[ci][1];
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+          }
+          var outerLm = ((maxX - minX + 1) * 0.25).toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+          var outerWm = ((maxY - minY + 1) * 0.25).toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+          dimText = 'Yttermått ' + outerLm + ' × ' + outerWm + ' m';
+        }
+        var info = document.createElement('div');
+        info.innerHTML = '<div class="text-sm font-bold text-[#162e51]">' + escapeHtml(item.name) + '</div>' +
+          '<div class="text-xs text-slate-500">' + escapeHtml(dimText) + ' · Höjd ' + escapeHtml(hVal) + ' m</div>';
+        var btns = document.createElement('div');
+        btns.className = 'flex items-center gap-1.5';
+        var loadB = document.createElement('button');
+        loadB.type = 'button';
+        loadB.textContent = 'Ladda';
+        loadB.className = 'px-3 py-1.5 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]';
+        loadB.addEventListener('click', function () {
+          document.getElementById('d2-load-modal').classList.add('hidden');
+          confirmLeaveTempIfNeeded(function () {
+            if (typeof window.__d2PerformLoadPool === 'function') window.__d2PerformLoadPool(item.name);
+          });
+        });
+        var delB = document.createElement('button');
+        delB.type = 'button';
+        delB.textContent = 'Radera';
+        delB.className = 'px-3 py-1.5 text-xs font-bold border border-red-600 text-red-700 bg-white rounded hover:bg-red-50';
+        delB.addEventListener('click', function () {
+          showConfirmModal('Radera sparad pool', 'Vill du radera pool "' + item.name + '"?', [
+            { label: 'Nej' },
+            {
+              label: 'Ja, radera',
+              cls: 'px-4 py-2 text-xs font-bold bg-red-600 text-white rounded hover:bg-red-700',
+              onClick: function () {
+                window.AIPoolCookies.deleteNamedPool(item.name);
+                if (loadedPoolName === item.name) { loadedPoolName = null; isPoolDirty = false; isTempModified = true; syncAppUI(); }
+                refreshSavedPoolsDropdown();
+                showToast('Raderade: ' + item.name, 'warn');
+              }
+            }
+          ]);
+        });
+        btns.appendChild(loadB);
+        btns.appendChild(delB);
+        row.appendChild(info);
+        row.appendChild(btns);
+        listEl.appendChild(row);
+      })(list[i]);
+    }
+  }
+
+  function init() {
+    initThreeScene();
+    if (loadFromCookie()) {
+      hasActiveDrawing = true;
+      isTempModified = false;
+      syncAppUI();
+      resizeThreeScene();
+      renderAll(true);
+      animateToMode(cameraMode, true);
+      if (pendingCamPose && three.initialized && three.camera && three.controls) {
+        three.camera.position.set(pendingCamPose.pos[0], pendingCamPose.pos[1], pendingCamPose.pos[2]);
+        three.controls.target.set(pendingCamPose.target[0], pendingCamPose.target[1], pendingCamPose.target[2]);
+        var prevInitDamp = three.controls.enableDamping;
+        three.controls.enableDamping = false;
+        three.controls.update();
+        three.controls.enableDamping = prevInitDamp;
+        pendingCamPose = null;
+        requestRender();
+        needsMeasureProj = true;
+        updateMeasureOverlay();
+      }
+    } else {
+      hasActiveDrawing = false;
+      isTempModified = false;
+      syncAppUI();
+    }
+
+    refreshSavedPoolsDropdown();
+    syncToolButtons();
+    syncPresetButtons();
+    syncCameraButtons();
+
+    var blockBtn = document.querySelector('[data-tool="block"]');
+    function toggleRotate() {
+      orientation = orientation === 'h' ? 'v' : 'h';
+      if (blockBtn) {
+        var bLbl = blockBtn.querySelector('.aipool-tool-label');
+        var dimTxt = (orientation === 'h' ? '4×1' : '1×4');
+        if (bLbl) bLbl.textContent = 'Block ' + dimTxt;
+        blockBtn.setAttribute('data-tooltip', 'Poolblock ' + dimTxt);
+      }
+      rebuildPreviewGroup();
+    }
+
+    var tipButtons = document.querySelectorAll('[data-tooltip]');
+    for (var tb = 0; tb < tipButtons.length; tb++) {
+      (function (el) {
+        var showBtnTip = function (ev) {
+          if (el.classList.contains('is-tool-active')) {
+            showTooltipText(ev, null);
+            return;
+          }
+          var txt = el.getAttribute('data-tooltip');
+          var btnSvg = el.querySelector('svg');
+          var tIcon = btnSvg ? btnSvg.outerHTML.replace(/class="[^"]*"/, 'width="18" height="18" style="color:#162e51"') : (el.getAttribute('data-tool') || 'info');
+          showTooltipText(ev, buildTooltipPayload(txt, null, [], tIcon, '', 'info'));
+        };
+        el.addEventListener('pointerenter', showBtnTip);
+        el.addEventListener('pointermove', showBtnTip);
+        el.addEventListener('pointerleave', function (ev) {
+          showTooltipText(ev, null);
+        });
+      })(tipButtons[tb]);
+    }
+
+    var toolBtns = document.querySelectorAll('[data-tool]');
+    for (var i = 0; i < toolBtns.length; i++) {
+      toolBtns[i].addEventListener('click', function (ev) {
+        var clicked = this.getAttribute('data-tool');
+        if (clicked === 'erase' && hasSelection()) {
+          deleteSelectedCells();
+          return;
+        }
+        if (clicked === 'block' && tool === 'block') { toggleRotate(); return; }
+        tool = (clicked === 'info') ? 'info' : (tool === clicked ? 'info' : clicked);
+        syncToolButtons();
+        if (this.classList.contains('is-tool-active')) showTooltipText(ev, null);
+        if (tool !== 'info') document.getElementById('d2-inspector').classList.remove('is-open');
+        rebuildPreviewGroup();
+      });
+    }
+
+    document.getElementById('d2-insp-details-btn').addEventListener('click', function () {
+      document.getElementById('d2-inspector').classList.remove('is-open');
+    });
+
+    document.getElementById('d2-delete-selected').addEventListener('click', deleteSelectedCells);
+    document.getElementById('d2-clear-selected').addEventListener('click', function () {
+      selectedKeys = {};
+      renderStats();
+      rebuildPreviewGroup();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+        var kLow = String(e.key || '').toLowerCase();
+        if (kLow === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if (kLow === 'y' || (kLow === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && Object.keys(selectedKeys).length > 0 && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        deleteSelectedCells();
+        return;
+      }
+      if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
+        e.preventDefault();
+        pipes.push(pipeDraft);
+        pipeDraft = null;
+        var fpEnter = document.getElementById('d2-finish-pipe');
+        if (fpEnter) fpEnter.classList.add('hidden');
+        saveToCookie();
+        renderAll(false);
+        return;
+      }
+      if (e.key === 'Escape' && pipeDraft) {
+        pipeDraft = null;
+        var fpEsc = document.getElementById('d2-finish-pipe');
+        if (fpEsc) fpEsc.classList.add('hidden');
+        rebuildPreviewGroup();
+        return;
+      }
+      if (e.key === 'Escape' && (measureDraft || measurements.length > 0)) {
+        if (measureDraft) measureDraft = null;
+        else measurements.pop();
+        renderStats();
+        rebuildPreviewGroup();
+      }
+      if ((e.key === 'h' || e.key === 'H') && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+        tool = (tool === 'pan') ? 'info' : 'pan';
+        syncToolButtons();
+        rebuildPreviewGroup();
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+        var keyMap = { q: 'info', a: 'select', m: 'move', x: 'erase', d: 'measure' };
+        var mapped = keyMap[String(e.key || '').toLowerCase()];
+        if (mapped === 'erase' && hasSelection()) {
+          deleteSelectedCells();
+          return;
+        }
+        if (mapped) {
+          tool = (tool === mapped && mapped !== 'info') ? 'info' : mapped;
+          syncToolButtons();
+          rebuildPreviewGroup();
+        }
+      }
+    });
+
+    document.getElementById('d2-finish-pipe').addEventListener('click', function () {
+      if (pipeDraft && pipeDraft.pts.length >= 2) {
+        pipes.push(pipeDraft);
+        pipeDraft = null;
+        this.classList.add('hidden');
+        saveToCookie();
+        renderAll(false);
+      }
+    });
+
+    function confirmLeaveTempIfNeeded(onProceed) {
+      if (hasActiveDrawing && !loadedPoolName && isTempModified) {
+        var modal = document.getElementById('d2-confirm-modal');
+        var titleEl = document.getElementById('d2-confirm-title');
+        var msgEl = document.getElementById('d2-confirm-msg');
+        var actEl = document.getElementById('d2-confirm-actions');
+        if (!modal || !titleEl || !msgEl || !actEl) { onProceed(); return; }
+        titleEl.textContent = 'Spara påbörjad pool?';
+        var prefill = (document.getElementById('d2-save-name').value || '').trim();
+        msgEl.innerHTML = 'Du har en osparad skiss. Vill du spara poolen innan du går vidare, eller radera den?<br><input id="d2-modal-pool-name" type="text" placeholder="Namn på pool…" value="' + escapeHtml(prefill) + '" class="mt-3 w-full px-2.5 py-2 text-sm border border-slate-300 rounded bg-white">';
+        actEl.innerHTML = '';
+
+        var bCancel = document.createElement('button');
+        bCancel.type = 'button';
+        bCancel.textContent = 'Avbryt';
+        bCancel.className = 'px-3.5 py-2 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-700 rounded hover:bg-slate-100';
+        bCancel.addEventListener('click', function () { modal.classList.add('hidden'); });
+
+        var bDiscard = document.createElement('button');
+        bDiscard.type = 'button';
+        bDiscard.textContent = 'Nej, radera temp';
+        bDiscard.className = 'px-3.5 py-2 text-xs font-bold border border-red-300 bg-red-50 text-red-700 rounded hover:bg-red-100';
+        bDiscard.addEventListener('click', function () {
+          modal.classList.add('hidden');
+          clearTempDrawing();
+          isTempModified = false;
+          onProceed();
+        });
+
+        var bSave = document.createElement('button');
+        bSave.type = 'button';
+        bSave.textContent = 'Ja, spara';
+        bSave.className = 'px-4 py-2 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]';
+        bSave.addEventListener('click', function () {
+          var inp = document.getElementById('d2-modal-pool-name');
+          var nm = inp ? inp.value.trim() : '';
+          if (!nm) {
+            if (inp) { inp.style.borderColor = '#dc2626'; inp.focus(); }
+            return;
+          }
+          if (window.AIPoolCookies) window.AIPoolCookies.saveNamedPool(nm, serializeDrawing());
+          clearTempDrawing();
+          isTempModified = false;
+          refreshSavedPoolsDropdown();
+          modal.classList.add('hidden');
+          onProceed();
+        });
+
+        actEl.appendChild(bCancel);
+        actEl.appendChild(bDiscard);
+        actEl.appendChild(bSave);
+        modal.classList.remove('hidden');
+        return;
+      }
+      onProceed();
+    }
+
+    function resetToStartScreen() {
+      cells = {};
+    invalidateSegmentCache();
+      pipes = [];
+      equip = [];
+      hatches = [];
+      measurements = [];
+      pipeDraft = null;
+      measureDraft = null;
+      blockSeq = 1;
+      selectedKeys = {};
+      activePreset = null;
+      loadedPoolName = null;
+      isPoolDirty = false;
+      isTempModified = false;
+      hasActiveDrawing = false;
+      clearTempDrawing();
+      document.getElementById('d2-save-name').value = '';
+      document.getElementById('d2-custom-toggle').textContent = 'Egen';
+      syncPresetButtons();
+      syncAppUI();
+    }
+
+    document.getElementById('d2-new-pool-btn').addEventListener('click', function () {
+      confirmLeaveTempIfNeeded(resetToStartScreen);
+    });
+
+    var presetBtns = document.querySelectorAll('[data-d2-preset]');
+    for (var p = 0; p < presetBtns.length; p++) {
+      presetBtns[p].addEventListener('click', function () {
+        var name = this.getAttribute('data-d2-preset');
+        if (name === 'clear') {
+          showConfirmModal('Rensa ritning', 'Vill du verkligen rensa ritningen? Alla block, installationer och slangar tas bort.', [
+            { label: 'Avbryt' },
+            {
+              label: 'Ja, rensa',
+              cls: 'px-4 py-2 text-xs font-bold bg-red-600 text-white rounded hover:bg-red-700',
+              onClick: resetToStartScreen
+            }
+          ]);
+        } else {
+          activePreset = name;
+          loadedPoolName = null;
+          isPoolDirty = false;
+          pipes = [];
+          equip = [];
+          hatches = [];
+          measurements = [];
+          pipeDraft = null;
+          hasActiveDrawing = true;
+          document.getElementById('d2-save-name').value = '';
+          document.getElementById('d2-custom-toggle').textContent = 'Egen';
+          syncPresetButtons();
+          syncAppUI();
+          loadPreset(name);
+          isTempModified = false;
+          animateToMode(cameraMode, true);
+        }
+      });
+    }
+
+    var customModal = document.getElementById('d2-custom-modal');
+    document.getElementById('d2-custom-toggle').addEventListener('click', function () {
+      customModal.classList.remove('hidden');
+    });
+    document.getElementById('d2-custom-cancel').addEventListener('click', function () {
+      customModal.classList.add('hidden');
+    });
+    customModal.addEventListener('click', function (e) {
+      if (e.target === customModal) customModal.classList.add('hidden');
+    });
+
+    document.getElementById('d2-custom-apply').addEventListener('click', function () {
+      var lenVal = parseFloat(document.getElementById('d2-custom-len').value) || 7;
+      var widVal = parseFloat(document.getElementById('d2-custom-wid').value) || 3.5;
+      pipes = [];
+      equip = [];
+      hatches = [];
+      measurements = [];
+      pipeDraft = null;
+      loadedPoolName = null;
+      isPoolDirty = false;
+      hasActiveDrawing = true;
+      document.getElementById('d2-save-name').value = '';
+      syncAppUI();
+      generateCustomRect(lenVal, widVal);
+      isTempModified = false;
+      activePreset = 'custom';
+      var lenTxt = String(lenVal).replace('.', ',');
+      var widTxt = String(widVal).replace('.', ',');
+      document.getElementById('d2-custom-toggle').textContent = 'Egen: ' + lenTxt + '×' + widTxt + ' m';
+      syncPresetButtons();
+      customModal.classList.add('hidden');
+      animateToMode(cameraMode, true);
+    });
+
+    document.getElementById('d2-height').addEventListener('change', function () {
+      var prevMax = Math.max(1, Math.round(heightM / CELL_M));
+      heightM = parseFloat(this.value) || 1.5;
+      var newMax = Math.max(1, Math.round(heightM / CELL_M));
+      if (visibleCourses >= prevMax) visibleCourses = newMax;
+      else visibleCourses = Math.max(1, Math.min(newMax, visibleCourses));
+      var inpCourses = document.getElementById('d2-toggle-courses');
+      if (inpCourses) {
+        inpCourses.max = String(newMax);
+        inpCourses.value = String(visibleCourses);
+      }
+      saveToCookie();
+      renderAll(false); // Preserve current camera zoom and pan when changing wall height
+    });
+
+    var coursesInput = document.getElementById('d2-toggle-courses');
+    if (coursesInput) {
+      var maxCInit = Math.max(1, Math.round(heightM / CELL_M));
+      coursesInput.max = String(maxCInit);
+      coursesInput.value = String(Math.max(1, Math.min(maxCInit, visibleCourses)));
+      var onCoursesChange = function () {
+        var maxC = Math.max(1, Math.round(heightM / CELL_M));
+        var val = parseInt(this.value, 10);
+        if (isNaN(val)) return;
+        visibleCourses = Math.max(1, Math.min(maxC, val));
+        this.value = String(visibleCourses);
+        saveToCookie(false);
+        rebuildWorldGroup(false);
+      };
+      coursesInput.addEventListener('input', onCoursesChange);
+      coursesInput.addEventListener('change', onCoursesChange);
+    }
+
+    document.getElementById('d2-toggle-rebar').addEventListener('change', function () {
+      showRebarOverlay = this.checked;
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+    });
+
+    document.getElementById('d2-toggle-birons').addEventListener('change', function () {
+      showBIrons = this.checked;
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+    });
+
+    document.getElementById('d2-toggle-dims').addEventListener('change', function () {
+      showDimensions = this.checked;
+      saveToCookie(false);
+      updateDimOverlay();
+    });
+
+    document.getElementById('d2-toggle-components').addEventListener('change', function () {
+      showComponents = this.checked;
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+    });
+
+    document.getElementById('d2-toggle-techroom').addEventListener('change', function () {
+      showTechRoom = this.checked;
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+    });
+
+    document.getElementById('d2-toggle-measures').addEventListener('change', function () {
+      showMeasures = this.checked;
+      saveToCookie(false);
+      rebuildMeasures3D();
+      rebuildPreviewGroup();
+      updateMeasureOverlay();
+    });
+
+    var sideRotBtn = document.getElementById('d2-side-rotate');
+    sideRotBtn.addEventListener('click', function () {
+      if (cameraMode === 'top') {
+        topYawIndex = (topYawIndex + 1) % 4;
+        animateToMode('top', false);
+        updateMeasureOverlay();
+      } else if (cameraMode === 'side') {
+        sideIndex = (sideIndex + 1) % 4;
+        rebuildWorldGroup(false);
+        animateToMode('side', false);
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+      } else if (cameraMode === '3d') {
+        perspectiveYawIndex = (perspectiveYawIndex + 1) % 4;
+        animateToMode('3d', false);
+        updateMeasureOverlay();
+      }
+      saveToCookie(false);
+    });
+
+    var resetCamBtn = document.getElementById('d2-reset-camera');
+    if (resetCamBtn) {
+      resetCamBtn.addEventListener('click', function () {
+        topYawIndex = 0;
+        sideIndex = 0;
+        perspectiveYawIndex = 0;
+        if (cameraMode === 'side') rebuildWorldGroup(false);
+        animateToMode(cameraMode, false);
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+        saveToCookie(false);
+      });
+    }
+
+    var resetCamBtn = document.getElementById('d2-reset-camera');
+    if (resetCamBtn) {
+      resetCamBtn.addEventListener('click', function () {
+        topYawIndex = 0;
+        sideIndex = 0;
+        perspectiveYawIndex = 0;
+        if (cameraMode === 'side') rebuildWorldGroup(false);
+        animateToMode(cameraMode, false);
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+      });
+    }
+
+    var camBtns = document.querySelectorAll('#d2-camera-bar button[data-camera]');
+    for (var cIdx = 0; cIdx < camBtns.length; cIdx++) {
+      camBtns[cIdx].addEventListener('click', function () {
+        setCameraMode(this.getAttribute('data-camera'), false);
+      });
+    }
+
+    var rulesPillBtn = document.getElementById('d2-rules-pill');
+    var rulesPopoverEl = document.getElementById('d2-rules-popover');
+    if (rulesPillBtn && rulesPopoverEl) {
+      rulesPillBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        rulesPopoverEl.classList.toggle('is-open');
+      });
+      document.addEventListener('click', function (ev) {
+        var ov = document.getElementById('d2-rules-overlay');
+        if (ov && !ov.contains(ev.target)) rulesPopoverEl.classList.remove('is-open');
+      });
+    }
+
+    document.getElementById('d2-save-pool-btn').addEventListener('click', function () {
+      if (!window.AIPoolCookies) return;
+      var nameIn = document.getElementById('d2-save-name');
+      var statusEl = document.getElementById('d2-save-status');
+      var poolName = nameIn.value.trim();
+      if (!poolName) {
+        statusEl.textContent = 'Ange ett namn på poolen.';
+        return;
+      }
+      statusEl.textContent = '';
+      window.AIPoolCookies.saveNamedPool(poolName, serializeDrawing());
+      loadedPoolName = poolName;
+      isPoolDirty = false;
+      isTempModified = false;
+      refreshSavedPoolsDropdown();
+      syncAppUI();
+      triggerAutosaveIndicator();
+      showToast('Sparade: ' + poolName);
+    });
+
+    function performLoadPool(selName) {
+      var statusEl = document.getElementById('d2-save-status');
+      if (statusEl) statusEl.textContent = '';
+      var list = window.AIPoolCookies.getSavedPools();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].name === selName) {
+          applyDrawingData(list[i].data);
+          loadedPoolName = selName;
+          isPoolDirty = false;
+          isTempModified = false;
+          hasActiveDrawing = true;
+          activePreset = null;
+          document.getElementById('d2-custom-toggle').textContent = 'Egen';
+          syncPresetButtons();
+          syncAppUI();
+          saveToCookie(false);
+          renderAll(true);
+          animateToMode(cameraMode, false);
+          document.getElementById('d2-save-name').value = selName;
+          showToast('Laddade: ' + selName);
+          break;
+        }
+      }
+    }
+    window.__d2PerformLoadPool = performLoadPool;
+
+    var bendModal = document.getElementById('d2-bend-modal');
+    var bendModalClose = document.getElementById('d2-bend-modal-close');
+    var bendModalPrev = document.getElementById('d2-bend-modal-prev');
+    var bendModalNext = document.getElementById('d2-bend-modal-next');
+    if (bendModal && bendModalClose) {
+      bendModalClose.addEventListener('click', function () {
+        bendModal.classList.add('hidden');
+      });
+      bendModal.addEventListener('click', function (ev) {
+        if (ev.target === bendModal) bendModal.classList.add('hidden');
+      });
+      if (bendModalPrev) {
+        bendModalPrev.addEventListener('click', function () {
+          if (bendModalIndex > 0) renderBendModalAt(bendModalIndex - 1, true);
+        });
+      }
+      if (bendModalNext) {
+        bendModalNext.addEventListener('click', function () {
+          if (bendModalIndex < bendModalBars.length - 1) renderBendModalAt(bendModalIndex + 1, true);
+        });
+      }
+      document.addEventListener('keydown', function (ev) {
+        if (bendModal.classList.contains('hidden')) return;
+        if (ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          if (bendModalIndex > 0) renderBendModalAt(bendModalIndex - 1, true);
+        } else if (ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          if (bendModalIndex < bendModalBars.length - 1) renderBendModalAt(bendModalIndex + 1, true);
+        } else if (ev.key === 'Escape') {
+          bendModal.classList.add('hidden');
+        }
+      });
+    }
+
+    var loadModal = document.getElementById('d2-load-modal');
+    document.getElementById('d2-open-load-modal-btn').addEventListener('click', function () {
+      refreshSavedPoolsDropdown();
+      if (loadModal) loadModal.classList.remove('hidden');
+    });
+    document.getElementById('d2-load-modal-close').addEventListener('click', function () {
+      if (loadModal) loadModal.classList.add('hidden');
+    });
+    if (loadModal) {
+      loadModal.addEventListener('click', function (ev) {
+        if (ev.target === loadModal) loadModal.classList.add('hidden');
+      });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
