@@ -204,27 +204,83 @@
       }
     },
     stairs: {
-      categoryLabel: 'Trappblock',
+      categoryLabel: 'Trappa',
       shortCode: 'T',
       colorHex: '#0f766e',
       darkHex: '#0f766e',
       courseIndex: 0,
       models: {
-        straight_end: {
-          name: 'Rak gaveltrappa',
-          heightFromTopMm: 'Byggs i steg om 250 mm (skifthöjd)',
-          cutoutInside: 'Passas in i förband mot gavel- och långsida',
-          cutoutOutside: 'Passas in i förband mot huvudvägg',
+        gaveltrappa: {
+          name: 'Gaveltrappa Relax (Helgavel)',
+          heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
+          cutoutInside: 'Spänner över hela gaveln (2,5–6,0 m), 110 cm djup (40+40+30 cm)',
+          cutoutOutside: 'Cellplastblock under liner (tål > 2 000 kg/m²), kläs med akrylskiva',
           minCornerCm: 0,
-          note: 'Gjuts samtidigt med poolväggarna.'
+          isBlockStair: true,
+          note: 'Två översta stegen är 40 cm djupa. Hålrummen i de två nedre blocken fylls med ballast.'
         },
-        corner_stairs: {
-          name: 'Hörntrappa',
-          heightFromTopMm: 'Byggs i steg om 250 mm (skifthöjd)',
-          cutoutInside: 'Diagonalt/trappat hörnförband på poolens insida',
-          cutoutOutside: 'Förankras minst 600 mm in i båda anslutande väggar',
+        horntrappa: {
+          name: 'Hörntrappa Relax (1,85 m)',
+          heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
+          cutoutInside: 'Snedställd hörntrappa 1,85 × 1,85 m som snappar i innerhörn',
+          cutoutOutside: 'Cellplastblock under liner med dräneringsspår på baksidan',
           minCornerCm: 0,
-          note: 'Kontrollera att inlopp riktas så att cirkulation når över trappstegen.'
+          isBlockStair: true,
+          note: 'Tar mindre av poolens simyta än en helgaveltrappa.'
+        },
+        horntrappa_bank: {
+          name: 'Hörntrappa med ansluten sittbänk',
+          heightFromTopMm: 'Trappa 3 steg + sittbänk i översta stegets nivå (ca 27 cm djup)',
+          cutoutInside: 'Hörntrappa 1,85 m + ansluten sittbänk (1,5 m × 40 cm)',
+          cutoutOutside: 'Cellplastblock under liner med anslutningssteg',
+          minCornerCm: 0,
+          isBlockStair: true,
+          note: 'Kombinerar hörntrappa med en bekväm sittbänk längs väggen.'
+        },
+        trappa_1m: {
+          name: 'Trappa 1 meter (Relax)',
+          heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
+          cutoutInside: 'Rak modul 1,00 m bred × 1,10 m djup (40+40+30 cm)',
+          cutoutOutside: 'Cellplastblock under liner',
+          minCornerCm: 0,
+          isBlockStair: true,
+          note: 'Smidig rak trappmodul som placeras längs valfri rak poolvägg.'
+        },
+        trappa_1m_bank: {
+          name: 'Trappa 1 meter med ansluten sittbänk',
+          heightFromTopMm: '3 steg + ansluten sittbänk (ca 27 cm baddjup)',
+          cutoutInside: '1,00 m trappa + 1,50 m sittbänk (totalt 2,50 m längs vägg)',
+          cutoutOutside: 'Cellplastblock under liner',
+          minCornerCm: 0,
+          isBlockStair: true,
+          note: 'Rak 1-meters trappa kombinerad med Relax sittbänk.'
+        },
+        sittbank: {
+          name: 'Sittbänk Relax (1,5 m)',
+          heightFromTopMm: 'Baddjup ca 27 cm (Thermo) / 22 cm (Quadra)',
+          cutoutInside: '1,50 m bred × 40 cm djup sittbänk under liner',
+          cutoutOutside: 'Cellplastblock under liner',
+          minCornerCm: 0,
+          isBlockStair: true,
+          note: 'Avkopplingsbänk som byggs under linern längs poolväggen.'
+        },
+        pahangstrappa: {
+          name: 'Pooltrappa påhängsmodell (ej block)',
+          heightFromTopMm: 'Hängs över poolsargen — 4 formgjutna steg',
+          cutoutInside: '75 cm bred × ca 115 cm ut i poolen',
+          cutoutOutside: 'Fästs ovanpå sarg/poolkant utan ingrepp i liner',
+          minCornerCm: 25,
+          isBlockStair: false,
+          note: 'Färdig trappa som monteras i efterhand utan cellplastblock.'
+        },
+        poolstege: {
+          name: 'Poolstege rostfri (3-steg / 4-steg, A316L)',
+          heightFromTopMm: 'Syrafast rostfritt stål A316L — sargmontage',
+          cutoutInside: '50 cm bred med 3–4 halkskyddade steg ner i poolen',
+          cutoutOutside: 'Fällbar / sargmontage eller special för pooltak & ribcover',
+          minCornerCm: 25,
+          isBlockStair: false,
+          note: 'Kompakt badstege som lämnar hela poolytan fri för simning.'
         }
       }
     }

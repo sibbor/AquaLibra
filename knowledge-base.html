@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AquaLibra | Kunskapsbank</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/tailwind.css?v=20261202a">
+  <script src="assets/js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="assets/css/site.css?v=20261201b">
+</head>
+
+<body class="bg-canvas text-ink font-sans antialiased">
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <section class="bg-white border border-slate-300 border-t-[6px] border-t-[#162e51] p-5 sm:p-7 mb-6 shadow-sm">
+      <div class="aipool-page-kicker">
+        AquaLibra · Kunskapsbank
+      </div>
+      <h1 class="aipool-page-title">Kunskapsbank</h1>
+      <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
+        Samlad referensinformation om <strong>vanliga poolfrågor (FAQ)</strong> samt tekniska specifikationer för
+        <strong>pooltyper</strong> (Träpool Quadra, Thermopool Dura och Thermopool Luxe).
+      </p>
+      <div class="flex flex-wrap gap-2.5 mt-4">
+        <a href="#vanliga-fragor"
+          class="aipool-ripple inline-flex items-center px-3.5 py-2 text-xs sm:text-sm font-bold rounded bg-[#162e51] text-white hover:bg-[#0f62fe] transition-colors">1. Vanliga frågor</a>
+        <a href="#pooltyper"
+          class="aipool-ripple inline-flex items-center px-3.5 py-2 text-xs sm:text-sm font-bold rounded bg-[#162e51] text-white hover:bg-[#0f62fe] transition-colors">2. Pooltyper</a>
+        <a href="#quadra"
+          class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-2 text-xs sm:text-sm font-bold rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 transition-colors">2.1 Träpool Quadra</a>
+        <a href="#thermopool-dura"
+          class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-2 text-xs sm:text-sm font-bold rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 transition-colors">2.2 Thermopool Dura</a>
+        <a href="#thermopool-luxe"
+          class="aipool-ripple aipool-ripple--dark inline-flex items-center px-3 py-2 text-xs sm:text-sm font-bold rounded border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 transition-colors">2.3 Thermopool Luxe</a>
+      </div>
+    </section>
+
+    <!-- SÖK I KUNSKAPSBANKEN -->
+    <section class="bg-white border border-slate-300 p-4 sm:p-5 mb-6 flex flex-col sm:flex-row gap-3 items-stretch sm:items-end"
+      aria-label="Filtrera i kunskapsbanken">
+      <div class="flex-1">
+        <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="kb-search">Sök i kunskapsbanken</label>
+        <input id="kb-search" type="search" placeholder="T.ex. Quadra, S600, saltklorinator, sandfilter, smutsrand…"
+          class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm">
+      </div>
+      <div class="sm:w-56">
+        <label class="block text-xs font-bold uppercase text-slate-700 mb-1" for="kb-section-filter">Avsnitt</label>
+        <select id="kb-section-filter" class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm">
+          <option value="all">Alla avsnitt</option>
+          <option value="faq">1. Vanliga frågor (FAQ)</option>
+          <option value="pooltyper">2. Pooltyper</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 1. VANLIGA FRÅGOR -->
+    <section id="vanliga-fragor" class="mb-10 kb-section" data-kb-group="faq">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b-2 border-slate-200">
+        <h2 class="text-xl font-extrabold">1. Vanliga frågor om pool (FAQ)</h2>
+        <a href="https://www.folkpool.se/support/poolsupport/vanliga-poolfragor" target="_blank" rel="noopener"
+          class="font-mono text-xs font-bold px-2.5 py-1 bg-[#e5effd] text-[#162e51] rounded hover:underline">Källa: Folkpool Poolsupport ↗</a>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Vattenkemi</span>
+          <h3 class="text-base font-bold">Allmänt om skötsel av poolvatten</h3>
+          <p class="text-sm text-slate-700">
+            Ett välbalanserat vatten är A och O för poolens funktion, driftsekonomi och utrustningens livslängd.
+            Kommunalt vatten har oftast goda grundförutsättningar, medan vatten från egen brunn ofta kräver justering av
+            pH-värde, alkalinitet och kalkhårdhet. Det viktigaste att hålla ordning på är pH-värdet — felaktigt pH kan
+            skada material/utrustning, minska klorets verkan och irritera ögonen. Låg alkalinitet gör att pH lätt svänger.
+          </p>
+          <div class="mt-1 bg-slate-50 border border-slate-200 p-3 rounded text-xs font-mono text-slate-800 space-y-1">
+            <div class="font-bold text-[#162e51] mb-1">Ideala vattenvärden för poolen:</div>
+            <div>• Klor (totalt): 0,7–2,0 ppm</div>
+            <div>• Fritt klor: 0,7–2,0 ppm</div>
+            <div>• Bundet klor: 0–0,5 ppm</div>
+            <div>• Alkalinitet: 80–120 ppm</div>
+            <div>• Kalkhalt: Minst 150 ppm (alltid högre än alkalinitet)</div>
+            <div>• Cyanursyra: 0–50 ppm (endast utomhuspooler)</div>
+          </div>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Vattenkemi</span>
+          <h3 class="text-base font-bold">Vad är skillnaden mellan chockklorering och algdräpare?</h3>
+          <p class="text-sm text-slate-700">
+            Om du har fått algangrepp i poolen gäller det att chockklorera. Algdräpare kan användas, men under
+            badsäsong är det bättre och går snabbare att göra en ordentlig chockklorering. Algdräpare är långtidsverkande
+            och allra bäst vid vinterkonservering.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Felsökning</span>
+          <h3 class="text-base font-bold">Vad ska jag göra om poolen läcker?</h3>
+          <p class="text-sm text-slate-700">
+            Börja med att stänga av reningsverket och plugga sedan igen in- och utlopp. Kvarstår läckaget så läcker det
+            via liner och/eller lampa — syna då alla skarvar noggrant. Om läckaget inte beror på detta, kontakta
+            poolsupporten.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Liner</span>
+          <h3 class="text-base font-bold">Hur länge ska en liner hålla?</h3>
+          <p class="text-sm text-slate-700">
+            Om du är noga med vattenkvalitén bör din poolliner hålla i 10–12 år, dock bleks färgen på linern med åren.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Liner &amp; Skötsel</span>
+          <h3 class="text-base font-bold">Hur får jag bort smutsranden vid vattenlinjen?</h3>
+          <p class="text-sm text-slate-700">
+            Tvätta bort smutsranden med RengöringsGel Basisk och en mjuk tvättsvamp några gånger per säsong. Låter man
+            smutsen sitta länge kan den vandra in i materialet. Surt vatten (lågt pH) får linern att ”växa” och bilda veck;
+            max vattentemperatur är 30 °C och konstant högt klorvärde bleker linern i förtid. Kalkutfällningar och
+            metallmissfärgningar tas bort med RengöringsGel Surt. Använd aldrig repande svampar (t.ex. Scotchbrite).
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Liner &amp; Skötsel</span>
+          <h3 class="text-base font-bold">Missfärgningar och fläckar på linern — hur gör jag?</h3>
+          <p class="text-sm text-slate-700">
+            Ta alltid bort fläckar omgående innan de ”gror” in i materialet. Börja med mjuk svamp och enbart vatten.
+            Undvik slipande mirakelsvampar (t.ex. Pool-Gom) på liner. Använd RengöringsGel Basisk för feta föroreningar,
+            RengöringsGel Surt för metall/kalk över vattenytan och AntiKalkMetall för metallutfällningar under vattenytan.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Filter</span>
+          <h3 class="text-base font-bold">Byte av sand i sandfilter</h3>
+          <p class="text-sm text-slate-700">
+            Sanden bör bytas vart 5–7 år eftersom den slits. Gräv ur sanden försiktigt ner till dysorna i botten — gräv
+            aldrig runt eller under dysorna eftersom plasten i äldre filter kan vara spröd. Om en dysa är trasig bör
+            samtliga dysor bytas samtidigt.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Filter &amp; Felsökning</span>
+          <h3 class="text-base font-bold">Filtersand i poolvattnet</h3>
+          <p class="text-sm text-slate-700">
+            Om det kommer ut filtersand i poolen är något i sandfiltret trasigt — oftast en sprucken filterdysa/silstav
+            eller stamröret. Den vanligaste orsaken är att filtertanken glömts tömmas på vatten inför vintern så att
+            delarna fryser sönder.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Utrustning</span>
+          <h3 class="text-base font-bold">Varför läcker eller värmer poolvärmepumpen långsamt?</h3>
+          <p class="text-sm text-slate-700">
+            Normalt värmer en poolvärmepump ca 1–2 °C per dygn. På våren vid kall väderlek och kalla nätter ger pumpen
+            inte full effekt (eller slår av) samtidigt som poolen tappar värme snabbare — ofta är det inget fel på själva
+            värmepumpen. Kondensvatten under pumpen är normalt.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Saltklorinator</span>
+          <h3 class="text-base font-bold">Hur mycket salt behövs i saltklorinatorn?</h3>
+          <p class="text-sm text-slate-700">
+            Beroende på modell krävs ca 0,25–0,4 % salthalt (2,5 kg respektive 4 kg salt per m³). Till en 4 × 8 m pool på
+            42 m³ behövs ca 105 kg salt för 0,25 % och ca 170 kg för 0,4 %. Mät alltid salthalten vid säsongsstart och
+            efter påfyllning av nytt vatten.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Utrustning</span>
+          <h3 class="text-base font-bold">Problem med automatisk poolstädare?</h3>
+          <p class="text-sm text-slate-700">
+            För suganslutna städare (t.ex. Zoom/G4, Magic Clean): kontrollera pumpens sugkapacitet — stannar den snabbt
+            sitter felet mellan bräddavlopp och pump. För robotstädare (t.ex. Sweepy/Indigo): kontrollera att
+            filterpåsen är rengjord. Klättrar den inte på väggen kan det finnas luft i maskinen — ta upp den till ytan
+            och vänd runt den för att lufta.
+          </p>
+        </article>
+
+        <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 kb-card">
+          <span class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Planering &amp; Bygge</span>
+          <h3 class="text-base font-bold">Kostnad, höstbygge, 3D-visualisering &amp; husvärde</h3>
+          <p class="text-sm text-slate-700">
+            En enklare ovanmarkspool som byggs själv kostar från ca 50 000 kr och uppåt; ett nedgrävt markpoolpaket
+            ligger från ca 100 000 kr och uppåt (exkl. poolmiljö). Hösten är ofta en utmärkt tid att bygga pool eftersom
+            tomten används mindre och entreprenörer har kortare väntetider. 3D-visualisering minskar missförstånd med
+            entreprenörer och kan användas vid bygglov. Enligt Boolis analys höjer pool dessutom värdet på villan.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2. POOLTYPER -->
+    <section id="pooltyper" class="kb-section" data-kb-group="pooltyper">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-2 border-b-2 border-slate-200">
+        <h2 class="text-xl font-extrabold">2. Pooltyper</h2>
+        <a href="https://www.folkpool.se/poolbyggaren/" target="_blank" rel="noopener"
+          class="font-mono text-xs font-bold px-2.5 py-1 bg-[#e5effd] text-[#162e51] rounded hover:underline">Källa: Folkpool Poolbyggaren ↗</a>
+      </div>
+
+      <div class="space-y-6">
+        <!-- 2.1 Träpool Quadra -->
+        <article id="quadra" class="bg-white border border-slate-300 border-l-[6px] border-l-[#162e51] p-5 sm:p-6 kb-card">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">2.1 · Träpool</span>
+              <h3 class="text-xl font-extrabold mt-1">Träpool Quadra</h3>
+            </div>
+          </div>
+          <div class="text-sm sm:text-base text-slate-700 space-y-3">
+            <p>
+              Folkpool Classic Quadra är en markpool som monteras nergrävd. Poolstommen levereras i paket med
+              väggreglar, bottenreglar och poolplywood i tryckimpregnerad furu, varmförzinkade stålkonsoler och
+              fästelement.
+            </p>
+            <p>Våra poolpaket består av en poolstomme, isolerande väggmatta och bottenmatta ingår.</p>
+            <p>Välj till inbyggnadsarmaturer, vi har flera paket med olika utföranden att välja på.</p>
+            <p class="text-slate-600 text-sm">För mer detaljerad information se vår instruktion, guide, manual och ritning.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-4 pt-3 border-t border-slate-200">
+            <a href="assets/manuals/manual%20br%C3%A4ddavlopp%20unik%20tr%C3%A4pool.pdf" target="_blank" rel="noopener"
+              class="aipool-ripple aipool-ripple--dark px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100">Manual Bräddavlopp Unik Träpool (PDF)</a>
+            <a href="assets/manuals/manual%20inlopp%20hayward.pdf" target="_blank" rel="noopener"
+              class="aipool-ripple aipool-ripple--dark px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100">Manual Inlopp Hayward (PDF)</a>
+            <a href="assets/manuals/manual%20poolbelysning%20led%20noria.pdf" target="_blank" rel="noopener"
+              class="aipool-ripple aipool-ripple--dark px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100">Manual Poolbelysning LED Noria (PDF)</a>
+          </div>
+        </article>
+
+        <!-- 2.2 Thermopool Dura -->
+        <article id="thermopool-dura" class="bg-white border border-slate-300 border-l-[6px] border-l-[#0f62fe] p-5 sm:p-6 kb-card">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">2.2 · Isolerblock EPS S600 / S200</span>
+              <h3 class="text-xl font-extrabold mt-1">Thermopool Dura</h3>
+            </div>
+            <a href="handbooks/pool.html"
+              class="aipool-ripple px-3 py-1.5 text-xs font-bold rounded bg-[#162e51] text-white hover:bg-[#0f62fe] transition-colors">Öppna Handbok: Pool →</a>
+          </div>
+          <div class="text-sm sm:text-base text-slate-700 space-y-3">
+            <p>
+              Folkpool har utvecklat ett eget byggelement speciellt anpassat till Thermopool. Vi har haft extra fokus på
+              bästa passform och ökat den isolerande förmågan samtidigt som vi minskat betongåtgången med ca 10%
+              jämfört med tidigare modell.
+            </p>
+            <p>Blockens utsida har dräneringsspår som gör att ingen extra dräneringsmatta behövs.</p>
+            <p>Thermopool Dura har en extra hård insida som skyddar mot avtryck och skador på poolväggarna.</p>
+            <p>Blocken har spår för de horisontella armeringsjärnen vilket underlättar installationen.</p>
+            <p>Folkpools Thermoblock tillverkas i egetutvecklat unikt verktyg av svensk producent.</p>
+            <p>Välj till inbyggnadsarmaturer, vi har flera paket med olika utföranden att välja på.</p>
+            <p><strong>Armering och betong köps separat.</strong></p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <div class="bg-slate-50 border border-slate-200 p-4 rounded">
+              <h4 class="text-sm font-bold uppercase text-[#162e51] mb-2">Egenskaper</h4>
+              <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1">
+                <li>Stark konstruktion som tål att stå i eller helt ovan mark</li>
+                <li>Flexibel konstruktion, poolens storlek kan anpassas efter behov</li>
+                <li>Välisolerad konstruktion 10 cm Polystyren = energismart</li>
+                <li>Extra isolerande väggmatta (cellplast) 5 mm ingår</li>
+                <li>Baddjup upp till 145 cm</li>
+                <li>Extra hård yta S600 mot insidan av poolen som skyddar mot avtryck</li>
+                <li>Självdränerande konstruktion med dräneringsspår på blockens utsida</li>
+                <li>Enklare installation med spår för den liggande armeringen i blocken</li>
+                <li>En rejäl bottenmatta som skyddar linern mot bottenplattan ingår</li>
+              </ul>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 p-4 rounded">
+              <h4 class="text-sm font-bold uppercase text-[#162e51] mb-2">Fakta poolblocken</h4>
+              <dl class="text-sm space-y-2">
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Densitet insida block</dt>
+                  <dd class="font-mono font-bold">ca 70 kg/m³</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Tryckhållfasthet insida block</dt>
+                  <dd class="font-mono font-bold text-right">600 kPa vid 10% deformation (SS EN 13163)</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">EPS kvalitet insida block</dt>
+                  <dd class="font-mono font-bold">S600</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Densitet övrigt block</dt>
+                  <dd class="font-mono font-bold">ca 30 kg/m³</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Tryckhållfasthet övrigt block</dt>
+                  <dd class="font-mono font-bold text-right">200 kPa vid 10% deformation</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-600">EPS kvalitet övrigt block</dt>
+                  <dd class="font-mono font-bold">S200</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+          <p class="text-slate-600 text-sm mt-3">För mer detaljerad information se vår instruktion, guide, manual och ritning.</p>
+        </article>
+
+        <!-- 2.3 Thermopool Luxe -->
+        <article id="thermopool-luxe" class="bg-white border border-slate-300 border-l-[6px] border-l-[#0f62fe] p-5 sm:p-6 kb-card">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">2.3 · Isolerblock EPS S400 / S200</span>
+              <h3 class="text-xl font-extrabold mt-1">Thermopool Luxe</h3>
+            </div>
+            <a href="handbooks/pool.html"
+              class="aipool-ripple px-3 py-1.5 text-xs font-bold rounded bg-[#162e51] text-white hover:bg-[#0f62fe] transition-colors">Öppna Handbok: Pool →</a>
+          </div>
+          <div class="text-sm sm:text-base text-slate-700 space-y-3">
+            <p>Thermopool Luxe har en hård insida som skyddar mot avtryck och skador på poolväggarna.</p>
+            <p>Blocken har spår för de horisontella armeringsjärnen vilket underlättar installationen.</p>
+            <p>Folkpools Thermoblock tillverkas i egetutvecklat unikt verktyg av svensk producent.</p>
+            <p>Välj till inbyggnadsarmaturer, vi har flera paket med olika utföranden att välja på.</p>
+            <p><strong>Armering och betong köps separat.</strong></p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <div class="bg-slate-50 border border-slate-200 p-4 rounded">
+              <h4 class="text-sm font-bold uppercase text-[#162e51] mb-2">Egenskaper</h4>
+              <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1">
+                <li>Stark konstruktion som tål att stå i eller helt ovan mark</li>
+                <li>Flexibel konstruktion, poolens storlek kan anpassas efter behov</li>
+                <li>Välisolerad konstruktion 10 cm Polystyren = energismart</li>
+                <li>Extra isolerande väggmatta (cellplast) 5 mm ingår</li>
+                <li>Baddjup upp till 145 cm</li>
+                <li>Hård yta S400 mot insidan av poolen som skyddar mot avtryck</li>
+                <li>Självdränerande konstruktion med dräneringsspår på blockens utsida</li>
+                <li>Enklare installation med spår för den liggande armeringen i blocken</li>
+                <li>En rejäl bottenmatta som skyddar linern mot bottenplattan ingår</li>
+              </ul>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 p-4 rounded">
+              <h4 class="text-sm font-bold uppercase text-[#162e51] mb-2">Fakta poolblocken</h4>
+              <dl class="text-sm space-y-2">
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Tryckhållfasthet insida block</dt>
+                  <dd class="font-mono font-bold text-right">400 kPa vid 10% deformation (SS EN 13163)</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">EPS kvalitet insida block</dt>
+                  <dd class="font-mono font-bold">S400</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Densitet övrigt block</dt>
+                  <dd class="font-mono font-bold">ca 30 kg/m³</dd>
+                </div>
+                <div class="flex justify-between gap-2 border-b border-slate-200 pb-1">
+                  <dt class="text-slate-600">Tryckhållfasthet övrigt block</dt>
+                  <dd class="font-mono font-bold text-right">200 kPa vid 10% deformation</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                  <dt class="text-slate-600">EPS kvalitet övrigt block</dt>
+                  <dd class="font-mono font-bold">S200</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+          <p class="text-slate-600 text-sm mt-3">För mer detaljerad information se vår instruktion, guide, manual och ritning.</p>
+        </article>
+      </div>
+    </section>
+
+    <footer
+      class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
+      <span>AquaLibra · Kunskapsbank</span>
+      <span><a href="index.html" class="underline hover:text-[#0f62fe]">Tillbaka till Översikt</a></span>
+    </footer>
+  </main>
+
+  <script src="assets/js/cookies.js"></script>
+  <script src="assets/js/knowledge-data.js"></script>
+  <script src="assets/js/search-index.js"></script>
+  <script src="assets/js/nav.js?v=20261201a"></script>
+  <script>
+    (function () {
+      'use strict';
+      var searchInp = document.getElementById('kb-search');
+      var secFilter = document.getElementById('kb-section-filter');
+      var sections = document.querySelectorAll('.kb-section');
+
+      function applyFilter() {
+        var q = String((searchInp && searchInp.value) || '').trim().toLowerCase();
+        var sec = (secFilter && secFilter.value) || 'all';
+        for (var i = 0; i < sections.length; i++) {
+          var s = sections[i];
+          var group = s.getAttribute('data-kb-group');
+          var groupMatch = (sec === 'all' || sec === group);
+          var cards = s.querySelectorAll('.kb-card');
+          var visibleCount = 0;
+          for (var j = 0; j < cards.length; j++) {
+            var card = cards[j];
+            var textMatch = !q || card.textContent.toLowerCase().indexOf(q) !== -1;
+            var showCard = groupMatch && textMatch;
+            card.classList.toggle('hidden', !showCard);
+            if (showCard) visibleCount++;
+          }
+          s.classList.toggle('hidden', !groupMatch || visibleCount === 0);
+        }
+      }
+
+      if (searchInp) searchInp.addEventListener('input', applyFilter);
+      if (secFilter) secFilter.addEventListener('change', applyFilter);
+    })();
+  </script>
+</body>
+
+</html>

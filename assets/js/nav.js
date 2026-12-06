@@ -22,6 +22,7 @@
     if (p.indexOf('/tools/pool-designer.html') !== -1) return 'tool-designer';
     if (p.indexOf('/tools/chemistry-room.html') !== -1) return 'tool-chemistry';
     if (p.indexOf('/knowledge-check.html') !== -1) return 'knowledge-check';
+    if (p.indexOf('/knowledge-base.html') !== -1) return 'knowledge-base';
     return 'index';
   }
 
@@ -120,6 +121,7 @@
     var isHandbook = route === 'handbook-pool' || route === 'handbook-tech' || route === 'handbook-liner' || route === 'handbook-cover';
     var isTools = route === 'tool-designer' || route === 'tool-chemistry';
     var isKnowledge = route === 'knowledge-check';
+    var isKnowledgeBase = route === 'knowledge-base';
 
     var nav = document.createElement('nav');
     nav.id = 'aipool-topnav';
@@ -165,7 +167,7 @@
             '<div class="aipool-dropdown-panel lg:absolute lg:left-0 lg:top-full lg:pt-1.5 lg:min-w-[220px] z-50">' +
               '<div class="bg-white border border-slate-300 rounded shadow-lg overflow-hidden">' +
                 '<a href="' + base + 'handbooks/pool.html" class="' + subLinkCls(route === 'handbook-pool', 'handbook') + '"' + (route === 'handbook-pool' ? ' aria-current="page"' : '') + '>Handbok: Pool</a>' +
-                '<a href="' + base + 'handbooks/technical-room.html" class="' + subLinkCls(route === 'handbook-tech', 'handbook') + ' border-t border-slate-100"' + (route === 'handbook-tech' ? ' aria-current="page"' : '') + '>Handbok: Teknikrum</a>' +
+                '<a href="' + base + 'handbooks/technical-room.html" class="' + subLinkCls(route === 'handbook-tech', 'handbook') + ' border-t border-slate-100"' + (route === 'handbook-tech' ? ' aria-current="page"' : '') + '>Handbok: Poolteknik</a>' +
                 '<a href="' + base + 'handbooks/liner.html" class="' + subLinkCls(route === 'handbook-liner', 'handbook') + ' border-t border-slate-100"' + (route === 'handbook-liner' ? ' aria-current="page"' : '') + '>Handbok: Liner</a>' +
                 '<a href="' + base + 'handbooks/pool-cover.html" class="' + subLinkCls(route === 'handbook-cover', 'handbook') + ' border-t border-slate-100"' + (route === 'handbook-cover' ? ' aria-current="page"' : '') + '>Handbok: Pooltak</a>' +
               '</div>' +
@@ -183,6 +185,8 @@
               '</div>' +
             '</div>' +
           '</li>' +
+
+          '<li><a href="' + base + 'knowledge-base.html" class="' + linkCls(isKnowledgeBase, 'handbook') + '"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Kunskapsbank</a></li>' +
 
           '<li>' +
             '<a href="' + base + 'knowledge-check.html" class="' + linkCls(isKnowledge, 'knowledge') + ' relative pb-2.5"' + (isKnowledge ? ' aria-current="page"' : '') + '>' +

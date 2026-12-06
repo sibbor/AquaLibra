@@ -25,7 +25,7 @@
       </div>
       <h1 class="aipool-page-title">Poolbyggare</h1>
       <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
-        Skapa en ny poolskiss eller öppna en sparad ritning för att planera poolstomme, komponenter, teknikrum och
+        Skapa en ny poolskiss eller öppna en sparad ritning för att planera poolstomme, komponenter, poolteknik och
         slangdragning i flera vyer. Verktyget beräknar automatiskt materialåtgång, armering samt kap- och bocklistor
         utifrån din design.
       </p>
@@ -42,9 +42,19 @@
       class="hidden bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-3 mb-3 relative overflow-hidden">
       <div class="flex flex-wrap items-center gap-2.5">
         <span id="d2-active-pool-badge"
-          class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-[#e5effd] text-[#162e51] border border-[#0f62fe]/30 rounded">
-          <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-          <span id="d2-active-pool-name"></span>
+          class="inline-flex items-center gap-2 text-lg sm:text-xl font-extrabold tracking-tight text-[#162e51] mr-2">
+          <span id="d2-active-pool-dot" class="w-2.5 h-2.5 rounded-full bg-[#0f62fe] shrink-0"></span>
+          <span id="d2-active-pool-name">Ny pool</span>
+          <span id="d2-save-warn-icon" class="hidden inline-flex items-center text-amber-600 cursor-help ml-0.5"
+            title="Det gick ej att spara poolen" data-tooltip="Det gick ej att spara poolen"
+            aria-label="Det gick ej att spara poolen">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </span>
         </span>
 
         <div id="d2-save-group" class="hidden flex flex-wrap items-center gap-2">
@@ -95,38 +105,51 @@
       </div>
     </div>
 
-    <!-- STARTSKÄRM / POOLDIMENSIONER (VISAS INNAN RITNING SKAPATS ELLER LADDATS) -->
-    <div id="d2-dimensions-bar" class="hidden bg-white border border-slate-300 p-4 mb-4">
-      <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe] mb-1">Starta ny poolskiss
+    <!-- STARTSKÄRM: NY POOL ELLER LADDA BEFINTLIG (TVÅ SEPARATA BOXAR) -->
+    <div id="d2-dimensions-bar" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 items-stretch">
+      <div class="bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-5">
+        <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe] mb-1">Starta ny poolskiss</div>
+        <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-[#162e51] mb-1">Skapa ny pool</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mb-3">Välj en pooldimension nedan för att börja rita en ny pool i 3D.</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-d2-preset="rect4x8"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">4
+            × 8 m</button>
+          <button type="button" data-d2-preset="rect3x6"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">3
+            × 6 m</button>
+          <button type="button" data-d2-preset="lshape"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">L-form</button>
+          <button type="button" data-d2-preset="stairs"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">Med
+            trappa</button>
+          <button type="button" id="d2-custom-toggle"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">Egen</button>
+        </div>
       </div>
-      <p class="text-xs sm:text-sm text-slate-600 mb-3">Välj en pooldimension nedan för att starta en ny skiss, eller
-        ladda en sparad pool ovan.</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="font-mono text-xs font-bold uppercase text-slate-500 mr-1">Pooldimension:</span>
-        <button type="button" data-d2-preset="rect4x8"
-          class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">4
-          × 8 m</button>
-        <button type="button" data-d2-preset="rect3x6"
-          class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">3
-          × 6 m</button>
-        <button type="button" data-d2-preset="lshape"
-          class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">L-form</button>
-        <button type="button" data-d2-preset="stairs"
-          class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">Med
-          trappa</button>
-        <button type="button" id="d2-custom-toggle"
-          class="aipool-ripple aipool-ripple--dark px-3.5 py-2 text-xs font-bold border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">Egen</button>
+
+      <div class="bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-5">
+        <div class="flex items-start justify-between gap-2 mb-1">
+          <div>
+            <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe] mb-1">Öppna sparad ritning</div>
+            <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-[#162e51]">Ladda befintlig pool</h2>
+          </div>
+          <button type="button" id="d2-start-load-btn"
+            class="aipool-ripple aipool-ripple--dark px-3.5 py-1.5 text-xs font-bold border border-slate-800 bg-white text-[#0b0c0c] rounded hover:bg-slate-100 shrink-0">Visa alla</button>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-600 mb-3">Öppna en av dina senast laddade pooler direkt eller hantera alla sparade ritningar.</p>
+        <div id="d2-recent-pools" class="space-y-1.5"></div>
       </div>
     </div>
 
     <!-- ARBETSYTA (DÖLJS TILLS RITNING SKAPATS ELLER LADDATS) -->
     <div id="d2-workspace" class="hidden">
 
-      <!-- UPPDELAD VERKTYGSRAD (Vänster: Komponenter | Teknikrum / Verktyg | Kamera, Höger: Visning) -->
+      <!-- UPPDELAD VERKTYGSRAD (Vänster: Komponenter | Poolteknik / Verktyg | Kamera, Höger: Visning) -->
       <section class="grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 mb-4">
-        <!-- Vänstra boxen: två rader (KOMPONENTER | TEKNIKRUM, VERKTYG | KAMERA) -->
+        <!-- Vänstra boxen: två rader (KOMPONENTER | POOLTEKNIK, VERKTYG | KAMERA) -->
         <div class="bg-white border border-slate-300 p-3 divide-y divide-slate-200">
-          <!-- Rad 1: KOMPONENTER | TEKNIKRUM -->
+          <!-- Rad 1: KOMPONENTER | POOLTEKNIK -->
           <div class="pb-2.5 flex flex-col md:flex-row md:items-start gap-y-2.5 md:gap-x-3">
             <div class="relative shrink-0">
               <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Komponenter
@@ -140,13 +163,13 @@
                       stroke-width="1.8" />
                     <path d="M7 7v10M12 7v10M17 7v10" stroke="#162e51" stroke-width="1.3" />
                   </svg><span class="aipool-tool-label">Block 4×1</span></button>
-                <button type="button" data-tool="stairs" data-active-color="#0f766e" data-tooltip="Trappblock"
-                  aria-label="Trappblock"
+                <button type="button" data-tool="stairs" data-active-color="#0f766e" data-tooltip="Trappa"
+                  aria-label="Trappa"
                   class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-slate-100">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
                     <path d="M4 19h16v-4h-4v-4h-4V7H4v12z" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.8"
                       stroke-linejoin="round" />
-                  </svg><span class="aipool-tool-label">Trappblock</span></button>
+                  </svg><span class="aipool-tool-label">Trappa</span></button>
                 <button type="button" data-tool="skimmer" data-active-color="#7c2d12" data-tooltip="Bräddavlopp"
                   aria-label="Bräddavlopp"
                   class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-slate-100">
@@ -181,13 +204,17 @@
                     <rect x="3" y="7" width="6" height="10" rx="1.5" fill="#064e3b" />
                     <path d="M10 9l9-2M10 12h11M10 15l9 2" stroke="#0f766e" stroke-width="1.8" stroke-linecap="round" />
                   </svg><span class="aipool-tool-label">Jetstream</span></button>
-                <button type="button" data-tool="pipe" data-active-color="#111827" data-tooltip="PEM-slang 50 mm"
-                  aria-label="PEM-slang 50 mm"
-                  class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-slate-100">
-                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                    <path d="M4 17c0-6 4-10 10-10h6" stroke="#111827" stroke-width="4" stroke-linecap="round" />
-                    <path d="M4 17c0-6 4-10 10-10h6" stroke="#94a3b8" stroke-width="1.2" stroke-linecap="round" />
-                  </svg><span class="aipool-tool-label">PEM-slang 50 mm</span></button>
+                <div id="d2-model-picker"
+                  class="aipool-model-picker absolute left-0 right-0 top-full mt-2 z-40 px-3 py-2.5 rounded flex flex-col items-stretch gap-1.5"
+                  style="box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.25), 0 6px 14px -4px rgba(15, 23, 42, 0.14);">
+                </div>
+              </div>
+            </div>
+
+            <div class="md:pl-3 pt-2 md:pt-0 border-t md:border-t-0 md:border-l border-slate-200 shrink-0">
+              <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Poolteknik
+              </div>
+              <div class="flex flex-wrap gap-1.5">
                 <button type="button" data-tool="hatch" data-active-color="#dc2626" data-tooltip="Inspektionslucka"
                   aria-label="Inspektionslucka"
                   class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-red-50">
@@ -197,17 +224,13 @@
                     <path d="M4 12h16M12 4v16" stroke="#ef4444" stroke-width="1.2" />
                     <circle cx="15" cy="9" r="1.4" fill="#b91c1c" />
                   </svg><span class="aipool-tool-label">Inspektionslucka</span></button>
-                <div id="d2-model-picker"
-                  class="aipool-model-picker absolute left-0 right-0 top-full mt-2 z-40 px-3 py-2.5 rounded flex flex-wrap items-center gap-2"
-                  style="box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.25), 0 6px 14px -4px rgba(15, 23, 42, 0.14);">
-                </div>
-              </div>
-            </div>
-
-            <div class="md:pl-3 pt-2 md:pt-0 border-t md:border-t-0 md:border-l border-slate-200 shrink-0">
-              <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Teknikrum
-              </div>
-              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-tool="pipe" data-active-color="#111827" data-tooltip="Slangar (PEM 50 mm)"
+                  aria-label="Slangar (PEM 50 mm)"
+                  class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-slate-100">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
+                    <path d="M4 17c0-6 4-10 10-10h6" stroke="#111827" stroke-width="4" stroke-linecap="round" />
+                    <path d="M4 17c0-6 4-10 10-10h6" stroke="#94a3b8" stroke-width="1.2" stroke-linecap="round" />
+                  </svg><span class="aipool-tool-label">Slangar</span></button>
                 <button type="button" data-tool="pump" data-active-color="#0284c7" data-tooltip="Pump" aria-label="Pump"
                   class="aipool-ripple aipool-ripple--dark aipool-tool-btn text-xs font-bold border border-slate-300 border-t-2 bg-slate-50 text-[#162e51] hover:bg-slate-100">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
@@ -356,6 +379,15 @@
                     <circle cx="12" cy="12" r="2" />
                   </svg>
                 </button>
+                <span class="h-6 w-px bg-slate-300 mx-0.5 self-center" aria-hidden="true"></span>
+                <button type="button" id="d2-toggle-animations" data-tooltip="Animera" aria-label="Animera"
+                  aria-pressed="true"
+                  class="aipool-ripple aipool-ripple--dark inline-flex items-center justify-center w-9 h-9 border border-slate-300 border-t-2 border-t-[#162e51] bg-slate-50 text-[#162e51] hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none" />
+                  </svg>
+                </button>
               </div>
             </div>
           </div>
@@ -375,13 +407,16 @@
               <input type="checkbox" id="d2-toggle-components" checked class="w-4 h-4"> Komponenter
             </label>
             <label class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" id="d2-toggle-techroom" checked class="w-4 h-4"> Teknikrum
+              <input type="checkbox" id="d2-toggle-techroom" checked class="w-4 h-4"> Poolteknik
             </label>
             <label class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" id="d2-toggle-rebar" class="w-4 h-4"> Skiftesarmering
             </label>
             <label class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" id="d2-toggle-birons" checked class="w-4 h-4"> B-järn
+            </label>
+            <label class="text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" id="d2-toggle-water" checked class="w-4 h-4"> Vatten
             </label>
           </div>
           <div class="mt-2.5 pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -506,6 +541,7 @@
     </div>
 
     <!-- LIVE RESULTAT -->
+    <div id="d2-results-wrap" class="hidden">
     <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 pt-2 border-b-2 border-slate-200">Uppskattad materialåtgång</h2>
     <section class="aqualibra-kpi-grid mb-6">
       <div class="aqualibra-kpi-card aqualibra-kpi-card--primary">
@@ -592,6 +628,7 @@
         <div id="bend-text-container" class="flex flex-col gap-3"></div>
       </div>
     </section>
+    </div>
 
     <footer class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
       <span>AquaLibra · Poolbyggare (Sparas automatiskt)</span>

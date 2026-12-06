@@ -17,11 +17,17 @@
   var showComponents = true;
   var showTechRoom = true;
   var showMeasures = true;
+  var showWater = true;
+  var showAnimations = true;
+  var waterRipples = [];
+  var lastHoverRippleAt = 0;
+  var lastFlowRippleAt = 0;
   var visibleCourses = 6;
   var cameraMode = 'top'; // 'top' | 'side' | '3d'
   var sideIndex = 0; // 0: Syd (+Z), 1: Öst (+X), 2: Nord (-Z), 3: Väst (-X)
   var topYawIndex = 0;
   var perspectiveYawIndex = 0;
+  var cameraYawRad = 0;
   var activePreset = 'rect4x8';
   var loadedPoolName = null;
   var isPoolDirty = false;
@@ -75,8 +81,10 @@
     inlet: 'std_50',
     light: 'flexipure',
     jetstream: 'pahlen_jet',
-    stairs: 'straight_end'
+    stairs: 'gaveltrappa'
   };
+  var stairsItems = [];
+  var stairSeq = 1;
 
   // Persistent Three.js state
   var three = {
@@ -89,6 +97,7 @@
     previewGroup: null,
     effectGroup: null,
     fixtureMeshes: [],
+    stairMeshes: [],
     equipMeshes: [],
     pipeMeshes: [],
     centerOffset: { x: 0, z: 0 },
@@ -367,12 +376,16 @@
       placeFixtureAt(8, 18, 'inlet');
     } else if (name === 'stairs') {
       addRectWithBlocks(7, 7, 32, 16);
-      var bs1 = 'b' + (blockSeq++);
-      for (var sx = 8; sx <= 14; sx++) cells[keyOf(sx, 14)] = { x: sx, y: 14, blockId: bs1, fixture: 'stairs', stairCourses: 1 };
-      var bs2 = 'b' + (blockSeq++);
-      for (var sy = 8; sy <= 13; sy++) cells[keyOf(14, sy)] = { x: 14, y: sy, blockId: bs2, fixture: 'stairs', stairCourses: 2 };
-      placeFixtureAt(40, 15, 'skimmer');
-      placeFixtureAt(7, 18, 'inlet');
+      stairsItems = [{
+        id: 'st' + (stairSeq++),
+        model: 'gaveltrappa',
+        x: (7 + 0.5) * CELL_M - ((7 + 32) / 2) * CELL_M,
+        z: 0,
+        wallDir: 1,
+        spanM: (16 - 1) * CELL_M
+      }];
+      placeFixtureAt(38, 15, 'skimmer');
+      placeFixtureAt(38, 11, 'inlet');
       placeFixtureAt(24, 7, 'light');
     }
     saveToCookie();
@@ -419,6 +432,7 @@
       p: pipes,
       e: equip,
       ht: hatches,
+      st: stairsItems,
       ms: measurements,
       v: {
         rebar: showRebarOverlay,
@@ -427,6 +441,8 @@
         components: showComponents,
         techroom: showTechRoom,
         measures: showMeasures,
+        water: showWater,
+        animations: showAnimations,
         courses: visibleCourses
       },
       cam: {
@@ -434,6 +450,7 @@
         side: sideIndex,
         topYaw: topYawIndex,
         pYaw: perspectiveYawIndex,
+        yaw: Math.round(getCurrentCameraAzimuth() * 10000) / 10000,
         pos: (three.initialized && three.camera) ? [
           Math.round(three.camera.position.x * 1000) / 1000,
           Math.round(three.camera.position.y * 1000) / 1000,
@@ -455,7 +472,8 @@
     document.getElementById('d2-height').value = String(heightM);
     if (saved.m && typeof saved.m === 'object') {
       selectedModels = saved.m;
-      if (!selectedModels.stairs) selectedModels.stairs = 'straight_end';
+      if (!selectedModels.stairs || selectedModels.stairs === 'straight_end') selectedModels.stairs = 'gaveltrappa';
+      if (selectedModels.stairs === 'corner_stairs') selectedModels.stairs = 'horntrappa';
     }
     cells = {};
     invalidateSegmentCache();
@@ -489,6 +507,11 @@
       var hNum = parseInt(String(hatches[hi].id || '').replace(/\D/g, ''), 10);
       if (!isNaN(hNum) && hNum >= hatchSeq) hatchSeq = hNum + 1;
     }
+    stairsItems = Array.isArray(saved.st) ? JSON.parse(JSON.stringify(saved.st)) : [];
+    for (var sti = 0; sti < stairsItems.length; sti++) {
+      var stNum = parseInt(String(stairsItems[sti].id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(stNum) && stNum >= stairSeq) stairSeq = stNum + 1;
+    }
     measurements = Array.isArray(saved.ms) ? JSON.parse(JSON.stringify(saved.ms)) : [];
     measureDraft = null;
     for (var mi = 0; mi < measurements.length; mi++) {
@@ -504,6 +527,8 @@
       if (typeof saved.v.components === 'boolean') showComponents = saved.v.components;
       if (typeof saved.v.techroom === 'boolean') showTechRoom = saved.v.techroom;
       if (typeof saved.v.measures === 'boolean') showMeasures = saved.v.measures;
+      if (typeof saved.v.water === 'boolean') showWater = saved.v.water;
+      if (typeof saved.v.animations === 'boolean') showAnimations = saved.v.animations;
       if (typeof saved.v.courses === 'number' && !isNaN(saved.v.courses)) {
         visibleCourses = Math.max(1, Math.min(maxCourses, Math.round(saved.v.courses)));
       }
@@ -513,12 +538,15 @@
       var cbC = document.getElementById('d2-toggle-components');
       var cbT = document.getElementById('d2-toggle-techroom');
       var cbM = document.getElementById('d2-toggle-measures');
+      var cbW = document.getElementById('d2-toggle-water');
       if (cbR) cbR.checked = showRebarOverlay;
       if (cbB) cbB.checked = showBIrons;
       if (cbD) cbD.checked = showDimensions;
       if (cbC) cbC.checked = showComponents;
       if (cbT) cbT.checked = showTechRoom;
       if (cbM) cbM.checked = showMeasures;
+      if (cbW) cbW.checked = showWater;
+      if (typeof syncAnimButton === 'function') syncAnimButton();
     }
     var inpCourses = document.getElementById('d2-toggle-courses');
     if (inpCourses) {
@@ -532,6 +560,15 @@
       if (typeof saved.cam.side === 'number') sideIndex = ((saved.cam.side % 4) + 4) % 4;
       if (typeof saved.cam.topYaw === 'number') topYawIndex = ((saved.cam.topYaw % 4) + 4) % 4;
       if (typeof saved.cam.pYaw === 'number') perspectiveYawIndex = ((saved.cam.pYaw % 4) + 4) % 4;
+      if (typeof saved.cam.yaw === 'number' && !isNaN(saved.cam.yaw)) {
+        cameraYawRad = saved.cam.yaw;
+      } else if (cameraMode === 'side') {
+        cameraYawRad = sideIndex * (Math.PI / 2);
+      } else if (cameraMode === 'top') {
+        cameraYawRad = topYawIndex * (Math.PI / 2);
+      } else {
+        cameraYawRad = (Math.PI / 4) + perspectiveYawIndex * (Math.PI / 2);
+      }
       pendingCamPose = (Array.isArray(saved.cam.pos) && Array.isArray(saved.cam.target)) ? saved.cam : null;
     } else {
       pendingCamPose = null;
@@ -570,20 +607,30 @@
   function syncAppUI() {
     var appBar = document.getElementById('d2-app-bar');
     var ws = document.getElementById('d2-workspace');
+    var resultsWrap = document.getElementById('d2-results-wrap');
     var dimsBar = document.getElementById('d2-dimensions-bar');
     var newBtn = document.getElementById('d2-new-pool-btn');
     var clearBtn = document.getElementById('d2-clear-drawing-btn');
     var saveGrp = document.getElementById('d2-save-group');
     var badge = document.getElementById('d2-active-pool-badge');
+    var badgeDot = document.getElementById('d2-active-pool-dot');
     var badgeName = document.getElementById('d2-active-pool-name');
-    if (appBar) appBar.classList.remove('hidden');
+    var warnIcon = document.getElementById('d2-save-warn-icon');
+    var hasPoolCells = hasActiveDrawing && Object.keys(cells).length > 0;
+    if (appBar) appBar.classList.toggle('hidden', !hasActiveDrawing);
     if (ws) ws.classList.toggle('hidden', !hasActiveDrawing);
+    if (resultsWrap) resultsWrap.classList.toggle('hidden', !hasPoolCells);
     if (dimsBar) dimsBar.classList.toggle('hidden', hasActiveDrawing);
     if (newBtn) newBtn.classList.toggle('hidden', !hasActiveDrawing);
     if (clearBtn) clearBtn.classList.toggle('hidden', !hasActiveDrawing || Boolean(loadedPoolName));
     if (saveGrp) saveGrp.classList.toggle('hidden', !hasActiveDrawing || Boolean(loadedPoolName));
-    if (badge) badge.classList.toggle('hidden', !hasActiveDrawing || !loadedPoolName);
-    if (badgeName) badgeName.textContent = loadedPoolName || '';
+    if (badge) badge.classList.remove('hidden');
+    if (badgeName) badgeName.textContent = loadedPoolName || 'Ny pool';
+    if (badgeDot) {
+      badgeDot.classList.toggle('bg-emerald-600', Boolean(loadedPoolName));
+      badgeDot.classList.toggle('bg-[#0f62fe]', !loadedPoolName);
+    }
+    if (warnIcon && !loadedPoolName) warnIcon.classList.add('hidden');
     if (hasActiveDrawing) {
       resizeThreeScene();
       requestAnimationFrame(resizeThreeScene);
@@ -594,18 +641,37 @@
     if (window.AIPoolCookies) window.AIPoolCookies.saveDesigner2D(null);
   }
 
+  function setSaveWarningVisible(show) {
+    var warnIcon = document.getElementById('d2-save-warn-icon');
+    if (warnIcon) warnIcon.classList.toggle('hidden', !show);
+  }
+
   function saveToCookie(markDirty) {
+    var saveOk = true;
     if (markDirty !== false) {
       if (loadedPoolName) {
         isPoolDirty = false;
-        if (window.AIPoolCookies) window.AIPoolCookies.saveNamedPool(loadedPoolName, serializeDrawing());
+        try {
+          if (!window.AIPoolCookies || !window.AIPoolCookies.cookiesAvailable()) {
+            saveOk = false;
+          } else {
+            window.AIPoolCookies.saveNamedPool(loadedPoolName, serializeDrawing());
+          }
+        } catch (err) {
+          saveOk = false;
+        }
+        setSaveWarningVisible(!saveOk);
       } else if (hasActiveDrawing) {
         isTempModified = true;
       }
     }
     if (window.AIPoolCookies && hasActiveDrawing) {
-      window.AIPoolCookies.saveDesigner2D(serializeDrawing());
-      triggerAutosaveIndicator();
+      try {
+        window.AIPoolCookies.saveDesigner2D(serializeDrawing());
+        triggerAutosaveIndicator();
+      } catch (err2) {
+        if (loadedPoolName) setSaveWarningVisible(true);
+      }
     }
   }
 
@@ -1325,6 +1391,8 @@
   function renderStats() {
     var keys = Object.keys(cells);
     var cellCount = keys.length;
+    var rw = document.getElementById('d2-results-wrap');
+    if (rw) rw.classList.toggle('hidden', !hasActiveDrawing || cellCount === 0);
     var courses = Math.round(heightM / 0.25);
     var wallCells = 0;
     var stairCellCourses = 0;
@@ -1402,7 +1470,7 @@
         { key: 'inlet', label: 'Inlopp', count: inlets },
         { key: 'light', label: 'Lampa', count: lights },
         { key: 'jetstream', label: 'Jetstream', count: jets },
-        { key: 'stairs', label: 'Trappblock', count: stairs }
+        { key: 'stairs', label: 'Trappa', count: stairsItems.length + stairs }
       ];
       var fixHtml = '';
       for (var fi = 0; fi < fixItems.length; fi++) {
@@ -1593,16 +1661,31 @@
     };
   }
 
-  function getCameraPose(mode) {
+  function getCurrentCameraAzimuth() {
+    if (three.initialized && three.camera && three.controls) {
+      var pos = three.anim ? three.anim.toPos : three.camera.position;
+      var tgt = three.anim ? three.anim.toTarget : three.controls.target;
+      var dx = pos.x - tgt.x;
+      var dz = pos.z - tgt.z;
+      if (Math.hypot(dx, dz) > 0.001) {
+        return Math.atan2(dx, dz);
+      }
+    }
+    return cameraYawRad;
+  }
+
+  function getCameraPose(mode, keepTargetXZ) {
     var courses = Math.round(heightM / 0.25);
     var topY = courses * CELL_M;
     var midY = topY / 2;
+    var tx = (keepTargetXZ && three.initialized && three.controls) ? three.controls.target.x : 0;
+    var tz = (keepTargetXZ && three.initialized && three.controls) ? three.controls.target.z : 0;
 
     if (mode === 'top') {
-      var tAng = topYawIndex * (Math.PI / 2);
+      var tAng = cameraYawRad;
       return {
-        pos: new THREE.Vector3(Math.sin(tAng) * 0.25, 190, Math.cos(tAng) * 0.25),
-        target: new THREE.Vector3(0, topY * 0.5, 0),
+        pos: new THREE.Vector3(tx + Math.sin(tAng) * 0.25, 190, tz + Math.cos(tAng) * 0.25),
+        target: new THREE.Vector3(tx, topY * 0.5, tz),
         fov: 3
       };
     }
@@ -1611,23 +1694,41 @@
       var sx = sideIndex === 1 ? dist : sideIndex === 3 ? -dist : 0;
       var sz = sideIndex === 0 ? dist : sideIndex === 2 ? -dist : 0;
       return {
-        pos: new THREE.Vector3(sx, midY, sz),
-        target: new THREE.Vector3(0, midY, 0),
+        pos: new THREE.Vector3(tx + sx, midY, tz + sz),
+        target: new THREE.Vector3(tx, midY, tz),
         fov: 3
       };
     }
-    var pAng = (Math.PI / 4) + perspectiveYawIndex * (Math.PI / 2);
-    var pRad = 14.2;
+    var pAng = cameraYawRad;
+    var targetDist = 16.4;
+    var b3 = getBounds();
+    if (!b3.empty) {
+      var lenM = (b3.maxX - b3.minX + 1) * CELL_M;
+      var widM = (b3.maxY - b3.minY + 1) * CELL_M;
+      var diag = Math.hypot(lenM, widM);
+      var asp = (three.initialized && three.camera && three.camera.aspect > 0) ? three.camera.aspect : 1.5;
+      var minFitDist = Math.max(14, (diag * 0.72) / Math.tan(THREE.MathUtils.degToRad(45 / 2)) / Math.min(1, asp));
+      if (keepTargetXZ && three.initialized && three.camera && three.controls) {
+        var curD = three.camera.position.distanceTo(three.controls.target);
+        var curH = curD * Math.tan(THREE.MathUtils.degToRad(three.camera.fov / 2));
+        var sameScaleDist = curH / Math.tan(THREE.MathUtils.degToRad(45 / 2));
+        targetDist = Math.max(sameScaleDist, minFitDist);
+      } else {
+        targetDist = Math.max(16.4, minFitDist);
+      }
+    }
+    var pRad = targetDist * 0.866;
+    var pY = midY + targetDist * 0.5;
     return {
-      pos: new THREE.Vector3(Math.sin(pAng) * pRad, 8.2, Math.cos(pAng) * pRad),
-      target: new THREE.Vector3(0, midY, 0),
+      pos: new THREE.Vector3(tx + Math.sin(pAng) * pRad, pY, tz + Math.cos(pAng) * pRad),
+      target: new THREE.Vector3(tx, midY, tz),
       fov: 45
     };
   }
 
-  function animateToMode(mode, instant) {
+  function animateToMode(mode, instant, keepTargetXZ) {
     if (!three.initialized) return;
-    var pose = getCameraPose(mode);
+    var pose = getCameraPose(mode, keepTargetXZ);
     three.controls.enableRotate = (mode === '3d');
     three.controls.enablePan = (mode === '3d' || mode === 'top' || mode === 'side');
     syncOrbitMouseButtons();
@@ -1740,8 +1841,9 @@
         var distMm = Math.round(len * 1000);
         var pill = document.createElement('div');
         pill.setAttribute('data-measure-id', m.id);
-        var pillBg = m.id === selectedMeasureId ? 'bg-[#0f62fe]' : 'bg-[#0b0c0c]';
-        pill.className = 'absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded ' + pillBg + ' text-white font-mono text-[11px] font-bold shadow pointer-events-auto cursor-grab select-none';
+        var isSelPill = m.id === selectedMeasureId;
+        pill.className = 'absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded text-white font-mono text-[11px] font-bold shadow pointer-events-auto cursor-grab select-none';
+        pill.style.backgroundColor = isSelPill ? '#0f62fe' : 'rgba(11, 12, 12, 0.8)';
         pill.textContent = distMm.toLocaleString('sv-SE') + ' mm';
         wrap.appendChild(pill);
         measureOverlayCache.items.push({
@@ -1788,18 +1890,49 @@
         ptGeo: new THREE.SphereGeometry(0.055, 12, 12),
         ptMat: new THREE.MeshBasicMaterial({ color: 0x0f62fe }),
         sphGeo: new THREE.SphereGeometry(0.06, 12, 12),
-        sphMat: new THREE.MeshBasicMaterial({ color: 0x0b0c0c })
+        sphMat: new THREE.MeshBasicMaterial({ color: 0x0b0c0c }),
+        triBlack: new THREE.MeshBasicMaterial({ color: 0x0b0c0c, side: THREE.DoubleSide }),
+        triBlue: new THREE.MeshBasicMaterial({ color: 0x0f62fe, side: THREE.DoubleSide })
       };
     }
     var mc = three.measureCache;
     var isSelMeasure = !isDraft && m.id === selectedMeasureId;
-    var gMain = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(ox1, oy1, oz1),
-      new THREE.Vector3(ox2, oy2, oz2)
-    ]);
+    var vO1 = new THREE.Vector3(ox1, oy1, oz1);
+    var vO2 = new THREE.Vector3(ox2, oy2, oz2);
+    var gMain = new THREE.BufferGeometry().setFromPoints([vO1, vO2]);
     var mainLine = new THREE.Line(gMain, isSelMeasure ? mc.matBlue : mc.matBlack);
     mainLine.userData.disposeGeo = true;
     targetGroup.add(mainLine);
+
+    var segDir = new THREE.Vector3().subVectors(vO2, vO1);
+    var segLen = segDir.length();
+    if (segLen > 0.05) {
+      var uDir = segDir.clone().divideScalar(segLen);
+      var perpDir;
+      if (cameraMode === 'side') {
+        var viewNorm = (sideIndex === 0 || sideIndex === 2) ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+        perpDir = new THREE.Vector3().crossVectors(uDir, viewNorm);
+        if (perpDir.lengthSq() < 0.0001) perpDir.set(0, 1, 0);
+        else perpDir.normalize();
+      } else {
+        perpDir = new THREE.Vector3(nx, 0, nz);
+        if (perpDir.lengthSq() < 0.0001) perpDir.set(1, 0, 0);
+        else perpDir.normalize();
+      }
+      var arrowLen = Math.min(0.18, segLen * 0.25);
+      var arrowHalfW = arrowLen * 0.38;
+      var a1BaseL = vO1.clone().addScaledVector(uDir, arrowLen).addScaledVector(perpDir, arrowHalfW);
+      var a1BaseR = vO1.clone().addScaledVector(uDir, arrowLen).addScaledVector(perpDir, -arrowHalfW);
+      var a2BaseL = vO2.clone().addScaledVector(uDir, -arrowLen).addScaledVector(perpDir, arrowHalfW);
+      var a2BaseR = vO2.clone().addScaledVector(uDir, -arrowLen).addScaledVector(perpDir, -arrowHalfW);
+      var arrowGeo = new THREE.BufferGeometry().setFromPoints([
+        vO1, a1BaseL, a1BaseR,
+        vO2, a2BaseR, a2BaseL
+      ]);
+      var arrowMesh = new THREE.Mesh(arrowGeo, isSelMeasure ? mc.triBlue : mc.triBlack);
+      arrowMesh.userData.disposeGeo = true;
+      targetGroup.add(arrowMesh);
+    }
 
     if (Math.abs(offM) > 0.03) {
       var dashMat = isSelMeasure ? mc.dashBlue : mc.dashBlack;
@@ -1858,6 +1991,18 @@
       var mSph = new THREE.Mesh(three.measureCache.sphGeo, three.measureCache.sphMat);
       mSph.position.set(mw.x, mw.y + 0.01, mw.z);
       three.previewGroup.add(mSph);
+    }
+    if (tool === 'stairs' && hoverWorld && cameraMode !== 'side') {
+      var stPrev = snapStairToPoolWall(hoverWorld.x, hoverWorld.z, selectedModels.stairs || 'gaveltrappa');
+      if (stPrev) three.previewGroup.add(buildStairGroup(stPrev, true));
+    }
+    if (hoverTarget && hoverTarget.kind === 'stair' && cameraMode !== 'side') {
+      for (var hsi = 0; hsi < stairsItems.length; hsi++) {
+        if (stairsItems[hsi].id === hoverTarget.id) {
+          three.previewGroup.add(buildStairGroup(stairsItems[hsi], true));
+          break;
+        }
+      }
     }
     if (cameraMode !== 'top') {
       requestRender();
@@ -1987,6 +2132,8 @@
         eqPrevMesh.userData.disposeGeo = true;
         eqPrevMesh.position.set(hoverWorld.x, em.h / 2, hoverWorld.z);
         three.previewGroup.add(eqPrevMesh);
+      } else if (tool === 'stairs' && hoverWorld) {
+        // Redan renderad ovan i både Topp och 3D
       } else if (tool === 'skimmer') {
         var sFp = getSkimmerFootprint(hoverPt.x, hoverPt.y);
         var tooClose = cells[keyOf(hoverPt.x, hoverPt.y)] ? isSkimmerFootprintTooClose(sFp) : false;
@@ -2119,6 +2266,269 @@
     requestRender();
   }
 
+  function getInnerWallTopology() {
+    var b = getBounds();
+    if (b.empty) return { segments: [], corners: [] };
+    var minX = b.minX - 1, maxX = b.maxX + 1;
+    var minY = b.minY - 1, maxY = b.maxY + 1;
+    var ext = {};
+    var q = [[minX, minY]];
+    ext[keyOf(minX, minY)] = true;
+    while (q.length > 0) {
+      var cur = q.shift();
+      var cx = cur[0], cy = cur[1];
+      var nbs = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+      for (var ni = 0; ni < nbs.length; ni++) {
+        var nx = nbs[ni][0], ny = nbs[ni][1];
+        if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue;
+        var nk = keyOf(nx, ny);
+        if (ext[nk] || cells[nk]) continue;
+        ext[nk] = true;
+        q.push([nx, ny]);
+      }
+    }
+    var inside = {};
+    for (var ix = b.minX; ix <= b.maxX; ix++) {
+      for (var iy = b.minY; iy <= b.maxY; iy++) {
+        var ik = keyOf(ix, iy);
+        if (!cells[ik] && !ext[ik]) inside[ik] = true;
+      }
+    }
+
+    var segments = [];
+    // Horisontella innerväggar (wallDir 0: +Z inåt, wallDir 2: -Z inåt)
+    for (var hy = b.minY; hy <= b.maxY; hy++) {
+      var xRun0 = null, xRun2 = null;
+      for (var hx = b.minX; hx <= b.maxX + 1; hx++) {
+        var hasW = hx <= b.maxX && Boolean(cells[keyOf(hx, hy)]);
+        var in0 = hasW && Boolean(inside[keyOf(hx, hy + 1)]);
+        var in2 = hasW && Boolean(inside[keyOf(hx, hy - 1)]);
+        if (in0) { if (xRun0 === null) xRun0 = hx; }
+        else if (xRun0 !== null) {
+          segments.push({
+            wallDir: 0,
+            fixed: (hy + 0.5) * CELL_M - three.centerOffset.z,
+            minAlong: (xRun0 - 0.5) * CELL_M - three.centerOffset.x,
+            maxAlong: (hx - 0.5) * CELL_M - three.centerOffset.x
+          });
+          xRun0 = null;
+        }
+        if (in2) { if (xRun2 === null) xRun2 = hx; }
+        else if (xRun2 !== null) {
+          segments.push({
+            wallDir: 2,
+            fixed: (hy - 0.5) * CELL_M - three.centerOffset.z,
+            minAlong: (xRun2 - 0.5) * CELL_M - three.centerOffset.x,
+            maxAlong: (hx - 0.5) * CELL_M - three.centerOffset.x
+          });
+          xRun2 = null;
+        }
+      }
+    }
+    // Vertikala innerväggar (wallDir 1: +X inåt, wallDir 3: -X inåt)
+    for (var vx = b.minX; vx <= b.maxX; vx++) {
+      var yRun1 = null, yRun3 = null;
+      for (var vy = b.minY; vy <= b.maxY + 1; vy++) {
+        var hasVW = vy <= b.maxY && Boolean(cells[keyOf(vx, vy)]);
+        var in1 = hasVW && Boolean(inside[keyOf(vx + 1, vy)]);
+        var in3 = hasVW && Boolean(inside[keyOf(vx - 1, vy)]);
+        if (in1) { if (yRun1 === null) yRun1 = vy; }
+        else if (yRun1 !== null) {
+          segments.push({
+            wallDir: 1,
+            fixed: (vx + 0.5) * CELL_M - three.centerOffset.x,
+            minAlong: (yRun1 - 0.5) * CELL_M - three.centerOffset.z,
+            maxAlong: (vy - 0.5) * CELL_M - three.centerOffset.z
+          });
+          yRun1 = null;
+        }
+        if (in3) { if (yRun3 === null) yRun3 = vy; }
+        else if (yRun3 !== null) {
+          segments.push({
+            wallDir: 3,
+            fixed: (vx - 0.5) * CELL_M - three.centerOffset.x,
+            minAlong: (yRun3 - 0.5) * CELL_M - three.centerOffset.z,
+            maxAlong: (vy - 0.5) * CELL_M - three.centerOffset.z
+          });
+          yRun3 = null;
+        }
+      }
+    }
+
+    var corners = [];
+    var insideKeys = Object.keys(inside);
+    for (var ci = 0; ci < insideKeys.length; ci++) {
+      var pts = insideKeys[ci].split(',');
+      var gx = Number(pts[0]), gy = Number(pts[1]);
+      var wL = Boolean(cells[keyOf(gx - 1, gy)]);
+      var wR = Boolean(cells[keyOf(gx + 1, gy)]);
+      var wT = Boolean(cells[keyOf(gx, gy - 1)]);
+      var wB = Boolean(cells[keyOf(gx, gy + 1)]);
+      if (wL && wT) corners.push({ x: (gx - 0.5) * CELL_M - three.centerOffset.x, z: (gy - 0.5) * CELL_M - three.centerOffset.z, dir: 0 });
+      if (wR && wT) corners.push({ x: (gx + 0.5) * CELL_M - three.centerOffset.x, z: (gy - 0.5) * CELL_M - three.centerOffset.z, dir: 1 });
+      if (wR && wB) corners.push({ x: (gx + 0.5) * CELL_M - three.centerOffset.x, z: (gy + 0.5) * CELL_M - three.centerOffset.z, dir: 2 });
+      if (wL && wB) corners.push({ x: (gx - 0.5) * CELL_M - three.centerOffset.x, z: (gy + 0.5) * CELL_M - three.centerOffset.z, dir: 3 });
+    }
+    return { segments: segments, corners: corners, inside: inside };
+  }
+
+  function snapStairToPoolWall(wx, wz, modelKey) {
+    var topo = getInnerWallTopology();
+    if (topo.segments.length === 0) return null;
+
+    if (modelKey === 'horntrappa' || modelKey === 'horntrappa_bank') {
+      if (topo.corners.length === 0) return null;
+      var bestC = topo.corners[0], bestCD = Infinity;
+      for (var ci = 0; ci < topo.corners.length; ci++) {
+        var cd = Math.hypot(wx - topo.corners[ci].x, wz - topo.corners[ci].z);
+        if (cd < bestCD) { bestCD = cd; bestC = topo.corners[ci]; }
+      }
+      return { model: modelKey, x: bestC.x, z: bestC.z, wallDir: bestC.dir, spanM: 1.85 };
+    }
+
+    var halfW = 0.5;
+    if (modelKey === 'trappa_1m_bank') halfW = 1.25;
+    else if (modelKey === 'sittbank') halfW = 0.75;
+    else if (modelKey === 'pahangstrappa') halfW = 0.375;
+    else if (modelKey === 'poolstege') halfW = 0.25;
+    var minSegLen = modelKey === 'gaveltrappa' ? 1.0 : (halfW * 2);
+
+    var bestSeg = null, bestDist = Infinity, bestAlong = 0;
+    for (var si = 0; si < topo.segments.length; si++) {
+      var seg = topo.segments[si];
+      var segLen = seg.maxAlong - seg.minAlong;
+      if (segLen + 0.001 < minSegLen) continue;
+      var isHoriz = (seg.wallDir === 0 || seg.wallDir === 2);
+      var alongRaw = isHoriz ? wx : wz;
+      var perpRaw = isHoriz ? wz : wx;
+      var alongClamped = Math.max(seg.minAlong + halfW, Math.min(seg.maxAlong - halfW, alongRaw));
+      var dist = Math.hypot(perpRaw - seg.fixed, alongRaw - alongClamped);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestSeg = seg;
+        bestAlong = alongClamped;
+      }
+    }
+    if (!bestSeg) return null;
+
+    var segSpan = Math.round((bestSeg.maxAlong - bestSeg.minAlong) * 100) / 100;
+    var finalAlong = modelKey === 'gaveltrappa' ? (bestSeg.minAlong + bestSeg.maxAlong) / 2 : bestAlong;
+    var isH = (bestSeg.wallDir === 0 || bestSeg.wallDir === 2);
+    return {
+      model: modelKey,
+      x: isH ? finalAlong : bestSeg.fixed,
+      z: isH ? bestSeg.fixed : finalAlong,
+      wallDir: bestSeg.wallDir,
+      spanM: modelKey === 'gaveltrappa' ? segSpan : (halfW * 2)
+    };
+  }
+
+  function buildStairGroup(st, isPreview) {
+    var grp = new THREE.Group();
+    var courses = Math.round(heightM / 0.25);
+    var topY = courses * CELL_M;
+    var y1 = Math.max(0.65, topY - 0.27);
+    var y2 = Math.max(0.45, topY - 0.59);
+    var y3 = Math.max(0.25, Math.min(y2 - 0.18, 0.54));
+
+    var matStep = isPreview
+      ? new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.42 })
+      : new THREE.MeshStandardMaterial({ color: 0xd9e4ec, roughness: 0.45 });
+    var matTrim = isPreview
+      ? new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.55 })
+      : new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 });
+    var matSteel = isPreview
+      ? matStep
+      : new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.25 });
+    var matEdge = new THREE.LineBasicMaterial({ color: isPreview ? 0x0f62fe : 0x334155 });
+
+    var isCorner = (st.model === 'horntrappa' || st.model === 'horntrappa_bank');
+    var ud = { stairId: st.id || null, stairModel: st.model, disposeGeo: true };
+
+    function addBox(w, h, d, lx, ly, lz, mat) {
+      var geo = new THREE.BoxGeometry(w, h, d);
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(lx, ly, lz);
+      mesh.userData = ud;
+      grp.add(mesh);
+      if (matEdge) {
+        var eLine = new THREE.LineSegments(new THREE.EdgesGeometry(geo), matEdge);
+        eLine.position.set(lx, ly, lz);
+        eLine.userData = { disposeGeo: true };
+        grp.add(eLine);
+      }
+      if (!isPreview) {
+        three.stairMeshes.push(mesh);
+      }
+    }
+
+    function addCornerPrism(legLen, h, mat) {
+      var shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(legLen, 0);
+      shape.lineTo(0, legLen);
+      shape.closePath();
+      var geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(0, h, 0);
+      mesh.userData = ud;
+      grp.add(mesh);
+      if (matEdge) {
+        var eLine = new THREE.LineSegments(new THREE.EdgesGeometry(geo), matEdge);
+        eLine.position.set(0, h, 0);
+        eLine.userData = { disposeGeo: true };
+        grp.add(eLine);
+      }
+      if (!isPreview) {
+        three.stairMeshes.push(mesh);
+      }
+    }
+
+    if (st.model === 'gaveltrappa' || st.model === 'trappa_1m' || st.model === 'trappa_1m_bank') {
+      var wSt = st.model === 'gaveltrappa' ? (st.spanM || 3.5) : 1.0;
+      var xOff = st.model === 'trappa_1m_bank' ? -0.75 : 0;
+      addBox(wSt, y1, 0.40, xOff, y1 / 2, 0.20, matStep);
+      addBox(wSt, y2, 0.40, xOff, y2 / 2, 0.60, matStep);
+      addBox(wSt, y3, 0.30, xOff, y3 / 2, 0.95, matStep);
+      if (st.model === 'trappa_1m_bank') {
+        addBox(1.50, y1, 0.40, 0.50, y1 / 2, 0.20, matStep);
+      }
+    } else if (st.model === 'sittbank') {
+      addBox(1.50, y1, 0.40, 0, y1 / 2, 0.20, matStep);
+    } else if (isCorner) {
+      addCornerPrism(1.85, y3, matStep);
+      addCornerPrism(1.30, y2, matStep);
+      addCornerPrism(0.75, y1, matStep);
+      if (st.model === 'horntrappa_bank') {
+        addBox(1.50, y1, 0.40, 1.85 + 0.75, y1 / 2, 0.20, matStep);
+      }
+    } else if (st.model === 'pahangstrappa') {
+      addBox(0.75, 0.14, 0.28, 0, topY + 0.04, 0.05, matTrim);
+      for (var ps = 0; ps < 4; ps++) {
+        var py = topY - 0.25 - ps * 0.26;
+        if (py > 0.12) addBox(0.72, 0.06, 0.26, 0, py, 0.22 + ps * 0.24, matStep);
+      }
+    } else if (st.model === 'poolstege') {
+      addBox(0.045, topY + 0.42, 0.045, -0.24, (topY + 0.42) / 2 + 0.12, 0.14, matSteel);
+      addBox(0.045, topY + 0.42, 0.045, 0.24, (topY + 0.42) / 2 + 0.12, 0.14, matSteel);
+      addBox(0.045, 0.045, 0.36, -0.24, topY + 0.52, -0.02, matSteel);
+      addBox(0.045, 0.045, 0.36, 0.24, topY + 0.52, -0.02, matSteel);
+      for (var ls = 0; ls < 3; ls++) {
+        var ly = topY - 0.30 - ls * 0.28;
+        if (ly > 0.15) addBox(0.46, 0.035, 0.09, 0, ly, 0.14, matSteel);
+      }
+    }
+
+    grp.position.set(st.x, 0, st.z);
+    if (isCorner) {
+      grp.rotation.y = st.wallDir === 1 ? -Math.PI / 2 : st.wallDir === 2 ? Math.PI : st.wallDir === 3 ? Math.PI / 2 : 0;
+    } else {
+      grp.rotation.y = st.wallDir === 1 ? Math.PI / 2 : st.wallDir === 2 ? Math.PI : st.wallDir === 3 ? -Math.PI / 2 : 0;
+    }
+    return grp;
+  }
+
   function rebuildWorldGroup(recenter) {
     if (!three.initialized) return;
     invalidateSegmentCache();
@@ -2126,6 +2536,7 @@
       three.worldGroup.remove(three.worldGroup.children[0]);
     }
     three.fixtureMeshes = [];
+    three.stairMeshes = [];
     three.blockMeshes = [];
     three.bIronMeshes = [];
     three.rebarMeshes = [];
@@ -2369,19 +2780,70 @@
     }
     rebuildPipesOnly(false);
 
-    // Cylinderformade teknikrumskomponenter (Pump, Filter, Värmepump, Klorinator)
+    // Poolteknik-komponenter (Cirkulationspump, Sandfilter, Värmepump med bypass, Klorinator)
     three.equipMeshes = [];
     if (showTechRoom) {
+      function addEqPart(grp, geo, mat, lx, ly, lz, rx, ry, rz, ud) {
+        var m = new THREE.Mesh(geo, mat);
+        m.position.set(lx, ly, lz);
+        if (rx) m.rotation.x = rx;
+        if (ry) m.rotation.y = ry;
+        if (rz) m.rotation.z = rz;
+        m.userData = ud;
+        grp.add(m);
+        three.equipMeshes.push(m);
+      }
+      var eqDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 });
+      var eqBlackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+      var eqGreyMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42 });
+      var eqPipeGreyMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 });
+      var eqBlueValveMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 });
+      var eqHpBodyMat = new THREE.MeshStandardMaterial({ color: 0x292d1e, roughness: 0.5 });
+      var eqClearMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, transparent: true, opacity: 0.78 });
+
       for (var eqIdx = 0; eqIdx < equip.length; eqIdx++) {
         var eq = equip[eqIdx];
         var meta = EQUIP_META[eq.type];
         if (!meta) continue;
-        var eqMat = new THREE.MeshStandardMaterial({ color: meta.color, roughness: 0.42 });
-        var eqMesh = new THREE.Mesh(new THREE.CylinderGeometry(meta.w / 2, meta.w / 2, meta.h, 24), eqMat);
-        eqMesh.position.set(eq.x, meta.h / 2, eq.z);
-        eqMesh.userData = { equipId: eq.id, equipType: eq.type };
-        three.worldGroup.add(eqMesh);
-        three.equipMeshes.push(eqMesh);
+        var eqGrp = new THREE.Group();
+        var eqUd = { equipId: eq.id, equipType: eq.type, disposeGeo: true };
+
+        if (eq.type === 'pump') {
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.56, 0.04, 0.26), eqBlackMat, 0, 0.02, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.11, 0.11, 0.26, 18), eqDarkMat, 0.10, 0.17, 0, 0, 0, Math.PI / 2, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.10, 0.10, 0.20, 18), eqClearMat, -0.14, 0.16, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.105, 0.105, 0.03, 18), eqBlackMat, -0.14, 0.27, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.036, 0.036, 0.14, 12), eqPipeGreyMat, -0.26, 0.16, 0, 0, 0, Math.PI / 2, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.07, 0.025, 0.03), eqBlueValveMat, -0.27, 0.21, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.036, 0.036, 0.12, 12), eqPipeGreyMat, -0.04, 0.30, 0, 0, 0, 0, eqUd);
+        } else if (eq.type === 'filter') {
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.24, 0.27, 0.08, 22), eqDarkMat, 0, 0.04, 0, 0, 0, 0, eqUd);
+          var tankGeo = new THREE.SphereGeometry(0.30, 24, 18);
+          tankGeo.scale(1, 1.12, 1);
+          addEqPart(eqGrp, tankGeo, eqGreyMat, 0, 0.36, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.305, 0.305, 0.03, 24), eqPipeGreyMat, 0, 0.36, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.09, 0.10, 0.13, 16), eqBlackMat, 0, 0.72, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.18, 0.03, 0.04), eqBlackMat, 0.06, 0.81, 0, 0, 0, -0.25, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10), eqPipeGreyMat, -0.09, 0.72, 0.06, 0.4, 0, 0.5, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10), eqPipeGreyMat, 0.09, 0.72, 0.06, 0.4, 0, -0.5, eqUd);
+        } else if (eq.type === 'heatpump') {
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.88, 0.58, 0.36), eqHpBodyMat, 0, 0.29, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.90, 0.04, 0.38), eqBlackMat, 0, 0.59, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.20, 0.20, 0.02, 24), eqDarkMat, -0.14, 0.30, 0.185, Math.PI / 2, 0, 0, eqUd);
+          // 3-ventils bypass på sidan
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), eqPipeGreyMat, 0.55, 0.16, 0, 0, 0, Math.PI / 2, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), eqPipeGreyMat, 0.55, 0.40, 0, 0, 0, Math.PI / 2, eqUd);
+          addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.26, 10), eqPipeGreyMat, 0.64, 0.28, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.06, 0.03, 0.03), eqBlueValveMat, 0.54, 0.20, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.06, 0.03, 0.03), eqBlueValveMat, 0.54, 0.44, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.03, 0.06, 0.03), eqBlueValveMat, 0.68, 0.28, 0, 0, 0, 0, eqUd);
+        } else {
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.36, 0.36, 0.22), eqDarkMat, 0, 0.18, 0, 0, 0, 0, eqUd);
+          addEqPart(eqGrp, new THREE.BoxGeometry(0.28, 0.06, 0.23), new THREE.MeshStandardMaterial({ color: meta.color, roughness: 0.35 }), 0, 0.28, 0, 0, 0, 0, eqUd);
+        }
+
+        eqGrp.position.set(eq.x, 0, eq.z);
+        three.worldGroup.add(eqGrp);
       }
     }
 
@@ -2409,6 +2871,63 @@
         hBorder.computeLineDistances();
         three.worldGroup.add(hPlate, hBorder);
         three.equipMeshes.push(hPlate);
+      }
+    }
+
+    // Färdiga pooltrappor & stegar (snappade mot poolvägg)
+    if (showComponents && stairsItems.length > 0) {
+      for (var stIdx = 0; stIdx < stairsItems.length; stIdx++) {
+        var stGrp = buildStairGroup(stairsItems[stIdx], false);
+        three.worldGroup.add(stGrp);
+      }
+    }
+
+    // Vattenyta (när Vatten är aktivt)
+    three.waterSurfaceBounds = null;
+    three.flowFixtures = [];
+    if (showWater) {
+      var wfKeys = Object.keys(cells);
+      for (var wfi = 0; wfi < wfKeys.length; wfi++) {
+        var wfc = cells[wfKeys[wfi]];
+        if (wfc.fixture === 'inlet' || wfc.fixture === 'skimmer') {
+          var wfw = cellToWorld(wfc.x, wfc.y);
+          three.flowFixtures.push({ x: wfw.x, z: wfw.z, kind: wfc.fixture });
+        }
+      }
+      var wTopo = getInnerWallTopology();
+      var wKeys = Object.keys(wTopo.inside || {});
+      if (wKeys.length > 0) {
+        var waterY = Math.max(0.15, courses * CELL_M - 0.14);
+        var wPositions = [];
+        var wHalf = CELL_M * 0.5;
+        for (var wi = 0; wi < wKeys.length; wi++) {
+          var wParts = wKeys[wi].split(',');
+          var wxC = Number(wParts[0]) * CELL_M - three.centerOffset.x;
+          var wzC = Number(wParts[1]) * CELL_M - three.centerOffset.z;
+          wPositions.push(
+            wxC - wHalf, waterY, wzC - wHalf,
+            wxC - wHalf, waterY, wzC + wHalf,
+            wxC + wHalf, waterY, wzC + wHalf,
+            wxC - wHalf, waterY, wzC - wHalf,
+            wxC + wHalf, waterY, wzC + wHalf,
+            wxC + wHalf, waterY, wzC - wHalf
+          );
+        }
+        var wGeo = new THREE.BufferGeometry();
+        wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPositions, 3));
+        wGeo.computeVertexNormals();
+        var wMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.40,
+          roughness: 0.14,
+          metalness: 0.08,
+          side: THREE.DoubleSide
+        });
+        var wMesh = new THREE.Mesh(wGeo, wMat);
+        wMesh.userData = { disposeGeo: true, isWaterSurface: true };
+        three.worldGroup.add(wMesh);
+        three.waterSurfaceBounds = { inside: wTopo.inside, waterY: waterY };
       }
     }
 
@@ -2476,6 +2995,7 @@
       three.pipeGroup.remove(child);
     }
     three.pipeMeshes = [];
+    three.pipeCurves = [];
     if (!showComponents || pipes.length === 0) {
       requestRender();
       return;
@@ -2487,28 +3007,37 @@
         uFadeEndY: { value: 1.5 },
         uFadeMinAlpha: { value: 0.05 }
       };
-      var pipeFadeMat = new THREE.MeshStandardMaterial({
-        color: 0x111827,
-        roughness: 0.45,
-        transparent: true,
-        depthWrite: true
-      });
-      pipeFadeMat.onBeforeCompile = function (shader) {
-        shader.uniforms.uFadeStartY = fadeUniforms.uFadeStartY;
-        shader.uniforms.uFadeEndY = fadeUniforms.uFadeEndY;
-        shader.uniforms.uFadeMinAlpha = fadeUniforms.uFadeMinAlpha;
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vPipeWorldY;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPipeWorldY = transformed.y;');
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uFadeStartY;\nuniform float uFadeEndY;\nuniform float uFadeMinAlpha;\nvarying float vPipeWorldY;')
-          .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nfloat fadeT = clamp((vPipeWorldY - uFadeStartY) / max(0.05, uFadeEndY - uFadeStartY), 0.0, 1.0);\ndiffuseColor.a *= mix(1.0, uFadeMinAlpha, fadeT);');
-      };
+      function makePipeFadeMat(hexCol) {
+        var mat = new THREE.MeshStandardMaterial({
+          color: hexCol,
+          roughness: 0.45,
+          transparent: true,
+          depthWrite: true
+        });
+        mat.onBeforeCompile = function (shader) {
+          shader.uniforms.uFadeStartY = fadeUniforms.uFadeStartY;
+          shader.uniforms.uFadeEndY = fadeUniforms.uFadeEndY;
+          shader.uniforms.uFadeMinAlpha = fadeUniforms.uFadeMinAlpha;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vPipeWorldY;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPipeWorldY = transformed.y;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uFadeStartY;\nuniform float uFadeEndY;\nuniform float uFadeMinAlpha;\nvarying float vPipeWorldY;')
+            .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nfloat fadeT = clamp((vPipeWorldY - uFadeStartY) / max(0.05, uFadeEndY - uFadeStartY), 0.0, 1.0);\ndiffuseColor.a *= mix(1.0, uFadeMinAlpha, fadeT);');
+        };
+        return mat;
+      }
       three.pipeCache = {
         pipeMat: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 }),
-        pipeFadeMat: pipeFadeMat,
+        pipeColdMat: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.42 }),
+        pipeWarmMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42 }),
+        pipeBackwashMat: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 }),
+        pipeFadeMat: makePipeFadeMat(0x111827),
+        pipeColdFadeMat: makePipeFadeMat(0x2563eb),
+        pipeWarmFadeMat: makePipeFadeMat(0xdc2626),
+        pipeBackwashFadeMat: makePipeFadeMat(0x475569),
         fadeUniforms: fadeUniforms,
-        teeMat: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35 }),
+        teeMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 }),
         tCollarGeo: new THREE.SphereGeometry(0.072, 12, 12),
         tCyl1Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.28, 14),
         tCyl2Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.20, 14)
@@ -2670,10 +3199,66 @@
           }
         }
         var tubeGeo = new THREE.TubeGeometry(curve, Math.max(segMin, renderPts.length * segMult), 0.036, radSegs, false);
-        var tubeMesh = new THREE.Mesh(tubeGeo, reachesHidden ? pc.pipeFadeMat : pc.pipeMat);
-        tubeMesh.userData = { pipeId: pipeObj.id, pipeLabel: 'Slang 50 mm', isTube: true };
+        var isBackwash = Boolean(pipeObj.isBackwash || pipeObj.targetType === 'backwash');
+        var isWarm = !isBackwash && (pipeObj.sourceType === 'inlet' || pipeObj.sourceType === 'tee' || pipeObj.targetType === 'inlet' || pipeObj.targetType === 'tee' || (pipeObj.sourceType === 'heatpump' && pipeObj.targetType !== 'filter'));
+        var basePipeMat = showAnimations
+          ? (isBackwash ? pc.pipeBackwashMat : (isWarm ? pc.pipeWarmMat : pc.pipeColdMat))
+          : pc.pipeMat;
+        var fadePipeMat = showAnimations
+          ? (isBackwash ? pc.pipeBackwashFadeMat : (isWarm ? pc.pipeWarmFadeMat : pc.pipeColdFadeMat))
+          : pc.pipeFadeMat;
+        var tubeMesh = new THREE.Mesh(tubeGeo, reachesHidden ? fadePipeMat : basePipeMat);
+        tubeMesh.userData = { pipeId: pipeObj.id, pipeLabel: isBackwash ? 'Backspolning (WASTE) 50 mm' : 'Slang 50 mm', isTube: true };
         three.pipeGroup.add(tubeMesh);
         three.pipeMeshes.push(tubeMesh);
+        function flowRank(t) {
+          if (t === 'skimmer') return 0;
+          if (t === 'pump') return 1;
+          if (t === 'filter') return 2;
+          if (t === 'heatpump') return 3;
+          if (t === 'tee') return 4;
+          if (t === 'inlet') return 5;
+          if (t === 'backwash') return 6;
+          return -1;
+        }
+        var inferredDst = pipeObj.targetType || (pipeObj.teeAt ? 'tee' : '');
+        if (!inferredDst && renderPts.length >= 2) {
+          var endPt = renderPts[renderPts.length - 1];
+          var endEq = findEquipNear(endPt, 0.7);
+          if (endEq) inferredDst = endEq.type;
+          else {
+            var hasTeeEnd = false;
+            for (var tiChk = 0; tiChk < pipes.length; tiChk++) {
+              var tChk = pipes[tiChk].teeAt;
+              if (tChk && tChk.pt && Math.hypot(tChk.pt.x - endPt.x, tChk.pt.z - endPt.z) <= 0.5) {
+                hasTeeEnd = true;
+                break;
+              }
+            }
+            if (hasTeeEnd) inferredDst = 'tee';
+            else {
+              var endC = worldToCell(endPt.x, endPt.z);
+              var endCellObj = cells[keyOf(endC.x, endC.y)];
+              if (endCellObj && (endCellObj.fixture === 'inlet' || endCellObj.fixture === 'skimmer')) {
+                inferredDst = endCellObj.fixture;
+              }
+            }
+          }
+        }
+        var rSrc = flowRank(pipeObj.sourceType);
+        var rDst = flowRank(inferredDst);
+        var flowDir = 1;
+        if (isBackwash) {
+          flowDir = (pipeObj.sourceType === 'filter') ? 1 : -1;
+        } else if (rSrc !== -1 && rDst !== -1) {
+          flowDir = (rSrc > rDst) ? -1 : 1;
+        } else if (pipeObj.sourceType === 'inlet' || pipeObj.sourceType === 'tee') {
+          flowDir = -1;
+        } else if (pipeObj.sourceType === 'skimmer') {
+          flowDir = 1;
+        }
+        var curveLen = Math.max(0.2, curve.getLength());
+        three.pipeCurves.push({ curve: curve, len: curveLen, flowDir: flowDir, isWarm: isWarm, isBackwash: isBackwash });
       }
       if (pipeObj.teeAt && pipeObj.teeAt.pt) {
         var ty = typeof pipeObj.teeAt.pt.y === 'number' ? pipeObj.teeAt.pt.y : pipeYDefault;
@@ -2775,19 +3360,72 @@
     three.previewGroup = previewGroup;
     three.effectGroup = effectGroup;
 
-    // Capture-phase Ctrl (rotera runt poolen) eller Alt (justera kamerans vinkel) i samtliga lägen
+    // Capture-phase Ctrl (rotera runt poolen) eller Alt (panorera) i samtliga verktyg och kameralägen
+    var ctrlOrbit = null;
+    function startCtrlOrbit(e) {
+      if (cameraMode !== '3d') enterFree3DFromCurrentView();
+      controls.enableRotate = true;
+      controls.enablePan = true;
+      controls.mouseButtons.LEFT = null;
+      ctrlOrbit = { lastX: e.clientX, lastY: e.clientY, pointerId: e.pointerId };
+      renderer.domElement.style.cursor = 'grabbing';
+      if (renderer.domElement.setPointerCapture && e.pointerId !== undefined) {
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+
     renderer.domElement.addEventListener('pointerdown', function (e) {
-      if ((e.ctrlKey || e.metaKey || e.altKey) && e.button === 0) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.button === 0) {
+        startCtrlOrbit(e);
+        return;
+      }
+      if (e.altKey && e.button === 0) {
         if (cameraMode !== '3d') enterFree3DFromCurrentView();
         controls.enableRotate = true;
         controls.enablePan = true;
-        controls.mouseButtons.LEFT = (e.altKey && !e.ctrlKey && !e.metaKey) ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+        controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
       }
     }, true);
 
+    window.addEventListener('pointermove', function (e) {
+      if (!ctrlOrbit) return;
+      var dx = e.clientX - ctrlOrbit.lastX;
+      var dy = e.clientY - ctrlOrbit.lastY;
+      ctrlOrbit.lastX = e.clientX;
+      ctrlOrbit.lastY = e.clientY;
+      var offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+      var sph = new THREE.Spherical().setFromVector3(offset);
+      var rotSpeed = 0.0065;
+      sph.theta -= dx * rotSpeed;
+      sph.phi = Math.max(0.05, Math.min(Math.PI / 2 - 0.02, sph.phi - dy * rotSpeed));
+      offset.setFromSpherical(sph);
+      camera.position.copy(controls.target).add(offset);
+      var prevDamp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = prevDamp;
+      cameraYawRad = getCurrentCameraAzimuth();
+      requestRender();
+      needsMeasureProj = true;
+    });
+
+    function endCtrlOrbit() {
+      if (!ctrlOrbit) return;
+      if (renderer.domElement.releasePointerCapture && ctrlOrbit.pointerId !== undefined) {
+        try { renderer.domElement.releasePointerCapture(ctrlOrbit.pointerId); } catch (err) {}
+      }
+      ctrlOrbit = null;
+      syncOrbitMouseButtons();
+      if (hasActiveDrawing) saveToCookie(false);
+    }
+
     window.addEventListener('pointerup', function () {
+      endCtrlOrbit();
       syncOrbitMouseButtons();
     });
+    window.addEventListener('pointercancel', endCtrlOrbit);
 
     var raycaster = new THREE.Raycaster();
     var mouse = new THREE.Vector2();
@@ -2811,6 +3449,7 @@
       if (!actionMode) return null;
       if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
       var targets = three.fixtureMeshes.concat(
+        three.stairMeshes || [],
         three.equipMeshes,
         three.pipeMeshes,
         (showRebarOverlay && actionMode === 'info') ? (three.rebarMeshes || []) : [],
@@ -2825,6 +3464,10 @@
             ud.rebarCutPlan,
             'Klicka för att visa och markera raden i kap- & bocklistan'
           ], 'block', '', 'info');
+        }
+        if (ud.stairModel) {
+          if (!showComponents) continue;
+          return formatComponentTooltip('stairs', { model: ud.stairModel }, actionMode);
         }
         if (ud.fixture) {
           if (!showComponents) continue;
@@ -2902,6 +3545,29 @@
           hoverCorner = getMeasureCornerHit(e);
           rebuildPreviewGroup();
           showTooltipText(e, rayTip || (measureDraft ? 'Klicka för att sätta slutpunkt för mätning' : 'Klicka för att mäta avstånd'));
+        } else if (cameraMode === '3d' && (tool === 'stairs' || tool === 'move' || tool === 'erase' || tool === 'info' || tool === null)) {
+          var gHit3d = getHitOnGrid(e);
+          if (dragState && dragState.kind === 'stair' && gHit3d) {
+            var snapped3d = snapStairToPoolWall(gHit3d.world.x, gHit3d.world.z, dragState.stair.model);
+            if (snapped3d) {
+              dragState.stair.x = snapped3d.x;
+              dragState.stair.z = snapped3d.z;
+              dragState.stair.wallDir = snapped3d.wallDir;
+              dragState.stair.spanM = snapped3d.spanM;
+              rebuildWorldGroup(false);
+            }
+            return;
+          }
+          hoverWorld = gHit3d ? gHit3d.world : null;
+          hoverTarget = null;
+          if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
+            var stHits3d = raycaster.intersectObjects(three.stairMeshes || [], false);
+            if (stHits3d.length > 0 && stHits3d[0].object.userData && stHits3d[0].object.userData.stairId && showComponents) {
+              hoverTarget = { kind: 'stair', id: stHits3d[0].object.userData.stairId };
+            }
+          }
+          rebuildPreviewGroup();
+          showTooltipText(e, rayTip);
         } else {
           showTooltipText(e, rayTip);
         }
@@ -2962,6 +3628,18 @@
         dragState.eq.x = gHit.world.x;
         dragState.eq.z = gHit.world.z;
         rebuildWorldGroup(false);
+        return;
+      }
+
+      if (dragState && dragState.kind === 'stair') {
+        var snapped = snapStairToPoolWall(gHit.world.x, gHit.world.z, dragState.stair.model);
+        if (snapped) {
+          dragState.stair.x = snapped.x;
+          dragState.stair.z = snapped.z;
+          dragState.stair.wallDir = snapped.wallDir;
+          dragState.stair.spanM = snapped.spanM;
+          rebuildWorldGroup(false);
+        }
         return;
       }
 
@@ -3046,6 +3724,13 @@
       hoverPt = gHit.pt;
       hoverCorner = gHit.corner;
       hoverWorld = gHit.world;
+      if (showWater && isInsideWater(gHit.world.x, gHit.world.z)) {
+        var nowRip = performance.now();
+        if (nowRip - lastHoverRippleAt > 90) {
+          lastHoverRippleAt = nowRip;
+          spawnWaterRipple(gHit.world.x, gHit.world.z, false);
+        }
+      }
       hoverTarget = null;
       if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
         if ((tool === 'info' || tool === null) && showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
@@ -3055,10 +3740,11 @@
             hoverTarget = { kind: 'rebar', barIdx: rebarHits[0].object.userData.rebarBarIdx };
           }
         }
-        var rTargets = three.fixtureMeshes.concat(three.equipMeshes, three.pipeMeshes);
+        var rTargets = three.fixtureMeshes.concat(three.stairMeshes || [], three.equipMeshes, three.pipeMeshes);
         var rHits = hoverTarget ? [] : raycaster.intersectObjects(rTargets, false);
         for (var rhi = 0; rhi < rHits.length; rhi++) {
           var rud = rHits[rhi].object.userData || {};
+          if (rud.stairId && showComponents) { hoverTarget = { kind: 'stair', id: rud.stairId }; break; }
           if (rud.teePipeId && showComponents) {
             var tPipeObj = null;
             for (var tpi = 0; tpi < pipes.length; tpi++) { if (pipes[tpi].id === rud.teePipeId) { tPipeObj = pipes[tpi]; break; } }
@@ -3179,6 +3865,22 @@
       return null;
     }
 
+    function findStairNear(worldPt, maxDist) {
+      if (three.stairMeshes && three.stairMeshes.length > 0) {
+        var stHits = raycaster.intersectObjects(three.stairMeshes, false);
+        if (stHits.length > 0 && stHits[0].object.userData && stHits[0].object.userData.stairId) {
+          var hitId = stHits[0].object.userData.stairId;
+          for (var j = 0; j < stairsItems.length; j++) {
+            if (stairsItems[j].id === hitId) return stairsItems[j];
+          }
+        }
+      }
+      for (var i = 0; i < stairsItems.length; i++) {
+        if (Math.hypot(stairsItems[i].x - worldPt.x, stairsItems[i].z - worldPt.z) <= maxDist) return stairsItems[i];
+      }
+      return null;
+    }
+
     function findTeeNear(worldPt, maxDist) {
       for (var i = 0; i < pipes.length; i++) {
         var t = pipes[i].teeAt;
@@ -3230,14 +3932,103 @@
       return null;
     }
 
+    function isInsideWater(wx, wz) {
+      if (!three.waterSurfaceBounds || !three.waterSurfaceBounds.inside) return false;
+      var wcCell = worldToCell(wx, wz);
+      return Boolean(three.waterSurfaceBounds.inside[keyOf(wcCell.x, wcCell.y)]);
+    }
+
+    function ensureRipplePool() {
+      if (three.ripplePoolReady) return;
+      three.ripplePoolReady = true;
+      var ringGeo = new THREE.RingGeometry(0.05, 0.085, 22);
+      ringGeo.rotateX(-Math.PI / 2);
+      var dropGeo = new THREE.SphereGeometry(0.026, 6, 6);
+      three.rippleRingGeo = ringGeo;
+      three.rippleDropGeo = dropGeo;
+      three.rippleRings = [];
+      three.rippleDrops = [];
+      for (var ri = 0; ri < 44; ri++) {
+        var rMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+        var rMesh = new THREE.Mesh(ringGeo, rMat);
+        rMesh.visible = false;
+        three.effectGroup.add(rMesh);
+        three.rippleRings.push({ active: false, mesh: rMesh, mat: rMat, startTime: 0, duration: 520, maxScale: 2.8 });
+      }
+      for (var di = 0; di < 20; di++) {
+        var dMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.9 });
+        var dMesh = new THREE.Mesh(dropGeo, dMat);
+        dMesh.visible = false;
+        three.effectGroup.add(dMesh);
+        three.rippleDrops.push({ active: false, mesh: dMesh, mat: dMat, ox: 0, oy: 0, oz: 0, vx: 0, vz: 0, startTime: 0, duration: 460 });
+      }
+    }
+
+    function spawnWaterRipple(wx, wz, isSplash) {
+      if (!showWater || !three.waterSurfaceBounds) return;
+      ensureRipplePool();
+      var wy = three.waterSurfaceBounds.waterY + 0.008;
+      var nowT = performance.now();
+      var count = isSplash ? 3 : 1;
+      for (var c = 0; c < count; c++) {
+        for (var i = 0; i < three.rippleRings.length; i++) {
+          var slot = three.rippleRings[i];
+          if (!slot.active) {
+            slot.active = true;
+            slot.startTime = nowT + c * 95;
+            slot.duration = isSplash ? 750 : 520;
+            slot.maxScale = isSplash ? (4.5 + c * 1.4) : 2.8;
+            slot.mat.opacity = isSplash ? 0.85 : 0.55;
+            slot.mesh.position.set(wx, wy, wz);
+            slot.mesh.scale.set(1, 1, 1);
+            slot.mesh.visible = true;
+            break;
+          }
+        }
+      }
+      if (isSplash) {
+        var spawnedDrops = 0;
+        for (var j = 0; j < three.rippleDrops.length && spawnedDrops < 5; j++) {
+          var dSlot = three.rippleDrops[j];
+          if (!dSlot.active) {
+            var ang = (spawnedDrops / 5) * Math.PI * 2 + 0.3;
+            dSlot.active = true;
+            dSlot.ox = wx; dSlot.oy = wy + 0.02; dSlot.oz = wz;
+            dSlot.vx = Math.cos(ang) * 0.45; dSlot.vz = Math.sin(ang) * 0.45;
+            dSlot.startTime = nowT;
+            dSlot.duration = 460;
+            dSlot.mat.opacity = 0.9;
+            dSlot.mesh.position.set(wx, wy + 0.02, wz);
+            dSlot.mesh.visible = true;
+            spawnedDrops++;
+          }
+        }
+      }
+      needsRender = true;
+    }
+
+    function finishLoosePipeDraft() {
+      if (!pipeDraft || pipeDraft.pts.length < 2) return false;
+      if (pipeDraft.sourceType !== 'filter') {
+        showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
+        return false;
+      }
+      pushHistory();
+      pipeDraft.isBackwash = true;
+      pipeDraft.targetType = 'backwash';
+      pipes.push(pipeDraft);
+      pipeDraft = null;
+      var fpBtn = document.getElementById('d2-finish-pipe');
+      if (fpBtn) fpBtn.classList.add('hidden');
+      saveToCookie();
+      renderAll(false);
+      showToast('Backspolningsslang (WASTE) tillagd');
+      return true;
+    }
+
     renderer.domElement.addEventListener('dblclick', function () {
       if (tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
-        pipes.push(pipeDraft);
-        pipeDraft = null;
-        var fpBtn = document.getElementById('d2-finish-pipe');
-        if (fpBtn) fpBtn.classList.add('hidden');
-        saveToCookie();
-        renderAll(false);
+        finishLoosePipeDraft();
       }
     });
 
@@ -3246,11 +4037,23 @@
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
+      if (selectedMeasureId && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey && tool !== 'measure' && tool !== 'move') {
+        selectedMeasureId = null;
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
+      }
       if (tool === 'pan' && (cameraMode === 'top' || cameraMode === 'side') && e.button === 0) {
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
       if ((tool === 'info' || tool === null) && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (showWater) {
+          var wClickHit = getHitOnGrid(e);
+          if (wClickHit && isInsideWater(wClickHit.world.x, wClickHit.world.z)) {
+            spawnWaterRipple(wClickHit.world.x, wClickHit.world.z, true);
+          }
+        }
         var iRect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((e.clientX - iRect.left) / iRect.width) * 2 - 1;
         mouse.y = -((e.clientY - iRect.top) / iRect.height) * 2 + 1;
@@ -3263,11 +4066,15 @@
             return;
           }
         }
-        var iTargets = (three.fixtureMeshes || []).concat(three.blockMeshes || []);
+        var iTargets = (three.fixtureMeshes || []).concat(three.stairMeshes || [], three.blockMeshes || []);
         var iHits = raycaster.intersectObjects(iTargets, false);
         for (var ihi = 0; ihi < iHits.length; ihi++) {
           var iud = iHits[ihi].object.userData || {};
-          if (iud.fixture && !showComponents) continue;
+          if ((iud.fixture || iud.stairModel) && !showComponents) continue;
+          if (iud.stairModel) {
+            showInspector({ fixture: 'stairs', model: iud.stairModel });
+            return;
+          }
           if (iud.cellKey && cells[iud.cellKey]) {
             showInspector(cells[iud.cellKey]);
             return;
@@ -3285,7 +4092,7 @@
         }
         return;
       }
-      var canGroundPlace = (EQUIP_META[tool] || tool === 'hatch') && cameraMode !== 'side';
+      var canGroundPlace = (EQUIP_META[tool] || tool === 'hatch' || tool === 'stairs' || tool === 'move' || tool === 'erase') && cameraMode !== 'side';
       if ((cameraMode !== 'top' && !(tool === 'measure' && cameraMode !== 'top') && !canGroundPlace) || e.button !== 0 || e.altKey) return;
       if (tool === 'pan') {
         showTooltipText(e, null);
@@ -3334,22 +4141,12 @@
             rebuildPreviewGroup();
             return;
           }
-          var hatchStart = findHatchNear(gHit.world, 0.55);
-          if (hatchStart) {
-            pipeDraft = {
-              id: 'p' + (pipeSeq++),
-              sourceKey: hatchStart.id,
-              sourceType: 'hatch',
-              pts: [{ x: hatchStart.x, y: 0.06, z: hatchStart.z }],
-              teeAt: null
-            };
-            var fpHatch = document.getElementById('d2-finish-pipe');
-            if (fpHatch) fpHatch.classList.remove('hidden');
-            rebuildPreviewGroup();
-            return;
-          }
-          var eqStart = findEquipNear(gHit.world, 0.55);
+          var eqStart = findEquipNear(gHit.world, 0.65);
           if (eqStart) {
+            if (eqStart.type === 'chlorinator') {
+              showToast('Slangar ansluts: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
+              return;
+            }
             var eqMeta = EQUIP_META[eqStart.type];
             pipeDraft = {
               id: 'p' + (pipeSeq++),
@@ -3371,7 +4168,7 @@
           var scKey = keyOf(pt.x, pt.y);
           var scCell = cells[scKey];
           if (!scCell || (scCell.fixture !== 'inlet' && scCell.fixture !== 'skimmer')) {
-            showTooltipText(e, 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Teknikrumskomponent för att dra 50 mm PEM-slang.');
+            showTooltipText(e, 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik för att dra 50 mm PEM-slang.');
             return;
           }
           for (var ep = 0; ep < pipes.length; ep++) {
@@ -3389,30 +4186,73 @@
           return;
         }
 
-        // Avsluta mot inspektionslucka (t.ex. från poolen till inspektionslucka)
-        var hatchEnd = findHatchNear(gHit.world, 0.55);
-        if (hatchEnd && hatchEnd.id !== pipeDraft.sourceKey) {
-          pushHistory();
-          pipeDraft.pts.push({ x: hatchEnd.x, y: 0.06, z: hatchEnd.z });
-          pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpHDone = document.getElementById('d2-finish-pipe');
-          if (fpHDone) fpHDone.classList.add('hidden');
-          saveToCookie();
-          renderAll(false);
-          return;
+        function isAllowedPipeConnection(srcT, dstT) {
+          var allowed = {
+            skimmer: ['pump'],
+            pump: ['skimmer', 'filter'],
+            filter: ['pump', 'heatpump'],
+            heatpump: ['filter', 'inlet', 'tee'],
+            inlet: ['inlet', 'tee', 'heatpump'],
+            tee: ['heatpump', 'inlet']
+          };
+          return Boolean(allowed[srcT] && allowed[srcT].indexOf(dstT) !== -1);
         }
 
-        // Avsluta mot befintlig teknikrumskomponent
-        var eqEnd = findEquipNear(gHit.world, 0.55);
+        // Avsluta mot befintlig poolteknik-komponent
+        var eqEnd = findEquipNear(gHit.world, 0.65);
         if (eqEnd && eqEnd.id !== pipeDraft.sourceKey) {
+          if (!isAllowedPipeConnection(pipeDraft.sourceType, eqEnd.type)) {
+            showToast('Otillåten koppling! Flödet ska gå: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
+            return;
+          }
           pushHistory();
           var endMeta = EQUIP_META[eqEnd.type];
+          pipeDraft.targetType = eqEnd.type;
           pipeDraft.pts.push({ x: eqEnd.x, y: endMeta ? endMeta.yPort : 0.25, z: eqEnd.z });
           pipes.push(pipeDraft);
           pipeDraft = null;
           var fpEqDone = document.getElementById('d2-finish-pipe');
           if (fpEqDone) fpEqDone.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+
+        // Avsluta mot Inlopp, Bräddavlopp eller T-koppling
+        var endKey = keyOf(pt.x, pt.y);
+        var endCell = cells[endKey];
+        if (endCell && (endCell.fixture === 'inlet' || endCell.fixture === 'skimmer') && endKey !== pipeDraft.sourceKey) {
+          if (!isAllowedPipeConnection(pipeDraft.sourceType, endCell.fixture)) {
+            showToast('Otillåten koppling! Flödet ska gå: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
+            return;
+          }
+          pushHistory();
+          var endCw = cellToWorld(pt.x, pt.y);
+          var endPortY = endCell.fixture === 'skimmer' ? (coursesNow - 0.5) * CELL_M : (coursesNow - 1.5) * CELL_M;
+          pipeDraft.targetType = endCell.fixture;
+          pipeDraft.pts.push({ x: endCw.x, y: endPortY, z: endCw.z });
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpCellDone = document.getElementById('d2-finish-pipe');
+          if (fpCellDone) fpCellDone.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+
+        var teeEnd = findTeeNear(gHit.world, 0.45);
+        if (teeEnd && !isAllowedPipeConnection(pipeDraft.sourceType, 'tee')) {
+          showToast('Otillåten koppling! Endast Värmepump eller Inlopp kan anslutas till T-koppling.', 'warn');
+          return;
+        }
+        if (teeEnd) {
+          pushHistory();
+          pipeDraft.targetType = 'tee';
+          pipeDraft.pts.push({ x: teeEnd.x, y: typeof teeEnd.y === 'number' ? teeEnd.y : 0.12, z: teeEnd.z });
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpTeeDone = document.getElementById('d2-finish-pipe');
+          if (fpTeeDone) fpTeeDone.classList.add('hidden');
           saveToCookie();
           renderAll(false);
           return;
@@ -3484,6 +4324,10 @@
             measureDrag = mpMove;
             return;
           }
+          selectedMeasureId = null;
+          rebuildMeasures3D();
+          rebuildPreviewGroup();
+          updateMeasureOverlay();
         }
         if (hasSelection()) {
           var selGroup = [];
@@ -3500,6 +4344,12 @@
         if (hatchMove) {
           pushHistory();
           dragState = { kind: 'hatch', hatch: hatchMove };
+          return;
+        }
+        var stMove = findStairNear(gHit.world, 1.35);
+        if (stMove) {
+          pushHistory();
+          dragState = { kind: 'stair', stair: stMove };
           return;
         }
         var eqMove = findEquipNear(gHit.world, 0.55);
@@ -3539,10 +4389,35 @@
         placeBlock(pt.x, pt.y, orientation);
         paintMode = { tool: 'block', lastKey: keyOf(pt.x, pt.y), singleCell: false };
       }
-      else if (tool === 'stairs') { pushHistory(); placeStairBlock(pt.x, pt.y); }
+      else if (tool === 'stairs') {
+        var stNew = snapStairToPoolWall(gHit.world.x, gHit.world.z, selectedModels.stairs || 'gaveltrappa');
+        if (!stNew) {
+          showToast('Trappan måste placeras mot en sluten innervägg i poolen.', 'warn');
+          return;
+        }
+        if (!showComponents) {
+          showComponents = true;
+          var cbComp = document.getElementById('d2-toggle-components');
+          if (cbComp) cbComp.checked = true;
+        }
+        pushHistory();
+        stNew.id = 'st' + (stairSeq++);
+        stairsItems.push(stNew);
+        saveToCookie();
+        renderAll(false);
+        showToast('Placerade trappa längs innervägg (' + (stNew.spanM ? stNew.spanM.toFixed(2).replace('.', ',') + ' m' : '') + ')');
+        return;
+      }
       else if (tool === 'erase') {
         pushHistory();
         paintMode = { tool: 'erase', lastKey: keyOf(pt.x, pt.y), singleCell: Boolean(e.ctrlKey || e.metaKey) };
+        var stDel = findStairNear(gHit.world, 1.35);
+        if (stDel) {
+          stairsItems = stairsItems.filter(function (ss) { return ss.id !== stDel.id; });
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
         var cellUnder = cells[keyOf(pt.x, pt.y)];
         if (!cellUnder) {
           var hatchDel = findHatchNear(gHit.world, 0.55);
@@ -3621,6 +4496,10 @@
       }
       if (measureDrag) {
         measureDrag = null;
+        selectedMeasureId = null;
+        rebuildMeasures3D();
+        rebuildPreviewGroup();
+        updateMeasureOverlay();
         saveToCookie();
         return;
       }
@@ -3649,7 +4528,7 @@
         rebuildPreviewGroup();
         return;
       }
-      if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'equip' || dragState.kind === 'hatch')) {
+      if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'equip' || dragState.kind === 'hatch' || dragState.kind === 'stair')) {
         dragState = null;
         saveToCookie();
         renderAll(false);
@@ -3703,6 +4582,10 @@
 
     // Klick/drag på måttbandsetiketter
     document.getElementById('d2-measure-overlay').addEventListener('pointerdown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.button === 0) {
+        startCtrlOrbit(e);
+        return;
+      }
       var mTarget = e.target && e.target.closest ? e.target.closest('[data-measure-id]') : null;
       if (!mTarget) return;
       e.stopPropagation();
@@ -3735,19 +4618,35 @@
         controls.target.lerpVectors(three.anim.fromTarget, three.anim.toTarget, ease);
         _tmpFromOff.subVectors(three.anim.fromPos, three.anim.fromTarget);
         _tmpToOff.subVectors(three.anim.toPos, three.anim.toTarget);
-        var fromLen = _tmpFromOff.length();
-        var toLen = _tmpToOff.length();
-        if (fromLen > 0.01 && toLen > 0.01 && Math.abs(fromLen - toLen) < Math.max(fromLen, toLen) * 0.25) {
-          _tmpCurOff.lerpVectors(_tmpFromOff, _tmpToOff, ease);
-          var targetLen = fromLen + (toLen - fromLen) * ease;
-          if (_tmpCurOff.length() > 0.001) _tmpCurOff.setLength(targetLen);
-          camera.position.copy(controls.target).add(_tmpCurOff);
-        } else {
-          camera.position.lerpVectors(three.anim.fromPos, three.anim.toPos, ease);
-        }
-        camera.fov = three.anim.fromFov + (three.anim.toFov - three.anim.fromFov) * ease;
+        var fromLen = _tmpFromOff.length() || 0.001;
+        var toLen = _tmpToOff.length() || 0.001;
+        var curFov = three.anim.fromFov + (three.anim.toFov - three.anim.fromFov) * ease;
+        var fromH = fromLen * Math.tan(THREE.MathUtils.degToRad(three.anim.fromFov / 2));
+        var toH = toLen * Math.tan(THREE.MathUtils.degToRad(three.anim.toFov / 2));
+        var curH = fromH + (toH - fromH) * ease;
+        var curDist = curH / Math.max(0.0001, Math.tan(THREE.MathUtils.degToRad(curFov / 2)));
+
+        var fromTheta = Math.atan2(_tmpFromOff.x, _tmpFromOff.z);
+        var toTheta = Math.atan2(_tmpToOff.x, _tmpToOff.z);
+        var dTheta = ((toTheta - fromTheta + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        var curTheta = fromTheta + dTheta * ease;
+
+        var fromPhi = Math.acos(THREE.MathUtils.clamp(_tmpFromOff.y / fromLen, -1, 1));
+        var toPhi = Math.acos(THREE.MathUtils.clamp(_tmpToOff.y / toLen, -1, 1));
+        var curPhi = fromPhi + (toPhi - fromPhi) * ease;
+        var sinPhi = Math.sin(curPhi);
+
+        camera.position.set(
+          controls.target.x + curDist * sinPhi * Math.sin(curTheta),
+          controls.target.y + curDist * Math.cos(curPhi),
+          controls.target.z + curDist * sinPhi * Math.cos(curTheta)
+        );
+        camera.fov = curFov;
         camera.updateProjectionMatrix();
-        if (t >= 1) three.anim = null;
+        if (t >= 1) {
+          three.anim = null;
+          if (hasActiveDrawing) saveToCookie(false);
+        }
         needsRender = true;
         needsMeasureProj = true;
       }
@@ -3766,6 +4665,92 @@
           }
         }
         needsRender = true;
+      }
+
+      // Vattenyta: cirklar, plask & flöden från inlopp / bräddavlopp (Zero-GC pool)
+      if (showWater && three.waterSurfaceBounds && three.flowFixtures && now - lastFlowRippleAt > 650) {
+        lastFlowRippleAt = now;
+        for (var fki = 0; fki < three.flowFixtures.length; fki++) {
+          var ff = three.flowFixtures[fki];
+          var offs = [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]];
+          for (var oi = 0; oi < 4; oi++) {
+            var tx = ff.x + offs[oi][0], tz = ff.z + offs[oi][1];
+            if (isInsideWater(tx, tz)) {
+              spawnWaterRipple(tx, tz, false);
+              break;
+            }
+          }
+        }
+      }
+      if (three.ripplePoolReady) {
+        var anyRipActive = false;
+        for (var rpi = 0; rpi < three.rippleRings.length; rpi++) {
+          var rr = three.rippleRings[rpi];
+          if (!rr.active) continue;
+          anyRipActive = true;
+          if (now < rr.startTime) { rr.mesh.visible = false; continue; }
+          var wt = Math.min(1, (now - rr.startTime) / rr.duration);
+          var rScale = 1 + wt * rr.maxScale;
+          rr.mesh.scale.set(rScale, 1, rScale);
+          rr.mat.opacity = (1 - wt) * 0.75;
+          rr.mesh.visible = true;
+          if (wt >= 1) { rr.active = false; rr.mesh.visible = false; }
+        }
+        for (var dpi = 0; dpi < three.rippleDrops.length; dpi++) {
+          var dd = three.rippleDrops[dpi];
+          if (!dd.active) continue;
+          anyRipActive = true;
+          var dt = Math.min(1, (now - dd.startTime) / dd.duration);
+          dd.mesh.position.set(dd.ox + dd.vx * dt, dd.oy + Math.sin(dt * Math.PI) * 0.16, dd.oz + dd.vz * dt);
+          dd.mat.opacity = 1 - dt;
+          if (dt >= 1) { dd.active = false; dd.mesh.visible = false; }
+        }
+        if (anyRipActive) needsRender = true;
+      }
+
+      // Animerade rörflöden (vittonade vattendrag med jämnt avstånd & korrekt flödesriktning, Zero-GC)
+      if (!three.flowBeadGroup) {
+        three.flowBeadGroup = new THREE.Group();
+        three.effectGroup.add(three.flowBeadGroup);
+        three.flowDashGeo = new THREE.CylinderGeometry(0.043, 0.043, 0.14, 10);
+        three.flowDashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+        three._tmpFlowPt = new THREE.Vector3();
+        three._tmpFlowTan = new THREE.Vector3();
+        three._tmpFlowUp = new THREE.Vector3(0, 1, 0);
+        three._tmpFlowQuat = new THREE.Quaternion();
+      }
+      if (showAnimations && three.pipeCurves && three.pipeCurves.length > 0) {
+        var STEP_M = 0.45;
+        var offsetM = (now * 0.00075) % STEP_M;
+        var bIdx = 0;
+        for (var pci = 0; pci < three.pipeCurves.length; pci++) {
+          var pcObj = three.pipeCurves[pci];
+          var segCount = Math.max(1, Math.floor(pcObj.len / STEP_M) + 1);
+          for (var bi = 0; bi < segCount; bi++) {
+            var u = (offsetM + bi * STEP_M) / pcObj.len;
+            if (u < 0.02 || u > 0.98) continue;
+            if (pcObj.flowDir < 0) u = 1 - u;
+            pcObj.curve.getPointAt(u, three._tmpFlowPt);
+            pcObj.curve.getTangentAt(u, three._tmpFlowTan);
+            if (pcObj.flowDir < 0) three._tmpFlowTan.negate();
+            three._tmpFlowQuat.setFromUnitVectors(three._tmpFlowUp, three._tmpFlowTan);
+            if (bIdx >= three.flowBeadGroup.children.length) {
+              three.flowBeadGroup.add(new THREE.Mesh(three.flowDashGeo, three.flowDashMat));
+            }
+            var dash = three.flowBeadGroup.children[bIdx++];
+            dash.position.copy(three._tmpFlowPt);
+            dash.quaternion.copy(three._tmpFlowQuat);
+            dash.visible = true;
+          }
+        }
+        for (var hi = bIdx; hi < three.flowBeadGroup.children.length; hi++) {
+          three.flowBeadGroup.children[hi].visible = false;
+        }
+        needsRender = true;
+      } else if (three.flowBeadGroup && three.flowBeadGroup.children.length > 0) {
+        for (var hOff = 0; hOff < three.flowBeadGroup.children.length; hOff++) {
+          three.flowBeadGroup.children[hOff].visible = false;
+        }
       }
       if (controls && controls.update()) {
         needsRender = true;
@@ -4058,10 +5043,10 @@
     if (!meta) return null;
     var mode = actionType || 'info';
     if (mode !== 'info') {
-      var actMsg = mode === 'delete' ? 'Klicka för att radera från teknikrum' : mode === 'move' ? 'Dra för att flytta' : 'Klicka för att placera på marken';
-      return buildTooltipPayload('Teknikrum', meta.label, [actMsg], equipType, '', mode);
+      var actMsg = mode === 'delete' ? 'Klicka för att radera från poolteknik' : mode === 'move' ? 'Dra för att flytta' : 'Klicka för att placera på marken';
+      return buildTooltipPayload('Poolteknik', meta.label, [actMsg], equipType, '', mode);
     }
-    return buildTooltipPayload('Teknikrum', meta.label, [
+    return buildTooltipPayload('Poolteknik', meta.label, [
       'Montering: Markplan i anslutning till pool',
       'Anslutning: 50 mm PEM-/PVC-slang'
     ], equipType, buildComponentDiagramSvg(equipType), 'info');
@@ -4086,7 +5071,7 @@
       return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [actMsg], 'pipe', '', mode);
     }
     return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [
-      'Montering: Schakt/mark mellan komponent och teknikrum',
+      'Montering: Schakt/mark mellan komponent och poolteknik',
       'Dimension: 50 mm flexibel poolslang'
     ], 'pipe', buildComponentDiagramSvg('pipe'), 'info');
   }
@@ -4107,7 +5092,7 @@
       '<path d="M22 20 H66 M22 48 H66 M66 20 V48 M66 34 H104" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<circle cx="66" cy="34" r="6" fill="#0f62fe"/>' +
       '<text x="118" y="28" font-size="9" font-weight="700" fill="#162e51">T-koppling Ø50 mm (2-in-1-ut)</text>' +
-      '<text x="118" y="43" font-size="8.5" fill="#475569">2 inlopp in → 1 utgående slang till värmepump/teknikrum</text>' +
+      '<text x="118" y="43" font-size="8.5" fill="#475569">2 inlopp in → 1 utgående slang till värmepump/poolteknik</text>' +
       '</svg></div>';
     return buildTooltipPayload('T-koppling', '50 mm (2-in-1-ut)', [
       'Funktion: Kopplar samman två 50 mm inloppsslangar till en gemensam utgående slang',
@@ -4147,10 +5132,10 @@
     }
     if (tool === 'pipe') {
       if (!showComponents) return null;
-      return buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [pipeDraft ? 'Klicka ut nästa slangsväng (dubbelklick / Enter avslutar)' : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Teknikrum'], 'pipe', '', 'place');
+      return buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [pipeDraft ? 'Klicka ut nästa slangsväng (dubbelklick / Enter avslutar)' : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik'], 'pipe', '', 'place');
     }
     if (tool === 'hatch') return showComponents ? buildTooltipPayload('Komponent', 'Inspektionslucka', ['Klicka för att placera inspektionslucka (4×4 celler)'], 'hatch', '', 'place') : null;
-    if (EQUIP_META[tool]) return showTechRoom ? buildTooltipPayload('Teknikrum', EQUIP_META[tool].label, ['Klicka för att placera på marken'], tool, '', 'place') : null;
+    if (EQUIP_META[tool]) return showTechRoom ? buildTooltipPayload('Poolteknik', EQUIP_META[tool].label, ['Klicka för att placera på marken'], tool, '', 'place') : null;
     if (tool === 'block') {
       return buildTooltipPayload('Poolblock', orientation === 'h' ? '4×1 celler (1 000 × 250 mm)' : '1×4 celler (250 × 1 000 mm)', ['Klicka för att placera poolblock'], 'block', '', 'place');
     }
@@ -4280,8 +5265,9 @@
 
   function syncOrbitMouseButtons() {
     if (!three.initialized || !three.controls || !window.THREE) return;
+    var leftRotatesIn3D = (tool === 'info' || tool === null || tool === 'pan' || tool === 'select');
     if (cameraMode === '3d') {
-      three.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      three.controls.mouseButtons.LEFT = leftRotatesIn3D ? THREE.MOUSE.ROTATE : null;
     } else if ((cameraMode === 'top' || cameraMode === 'side') && tool === 'pan') {
       three.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
     } else {
@@ -4369,8 +5355,7 @@
       var activeBtn = document.querySelector('[data-tool="' + targetTool + '"]');
       var arrowLeft = activeBtn ? (activeBtn.offsetLeft + activeBtn.offsetWidth / 2) : 24;
 
-      picker.innerHTML = '<span id="d2-model-arrow" style="position:absolute;top:-9px;left:' + arrowLeft + 'px;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:8px solid ' + accent + ';transform:translateX(-50%);" aria-hidden="true"></span>' +
-        '<span class="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-700 mr-1">Modell:</span>';
+      picker.innerHTML = '<span id="d2-model-arrow" style="position:absolute;top:-9px;left:' + arrowLeft + 'px;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:8px solid ' + accent + ';transform:translateX(-50%);" aria-hidden="true"></span>';
       for (var i = 0; i < modelKeys.length; i++) {
         (function (mId) {
           var mObj = cat.models[mId];
@@ -4378,7 +5363,7 @@
           var b = document.createElement('button');
           b.type = 'button';
           b.textContent = mObj.name;
-          b.className = 'aipool-ripple ' + (isSel ? 'aipool-model-active ' : 'aipool-ripple--dark ') + 'px-2.5 py-1 text-[11px] font-bold rounded border transition-colors';
+          b.className = 'aipool-ripple ' + (isSel ? 'aipool-model-active ' : 'aipool-ripple--dark ') + 'w-full text-left px-2.5 py-1.5 text-[11px] font-bold rounded border transition-colors';
           if (isSel) {
             b.style.backgroundColor = accent;
             b.style.borderColor = accent;
@@ -4475,16 +5460,46 @@
     three.controls.enableDamping = false;
     three.controls.update();
     three.controls.enableDamping = prevDamp;
+    cameraYawRad = getCurrentCameraAzimuth();
     updateDimOverlay();
     rebuildMeasures3D();
     rebuildPreviewGroup();
     updateMeasureOverlay();
+    saveToCookie(false);
+  }
+
+  function applyPendingCamPose() {
+    if (!pendingCamPose || !three.initialized || !three.camera || !three.controls) return false;
+    three.camera.position.set(pendingCamPose.pos[0], pendingCamPose.pos[1], pendingCamPose.pos[2]);
+    three.controls.target.set(pendingCamPose.target[0], pendingCamPose.target[1], pendingCamPose.target[2]);
+    var prevInitDamp = three.controls.enableDamping;
+    three.controls.enableDamping = false;
+    three.controls.update();
+    three.controls.enableDamping = prevInitDamp;
+    cameraYawRad = getCurrentCameraAzimuth();
+    pendingCamPose = null;
+    requestRender();
+    needsMeasureProj = true;
+    updateMeasureOverlay();
+    return true;
   }
 
   function setCameraMode(mode, instant) {
+    var prevMode = cameraMode;
+    if (three.initialized && three.camera && three.controls) {
+      cameraYawRad = getCurrentCameraAzimuth();
+    }
+    if (mode === 'side' && prevMode !== 'side') {
+      var normYaw = ((cameraYawRad % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+      sideIndex = ((Math.round(normYaw / (Math.PI / 2)) % 4) + 4) % 4;
+      cameraYawRad = sideIndex * (Math.PI / 2);
+    }
     cameraMode = mode;
     syncCameraButtons();
-    animateToMode(cameraMode, Boolean(instant));
+    if (mode === 'side' && prevMode !== 'side') {
+      rebuildWorldGroup(false);
+    }
+    animateToMode(cameraMode, Boolean(instant), true);
     updateDimOverlay();
     rebuildMeasures3D();
     rebuildPreviewGroup();
@@ -4517,19 +5532,88 @@
     modal.classList.remove('hidden');
   }
 
+  function getRecentPoolOrder() {
+    try {
+      var raw = localStorage.getItem('aipool_recent_pools_v1');
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function recordRecentPool(name) {
+    if (!name) return;
+    var arr = getRecentPoolOrder().filter(function (n) { return n !== name; });
+    arr.unshift(name);
+    if (arr.length > 12) arr.length = 12;
+    try { localStorage.setItem('aipool_recent_pools_v1', JSON.stringify(arr)); } catch (e) {}
+  }
+
   function refreshSavedPoolsDropdown() {
     var listEl = document.getElementById('d2-saved-list');
-    if (!listEl || !window.AIPoolCookies) return;
+    var recentEl = document.getElementById('d2-recent-pools');
+    if (!window.AIPoolCookies) return;
     var list = window.AIPoolCookies.getSavedPools();
+
+    if (recentEl) {
+      recentEl.innerHTML = '';
+      if (list.length === 0) {
+        recentEl.innerHTML = '<div class="text-xs text-slate-500 italic py-2">Inga sparade pooler ännu.</div>';
+      } else {
+        var order = getRecentPoolOrder();
+        var sorted = list.slice().sort(function (a, b) {
+          var ia = order.indexOf(a.name);
+          var ib = order.indexOf(b.name);
+          if (ia !== -1 && ib !== -1) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
+        var top3 = sorted.slice(0, 3);
+        for (var ri = 0; ri < top3.length; ri++) {
+          (function (rItem) {
+            var rCells = (rItem.data && Array.isArray(rItem.data.c)) ? rItem.data.c : [];
+            var rDim = 'Sparad ritning';
+            if (rCells.length > 0) {
+              var rMinX = Infinity, rMaxX = -Infinity, rMinY = Infinity, rMaxY = -Infinity;
+              for (var rci = 0; rci < rCells.length; rci++) {
+                var rcx = rCells[rci][0], rcy = rCells[rci][1];
+                if (rcx < rMinX) rMinX = rcx;
+                if (rcx > rMaxX) rMaxX = rcx;
+                if (rcy < rMinY) rMinY = rcy;
+                if (rcy > rMaxY) rMaxY = rcy;
+              }
+              var rLm = ((rMaxX - rMinX + 1) * 0.25).toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+              var rWm = ((rMaxY - rMinY + 1) * 0.25).toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+              rDim = rLm + ' × ' + rWm + ' m';
+            }
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            var rRowBg = (ri % 2 === 0) ? 'bg-white' : 'bg-slate-50';
+            btn.className = 'aipool-ripple aipool-ripple--dark w-full flex items-center justify-between gap-2 px-3 py-2 text-left border border-slate-300 rounded ' + rRowBg + ' hover:border-[#0f62fe] hover:bg-[#e5effd] transition-colors cursor-pointer';
+            btn.innerHTML = '<span class="text-sm font-bold text-[#162e51] truncate">' + escapeHtml(rItem.name) + '</span>' +
+              '<span class="font-mono text-xs text-slate-500 shrink-0">' + escapeHtml(rDim) + ' →</span>';
+            btn.addEventListener('click', function () {
+              if (typeof window.__d2PerformLoadPool === 'function') window.__d2PerformLoadPool(rItem.name);
+            });
+            recentEl.appendChild(btn);
+          })(top3[ri]);
+        }
+      }
+    }
+
+    if (!listEl) return;
     listEl.innerHTML = '';
     if (list.length === 0) {
       listEl.innerHTML = '<div class="py-6 text-center text-sm text-slate-500">Inga sparade pooler ännu.</div>';
       return;
     }
     for (var i = 0; i < list.length; i++) {
-      (function (item) {
+      (function (item, idx) {
         var row = document.createElement('div');
-        row.className = 'py-2.5 flex flex-wrap items-center justify-between gap-2';
+        var zebraCls = (idx % 2 === 0) ? 'bg-white' : 'bg-slate-50';
+        row.className = 'aipool-ripple aipool-ripple--dark px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer ' + zebraCls + ' hover:bg-[#e5effd] transition-colors';
         var cellsArr = (item.data && Array.isArray(item.data.c)) ? item.data.c : [];
         var hVal = (item.data && item.data.h) ? String(item.data.h).replace('.', ',') : '1,5';
         var dimText = 'Tom ritning';
@@ -4549,43 +5633,51 @@
         var info = document.createElement('div');
         info.innerHTML = '<div class="text-sm font-bold text-[#162e51]">' + escapeHtml(item.name) + '</div>' +
           '<div class="text-xs text-slate-500">' + escapeHtml(dimText) + ' · Höjd ' + escapeHtml(hVal) + ' m</div>';
-        var btns = document.createElement('div');
-        btns.className = 'flex items-center gap-1.5';
-        var loadB = document.createElement('button');
-        loadB.type = 'button';
-        loadB.textContent = 'Ladda';
-        loadB.className = 'px-3 py-1.5 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]';
-        loadB.addEventListener('click', function () {
+        row.addEventListener('click', function () {
           document.getElementById('d2-load-modal').classList.add('hidden');
-          confirmLeaveTempIfNeeded(function () {
+          var doLoad = function () {
             if (typeof window.__d2PerformLoadPool === 'function') window.__d2PerformLoadPool(item.name);
-          });
+          };
+          if (typeof window.__d2ConfirmLeaveTemp === 'function') window.__d2ConfirmLeaveTemp(doLoad);
+          else doLoad();
         });
         var delB = document.createElement('button');
         delB.type = 'button';
-        delB.textContent = 'Radera';
-        delB.className = 'px-3 py-1.5 text-xs font-bold border border-red-600 text-red-700 bg-white rounded hover:bg-red-50';
-        delB.addEventListener('click', function () {
-          showConfirmModal('Radera sparad pool', 'Vill du radera pool "' + item.name + '"?', [
-            { label: 'Nej' },
-            {
-              label: 'Ja, radera',
-              cls: 'px-4 py-2 text-xs font-bold bg-red-600 text-white rounded hover:bg-red-700',
-              onClick: function () {
-                window.AIPoolCookies.deleteNamedPool(item.name);
-                if (loadedPoolName === item.name) { loadedPoolName = null; isPoolDirty = false; isTempModified = true; syncAppUI(); }
-                refreshSavedPoolsDropdown();
-                showToast('Raderade: ' + item.name, 'warn');
-              }
-            }
-          ]);
+        delB.title = 'Radera';
+        delB.setAttribute('aria-label', 'Radera ' + item.name);
+        var defaultDelCls = 'aipool-ripple aipool-ripple--dark p-2 m-0.5 border-0 bg-transparent text-slate-400 hover:text-red-600 rounded shrink-0 transition-colors';
+        var defaultDelSvg = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>';
+        delB.className = defaultDelCls;
+        delB.innerHTML = defaultDelSvg;
+        var isConfirmingDelete = false;
+        function resetDeleteState() {
+          if (!isConfirmingDelete) return;
+          isConfirmingDelete = false;
+          row.classList.remove('bg-red-100');
+          row.classList.add(zebraCls, 'hover:bg-[#e5effd]');
+          delB.className = defaultDelCls;
+          delB.innerHTML = defaultDelSvg;
+        }
+        delB.addEventListener('mouseleave', resetDeleteState);
+        delB.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (!isConfirmingDelete) {
+            isConfirmingDelete = true;
+            row.classList.remove('bg-white', 'bg-slate-50', 'hover:bg-[#e5effd]');
+            row.classList.add('bg-red-100');
+            delB.className = 'aipool-ripple px-3 py-1.5 m-0.5 text-xs font-bold bg-red-600 text-white border border-red-700 rounded hover:bg-red-700 shrink-0 transition-colors';
+            delB.textContent = 'Radera pool?';
+            return;
+          }
+          window.AIPoolCookies.deleteNamedPool(item.name);
+          if (loadedPoolName === item.name) { loadedPoolName = null; isPoolDirty = false; isTempModified = true; syncAppUI(); }
+          refreshSavedPoolsDropdown();
+          showToast('Raderade: ' + item.name, 'warn');
         });
-        btns.appendChild(loadB);
-        btns.appendChild(delB);
         row.appendChild(info);
-        row.appendChild(btns);
+        row.appendChild(delB);
         listEl.appendChild(row);
-      })(list[i]);
+      })(list[i], i);
     }
   }
 
@@ -4598,18 +5690,7 @@
       resizeThreeScene();
       renderAll(true);
       animateToMode(cameraMode, true);
-      if (pendingCamPose && three.initialized && three.camera && three.controls) {
-        three.camera.position.set(pendingCamPose.pos[0], pendingCamPose.pos[1], pendingCamPose.pos[2]);
-        three.controls.target.set(pendingCamPose.target[0], pendingCamPose.target[1], pendingCamPose.target[2]);
-        var prevInitDamp = three.controls.enableDamping;
-        three.controls.enableDamping = false;
-        three.controls.update();
-        three.controls.enableDamping = prevInitDamp;
-        pendingCamPose = null;
-        requestRender();
-        needsMeasureProj = true;
-        updateMeasureOverlay();
-      }
+      applyPendingCamPose();
     } else {
       hasActiveDrawing = false;
       isTempModified = false;
@@ -4703,12 +5784,19 @@
       }
       if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
         e.preventDefault();
-        pipes.push(pipeDraft);
-        pipeDraft = null;
-        var fpEnter = document.getElementById('d2-finish-pipe');
-        if (fpEnter) fpEnter.classList.add('hidden');
-        saveToCookie();
-        renderAll(false);
+        if (pipeDraft.sourceType === 'filter') {
+          pipeDraft.isBackwash = true;
+          pipeDraft.targetType = 'backwash';
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          var fpEnter = document.getElementById('d2-finish-pipe');
+          if (fpEnter) fpEnter.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          showToast('Backspolningsslang (WASTE) tillagd');
+        } else {
+          showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
+        }
         return;
       }
       if (e.key === 'Escape' && pipeDraft) {
@@ -4747,11 +5835,18 @@
 
     document.getElementById('d2-finish-pipe').addEventListener('click', function () {
       if (pipeDraft && pipeDraft.pts.length >= 2) {
-        pipes.push(pipeDraft);
-        pipeDraft = null;
-        this.classList.add('hidden');
-        saveToCookie();
-        renderAll(false);
+        if (pipeDraft.sourceType === 'filter') {
+          pipeDraft.isBackwash = true;
+          pipeDraft.targetType = 'backwash';
+          pipes.push(pipeDraft);
+          pipeDraft = null;
+          this.classList.add('hidden');
+          saveToCookie();
+          renderAll(false);
+          showToast('Backspolningsslang (WASTE) tillagd');
+        } else {
+          showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
+        }
       }
     });
 
@@ -4811,6 +5906,7 @@
       }
       onProceed();
     }
+    window.__d2ConfirmLeaveTemp = confirmLeaveTempIfNeeded;
 
     function resetToStartScreen() {
       cells = {};
@@ -4818,6 +5914,7 @@
       pipes = [];
       equip = [];
       hatches = [];
+      stairsItems = [];
       measurements = [];
       pipeDraft = null;
       measureDraft = null;
@@ -4890,6 +5987,7 @@
       pipes = [];
       equip = [];
       hatches = [];
+      stairsItems = [];
       measurements = [];
       pipeDraft = null;
       loadedPoolName = null;
@@ -4971,6 +6069,36 @@
       rebuildWorldGroup(false);
     });
 
+    var waterToggle = document.getElementById('d2-toggle-water');
+    if (waterToggle) {
+      waterToggle.addEventListener('change', function () {
+        showWater = this.checked;
+        saveToCookie(false);
+        rebuildWorldGroup(false);
+      });
+    }
+
+    var animToggle = document.getElementById('d2-toggle-animations');
+    function syncAnimButton() {
+      if (!animToggle) return;
+      applyBtnStyle(animToggle, showAnimations, '#0f62fe');
+      animToggle.setAttribute('aria-pressed', showAnimations ? 'true' : 'false');
+      animToggle.setAttribute('data-tooltip', showAnimations ? 'Stoppa animation' : 'Animera');
+      animToggle.innerHTML = showAnimations
+        ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>'
+        : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+    }
+    syncAnimButton();
+    if (animToggle) {
+      animToggle.addEventListener('click', function () {
+        showAnimations = !showAnimations;
+        syncAnimButton();
+        saveToCookie(false);
+        rebuildPipesOnly(false);
+        requestRender();
+      });
+    }
+
     document.getElementById('d2-toggle-measures').addEventListener('change', function () {
       showMeasures = this.checked;
       saveToCookie(false);
@@ -4982,19 +6110,22 @@
     var sideRotBtn = document.getElementById('d2-side-rotate');
     sideRotBtn.addEventListener('click', function () {
       if (cameraMode === 'top') {
-        topYawIndex = (topYawIndex + 1) % 4;
-        animateToMode('top', false);
+        cameraYawRad = getCurrentCameraAzimuth() + (Math.PI / 2);
+        topYawIndex = ((Math.round(cameraYawRad / (Math.PI / 2)) % 4) + 4) % 4;
+        animateToMode('top', false, true);
         updateMeasureOverlay();
       } else if (cameraMode === 'side') {
         sideIndex = (sideIndex + 1) % 4;
+        cameraYawRad = sideIndex * (Math.PI / 2);
         rebuildWorldGroup(false);
-        animateToMode('side', false);
+        animateToMode('side', false, true);
         rebuildMeasures3D();
         rebuildPreviewGroup();
         updateMeasureOverlay();
       } else if (cameraMode === '3d') {
-        perspectiveYawIndex = (perspectiveYawIndex + 1) % 4;
-        animateToMode('3d', false);
+        cameraYawRad = getCurrentCameraAzimuth() + (Math.PI / 2);
+        perspectiveYawIndex = ((Math.round((cameraYawRad - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4;
+        animateToMode('3d', false, true);
         updateMeasureOverlay();
       }
       saveToCookie(false);
@@ -5006,8 +6137,9 @@
         topYawIndex = 0;
         sideIndex = 0;
         perspectiveYawIndex = 0;
+        cameraYawRad = (cameraMode === '3d') ? (Math.PI / 4) : 0;
         if (cameraMode === 'side') rebuildWorldGroup(false);
-        animateToMode(cameraMode, false);
+        animateToMode(cameraMode, false, false);
         rebuildMeasures3D();
         rebuildPreviewGroup();
         updateMeasureOverlay();
@@ -5015,19 +6147,17 @@
       });
     }
 
-    var resetCamBtn = document.getElementById('d2-reset-camera');
-    if (resetCamBtn) {
-      resetCamBtn.addEventListener('click', function () {
-        topYawIndex = 0;
-        sideIndex = 0;
-        perspectiveYawIndex = 0;
-        if (cameraMode === 'side') rebuildWorldGroup(false);
-        animateToMode(cameraMode, false);
-        rebuildMeasures3D();
-        rebuildPreviewGroup();
-        updateMeasureOverlay();
-      });
-    }
+    window.addEventListener('pagehide', function () {
+      if (!hasActiveDrawing || !three.initialized) return;
+      if (three.anim && three.camera && three.controls) {
+        three.camera.position.copy(three.anim.toPos);
+        three.controls.target.copy(three.anim.toTarget);
+        three.camera.fov = three.anim.toFov;
+        three.camera.updateProjectionMatrix();
+        three.anim = null;
+      }
+      saveToCookie(false);
+    });
 
     var camBtns = document.querySelectorAll('#d2-camera-bar button[data-camera]');
     for (var cIdx = 0; cIdx < camBtns.length; cIdx++) {
@@ -5072,25 +6202,44 @@
     function performLoadPool(selName) {
       var statusEl = document.getElementById('d2-save-status');
       if (statusEl) statusEl.textContent = '';
-      var list = window.AIPoolCookies.getSavedPools();
+      var list = window.AIPoolCookies ? window.AIPoolCookies.getSavedPools() : [];
+      var found = false;
       for (var i = 0; i < list.length; i++) {
         if (list[i].name === selName) {
-          applyDrawingData(list[i].data);
-          loadedPoolName = selName;
-          isPoolDirty = false;
-          isTempModified = false;
-          hasActiveDrawing = true;
-          activePreset = null;
-          document.getElementById('d2-custom-toggle').textContent = 'Egen';
-          syncPresetButtons();
-          syncAppUI();
-          saveToCookie(false);
-          renderAll(true);
-          animateToMode(cameraMode, false);
-          document.getElementById('d2-save-name').value = selName;
-          showToast('Laddade: ' + selName);
+          found = true;
+          try {
+            var ok = applyDrawingData(list[i].data);
+            if (!ok) {
+              showToast('Kunde inte ladda "' + selName + '": ogiltig ritningsdata.', 'error');
+              return;
+            }
+            loadedPoolName = selName;
+            recordRecentPool(selName);
+            refreshSavedPoolsDropdown();
+            isPoolDirty = false;
+            isTempModified = false;
+            hasActiveDrawing = true;
+            activePreset = null;
+            var customBtn = document.getElementById('d2-custom-toggle');
+            if (customBtn) customBtn.textContent = 'Egen';
+            syncPresetButtons();
+            syncAppUI();
+            renderAll(true);
+            animateToMode(cameraMode, true);
+            applyPendingCamPose();
+            saveToCookie(false);
+            var saveNameEl = document.getElementById('d2-save-name');
+            if (saveNameEl) saveNameEl.value = selName;
+            showToast('Laddade: ' + selName);
+          } catch (err) {
+            console.error('performLoadPool failed:', err);
+            showToast('Fel vid laddning av "' + selName + '".', 'error');
+          }
           break;
         }
+      }
+      if (!found) {
+        showToast('Hittade inte sparad pool "' + selName + '".', 'warn');
       }
     }
     window.__d2PerformLoadPool = performLoadPool;
@@ -5131,10 +6280,20 @@
     }
 
     var loadModal = document.getElementById('d2-load-modal');
-    document.getElementById('d2-open-load-modal-btn').addEventListener('click', function () {
-      refreshSavedPoolsDropdown();
-      if (loadModal) loadModal.classList.remove('hidden');
-    });
+    var openLoadBtn = document.getElementById('d2-open-load-modal-btn');
+    if (openLoadBtn) {
+      openLoadBtn.addEventListener('click', function () {
+        refreshSavedPoolsDropdown();
+        if (loadModal) loadModal.classList.remove('hidden');
+      });
+    }
+    var startLoadBtn = document.getElementById('d2-start-load-btn');
+    if (startLoadBtn) {
+      startLoadBtn.addEventListener('click', function () {
+        refreshSavedPoolsDropdown();
+        if (loadModal) loadModal.classList.remove('hidden');
+      });
+    }
     document.getElementById('d2-load-modal-close').addEventListener('click', function () {
       if (loadModal) loadModal.classList.add('hidden');
     });
