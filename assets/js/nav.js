@@ -23,14 +23,29 @@
     if (p.indexOf('/tools/chemistry-room.html') !== -1) return 'tool-chemistry';
     if (p.indexOf('/knowledge-check.html') !== -1) return 'knowledge-check';
     if (p.indexOf('/knowledge-base.html') !== -1) return 'knowledge-base';
+    if (p.indexOf('/settings.html') !== -1) return 'settings';
     return 'index';
+  }
+
+  // Zero-GC pooled ripple effect (reuses pre-allocated DOM spans)
+  var ripplePool = [];
+  var rippleCursor = 0;
+  function getPooledRipple() {
+    if (ripplePool.length < 6) {
+      var sp = document.createElement('span');
+      sp.className = 'aipool-ripple-circle';
+      ripplePool.push(sp);
+      return sp;
+    }
+    var reused = ripplePool[rippleCursor];
+    rippleCursor = (rippleCursor + 1) % ripplePool.length;
+    return reused;
   }
 
   function triggerCircleRipple(el, evt) {
     var rect = el.getBoundingClientRect();
     var size = Math.max(rect.width, rect.height, 44);
-    var circle = document.createElement('span');
-    circle.className = 'aipool-ripple-circle';
+    var circle = getPooledRipple();
     circle.style.width = size + 'px';
     circle.style.height = size + 'px';
 
@@ -39,10 +54,10 @@
     circle.style.left = (cx - size / 2) + 'px';
     circle.style.top = (cy - size / 2) + 'px';
 
+    circle.style.animation = 'none';
     el.appendChild(circle);
-    setTimeout(function () {
-      if (circle.parentNode) circle.parentNode.removeChild(circle);
-    }, 550);
+    void circle.offsetWidth;
+    circle.style.animation = '';
   }
 
   function attachRippleAll() {
@@ -95,7 +110,7 @@
         if (results.length < 9) {
           results.push({
             title: qItem.question.slice(0, 72) + (qItem.question.length > 72 ? '…' : ''),
-            sub: 'Kunskapskontroll · ' + qItem.category + ' (' + qItem.difficulty + ')',
+            sub: 'Quiz · ' + qItem.category + ' (' + qItem.difficulty + ')',
             url: base + 'knowledge-check.html?q=' + encodeURIComponent(query.trim())
           });
         }
@@ -103,7 +118,7 @@
     }
     if (quizHits > 0) {
       results.push({
-        title: 'Visa alla ' + quizHits + ' träffar i Kunskapskontroll →',
+        title: 'Visa alla ' + quizHits + ' träffar i Quiz →',
         sub: 'Sökning: "' + query.trim() + '"',
         url: base + 'knowledge-check.html?q=' + encodeURIComponent(query.trim())
       });
@@ -122,6 +137,7 @@
     var isTools = route === 'tool-designer' || route === 'tool-chemistry';
     var isKnowledge = route === 'knowledge-check';
     var isKnowledgeBase = route === 'knowledge-base';
+    var isSettings = route === 'settings';
 
     var nav = document.createElement('nav');
     nav.id = 'aipool-topnav';
@@ -186,22 +202,35 @@
             '</div>' +
           '</li>' +
 
-          '<li><a href="' + base + 'knowledge-base.html" class="' + linkCls(isKnowledgeBase, 'handbook') + '"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Kunskapsbank</a></li>' +
-
-          '<li>' +
-            '<a href="' + base + 'knowledge-check.html" class="' + linkCls(isKnowledge, 'knowledge') + ' relative pb-2.5"' + (isKnowledge ? ' aria-current="page"' : '') + '>' +
-              '<span id="aipool-kc-label">Kunskapskontroll (0%)</span>' +
+          '<li class="aipool-dropdown relative">' +
+            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isKnowledge || isKnowledgeBase, 'knowledge') + ' w-full lg:w-auto justify-between relative pb-2.5" aria-expanded="false">' +
+              '<span>Kunskap</span><span class="text-xs opacity-80">▾</span>' +
               '<span class="absolute left-2 right-2 bottom-1 h-1 bg-white/25 rounded-full overflow-hidden" aria-hidden="true">' +
                 '<span id="aipool-kc-bar" class="block h-full bg-emerald-400 transition-all duration-300" style="width:0%"></span>' +
               '</span>' +
-            '</a>' +
+            '</button>' +
+            '<div class="aipool-dropdown-panel lg:absolute lg:left-0 lg:top-full lg:pt-1.5 lg:min-w-[230px] z-50">' +
+              '<div class="bg-white border border-slate-300 rounded shadow-lg overflow-hidden">' +
+                '<a href="' + base + 'knowledge-base.html" class="' + subLinkCls(isKnowledgeBase, 'knowledge') + '"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
+                '<a href="' + base + 'knowledge-check.html" class="' + subLinkCls(isKnowledge, 'knowledge') + ' border-t border-slate-100"' + (isKnowledge ? ' aria-current="page"' : '') + '><span id="aipool-kc-label">Quiz (0%)</span></a>' +
+              '</div>' +
+            '</div>' +
           '</li>' +
         '</ul>' +
 
-        '<div class="hidden md:block relative w-56 lg:w-64">' +
-          '<input type="search" id="aipool-global-search" placeholder="Sök t.ex. b-järn, pH, klorinator…" ' +
-            'class="w-full px-3 py-1.5 text-xs sm:text-sm rounded bg-white/10 text-white placeholder-slate-300 border border-white/25 focus:bg-white focus:text-[#0b0c0c] focus:placeholder-slate-500 focus:outline-none">' +
-          '<div id="aipool-global-results" class="hidden absolute right-0 top-full mt-1.5 w-80 bg-white text-[#0b0c0c] border border-slate-300 rounded shadow-xl overflow-hidden z-50"></div>' +
+        '<div class="flex items-center gap-2 shrink-0">' +
+          '<a href="' + base + 'settings.html" title="Inställningar" aria-label="Inställningar"' + (isSettings ? ' aria-current="page"' : '') + ' class="aipool-ripple inline-flex items-center justify-center w-9 h-9 rounded transition-colors ' + (isSettings ? 'bg-[#0f62fe] text-white' : 'text-slate-200 hover:bg-white/10 hover:text-white') + '">' +
+            '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<circle cx="12" cy="12" r="3"/>' +
+              '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
+            '</svg>' +
+          '</a>' +
+          '<span class="hidden md:inline-block h-6 w-px bg-white/25" aria-hidden="true"></span>' +
+          '<div class="hidden md:block relative w-44 lg:w-52">' +
+            '<input type="search" id="aipool-global-search" placeholder="Sök t.ex. b-järn, pH, klorinator…" ' +
+              'class="w-full px-3 py-1.5 text-xs sm:text-sm rounded bg-white/10 text-white placeholder-slate-300 border border-white/25 focus:bg-white focus:text-[#0b0c0c] focus:placeholder-slate-500 focus:outline-none">' +
+            '<div id="aipool-global-results" class="hidden absolute right-0 top-full mt-1.5 w-80 bg-white text-[#0b0c0c] border border-slate-300 rounded shadow-xl overflow-hidden z-50"></div>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -306,7 +335,7 @@
         Object.keys(pooltakQ.answers || {}).length;
       pct = Math.round((answered / 76) * 100);
     }
-    labelEl.textContent = 'Kunskapskontroll (' + pct + '%)';
+    labelEl.textContent = 'Quiz (' + pct + '%)';
     barEl.style.width = pct + '%';
   }
 

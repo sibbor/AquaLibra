@@ -33,32 +33,50 @@
             </h1>
             <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
                 Samlad kunskapsportal för byggnation av Thermopool, installation av teknikrum &amp; VVS, pool-ritverktyg
-                med betong- och armeringskalkyl, vattenkemi i Kemrummet, sökbar kunskapskontroll samt tekniska
+                med betong- och armeringskalkyl, vattenkemi i Kemrummet, sökbart quiz samt tekniska
                 PDF-manualer. Alla resultat och inställningar lagras lokalt.
             </p>
-            <div class="flex flex-wrap gap-2.5 mt-5">
-                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="handbooks/pool.html">Handbok: Pool</a>
-                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="handbooks/technical-room.html">Handbok: Poolteknik</a>
-                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="handbooks/liner.html">Handbok: Liner</a>
-                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="handbooks/pool-cover.html">Handbok: Pooltak</a>
-                <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="tools/pool-designer.html">Poolbyggare</a>
-                <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="tools/chemistry-room.html">Kemrummet</a>
-                <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="knowledge-base.html">Kunskapsbank</a>
-                <a class="aipool-ripple aipool-cat-btn--knowledge inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
-                    href="knowledge-check.html">Kunskapskontroll</a>
+            <div class="flex flex-wrap items-start mt-5" style="gap: 1.5rem 2.25rem;">
+                <div>
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe] mb-1.5">
+                        Handböcker</div>
+                    <div class="flex flex-wrap gap-2">
+                        <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="handbooks/pool.html">Pool</a>
+                        <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="handbooks/technical-room.html">Poolteknik</a>
+                        <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="handbooks/liner.html">Liner</a>
+                        <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="handbooks/pool-cover.html">Pooltak</a>
+                    </div>
+                </div>
+                <div style="border-left: 1px solid #cbd5e1; padding-left: 1.75rem;">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#c2410c] mb-1.5">Verktyg
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="tools/pool-designer.html">Poolbyggare</a>
+                        <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="tools/chemistry-room.html">Kemrummet</a>
+                    </div>
+                </div>
+                <div style="border-left: 1px solid #cbd5e1; padding-left: 1.75rem;">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#047857] mb-1.5">Kunskap
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <a class="aipool-ripple aipool-cat-btn--knowledge inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="knowledge-base.html">Fakta &amp; FAQ</a>
+                        <a class="aipool-ripple aipool-cat-btn--knowledge inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
+                            href="knowledge-check.html">Quiz</a>
+                    </div>
+                </div>
             </div>
         </section>
 
         <!-- KUNSKAPSÖVERSIKT -->
         <div class="flex flex-wrap items-center justify-between gap-2 mt-8 mb-3 pb-2 border-b-2 border-slate-200">
-            <h2 class="text-xl font-extrabold">Din kunskapsnivå (lagrad lokalt)</h2>
+            <h2 class="text-xl font-extrabold">Din kunskapsnivå</h2>
             <a class="aipool-ripple aipool-ripple--dark px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"
                 href="knowledge-check.html#historik">Visa fullständig historik →</a>
         </div>
@@ -94,7 +112,7 @@
             <div class="aqualibra-kpi-card">
                 <span id="kpi-level-badge" class="aqualibra-kpi-label">Ej påbörjad</span>
                 <div class="aqualibra-kpi-value" id="kpi-delta-val">—</div>
-                <div class="aqualibra-kpi-desc" id="kpi-delta-sub">Spara kontroller i Kunskapskontroll för att se
+                <div class="aqualibra-kpi-desc" id="kpi-delta-sub">Spara kontroller i Quiz för att se
                     förbättring över tid.</div>
             </div>
         </section>
@@ -283,53 +301,6 @@
             </article>
         </section>
 
-        <!-- INSTÄLLNINGAR (LOCALSTORAGE) -->
-        <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 border-b-2 border-slate-200">Inställningar</h2>
-        <section class="bg-white border border-slate-300 p-5">
-            <form id="settings-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-bold mb-1" for="setting-name">Montörens namn</label>
-                    <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="text"
-                        id="setting-name" placeholder="T.ex. Anna Andersson">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-bold mb-1" for="setting-target">Målnivå för godkänd kunskap
-                        (%)</label>
-                    <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="number"
-                        id="setting-target" min="50" max="100" step="5" value="80">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-bold mb-1" for="setting-handbook">Standardfilter i quiz</label>
-                    <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm"
-                        id="setting-handbook">
-                        <option value="all">Alla handböcker (76 frågor)</option>
-                        <option value="pool">Endast Pool (25 frågor)</option>
-                        <option value="teknikrum">Endast Teknikrum (30 frågor)</option>
-                        <option value="liner">Endast Liner (11 frågor)</option>
-                        <option value="pooltak">Endast Pooltak (10 frågor)</option>
-                    </select>
-                </div>
-
-                <div class="flex items-center gap-2.5 md:pt-6">
-                    <input type="checkbox" id="setting-explanations" checked class="w-4 h-4">
-                    <label for="setting-explanations" class="text-sm font-semibold cursor-pointer">Visa teknisk
-                        förklaring direkt efter svar</label>
-                </div>
-
-                <div class="md:col-span-2 flex flex-wrap gap-3 items-center pt-2">
-                    <button type="submit"
-                        class="aipool-ripple px-4 py-2.5 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors">Spara
-                        inställningar</button>
-                    <button type="button" id="btn-clear-all"
-                        class="aipool-ripple aipool-ripple--dark px-4 py-2.5 bg-white text-red-700 border-2 border-red-600 font-bold text-sm rounded hover:bg-red-50 transition-colors">Rensa
-                        all sparad data (quiz, historik &amp; inställningar)</button>
-                    <span id="settings-feedback" class="text-sm font-bold text-emerald-700"></span>
-                </div>
-            </form>
-        </section>
-
         <footer
             class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
             <span>AquaLibra · Interaktiva handböcker &amp; verktyg</span>
@@ -399,39 +370,7 @@
                 if (tekState && Array.isArray(tekState.checklistDone)) {
                     document.getElementById('tek-steps-badge').textContent = tekState.checklistDone.length + ' / 12 steg';
                 }
-
-                document.getElementById('setting-name').value = settings.installerName;
-                document.getElementById('setting-target').value = settings.targetPct;
-                document.getElementById('setting-handbook').value = settings.defaultHandbook;
-                document.getElementById('setting-explanations').checked = settings.showExplanations;
             }
-
-            document.getElementById('settings-form').addEventListener('submit', function (e) {
-                e.preventDefault();
-                var next = {
-                    installerName: document.getElementById('setting-name').value.trim(),
-                    targetPct: Math.min(100, Math.max(50, Number(document.getElementById('setting-target').value) || 80)),
-                    defaultHandbook: document.getElementById('setting-handbook').value,
-                    showExplanations: document.getElementById('setting-explanations').checked
-                };
-                window.AIPoolCookies.saveSettings(next);
-                document.getElementById('settings-feedback').textContent = 'Inställningar sparade lokalt!';
-                renderDashboard();
-            });
-
-            document.getElementById('btn-clear-all').addEventListener('click', function () {
-                if (this.dataset.armed !== 'true') {
-                    this.dataset.armed = 'true';
-                    this.textContent = 'Klicka igen för att bekräfta rensning';
-                    return;
-                }
-                this.dataset.armed = 'false';
-                this.textContent = 'Rensa all sparad data (quiz, historik & inställningar)';
-                window.AIPoolCookies.resetAllData();
-                if (window.AIPoolNav) window.AIPoolNav.updateStatus();
-                document.getElementById('settings-feedback').textContent = 'All sparad data rensad.';
-                renderDashboard();
-            });
 
             document.addEventListener('DOMContentLoaded', renderDashboard);
         })();

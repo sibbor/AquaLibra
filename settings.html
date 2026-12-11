@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AquaLibra | Inställningar</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/tailwind.css?v=20261202a">
+  <script src="assets/js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="assets/css/site.css?v=20261201b">
+</head>
+
+<body class="bg-canvas text-ink font-sans antialiased">
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <section class="bg-white border border-slate-300 border-t-[6px] border-t-[#162e51] p-5 sm:p-7 mb-6 shadow-sm">
+      <div class="aipool-page-kicker">
+        AquaLibra · Lokal konfiguration
+      </div>
+      <h1 class="aipool-page-title">Inställningar</h1>
+      <p class="text-slate-600 max-w-2xl text-sm sm:text-base">
+        Anpassa montörens namn, målnivå och standardinställningar för quizet. All data sparas lokalt i din
+        webbläsare.
+      </p>
+    </section>
+
+    <section class="bg-white border border-slate-300 p-5 sm:p-6 shadow-sm">
+      <form id="settings-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-bold mb-1" for="setting-name">Montörens namn</label>
+          <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="text"
+            id="setting-name" placeholder="T.ex. Anna Andersson">
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold mb-1" for="setting-target">Målnivå för godkänd kunskap (%)</label>
+          <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="number"
+            id="setting-target" min="50" max="100" step="5" value="80">
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold mb-1" for="setting-handbook">Standardfilter i quiz</label>
+          <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" id="setting-handbook">
+            <option value="all">Alla handböcker (76 frågor)</option>
+            <option value="pool">Endast Pool (25 frågor)</option>
+            <option value="teknikrum">Endast Poolteknik (30 frågor)</option>
+            <option value="liner">Endast Liner (11 frågor)</option>
+            <option value="pooltak">Endast Pooltak (10 frågor)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2.5 md:pt-6">
+          <input type="checkbox" id="setting-explanations" checked class="w-4 h-4">
+          <label for="setting-explanations" class="text-sm font-semibold cursor-pointer">Visa teknisk förklaring
+            direkt efter svar</label>
+        </div>
+
+        <div class="md:col-span-2 flex flex-wrap gap-3 items-center pt-2">
+          <button type="submit"
+            class="aipool-ripple px-4 py-2.5 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors">Spara
+            inställningar</button>
+          <button type="button" id="btn-clear-all"
+            class="aipool-ripple aipool-ripple--dark px-4 py-2.5 bg-white text-red-700 border-2 border-red-600 font-bold text-sm rounded hover:bg-red-50 transition-colors">Rensa
+            all sparad data</button>
+          <span id="settings-feedback" class="text-sm font-bold text-emerald-700"></span>
+        </div>
+      </form>
+    </section>
+
+    <footer class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
+      <span>AquaLibra · Inställningar</span>
+      <a href="index.html" class="underline hover:text-[#0f62fe]">← Tillbaka till Översikt</a>
+    </footer>
+  </main>
+
+  <script src="assets/js/cookies.js"></script>
+  <script src="assets/js/knowledge-data.js"></script>
+  <script src="assets/js/search-index.js"></script>
+  <script src="assets/js/nav.js?v=20261201a"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function loadSettingsUI() {
+        if (!window.AIPoolCookies) return;
+        var settings = window.AIPoolCookies.getSettings();
+        document.getElementById('setting-name').value = settings.installerName || '';
+        document.getElementById('setting-target').value = settings.targetPct || 80;
+        document.getElementById('setting-handbook').value = settings.defaultHandbook || 'all';
+        document.getElementById('setting-explanations').checked = Boolean(settings.showExplanations);
+      }
+
+      document.getElementById('settings-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!window.AIPoolCookies) return;
+        var next = {
+          installerName: document.getElementById('setting-name').value.trim(),
+          targetPct: Math.min(100, Math.max(50, Number(document.getElementById('setting-target').value) || 80)),
+          defaultHandbook: document.getElementById('setting-handbook').value,
+          showExplanations: document.getElementById('setting-explanations').checked
+        };
+        window.AIPoolCookies.saveSettings(next);
+        document.getElementById('settings-feedback').textContent = 'Inställningar sparade!';
+      });
+
+      document.getElementById('btn-clear-all').addEventListener('click', function () {
+        if (this.dataset.armed !== 'true') {
+          this.dataset.armed = 'true';
+          this.textContent = 'Klicka igen för att bekräfta rensning';
+          return;
+        }
+        this.dataset.armed = 'false';
+        this.textContent = 'Rensa all sparad data';
+        if (window.AIPoolCookies) window.AIPoolCookies.resetAllData();
+        if (window.AIPoolNav) window.AIPoolNav.updateStatus();
+        document.getElementById('settings-feedback').textContent = 'All sparad data rensad.';
+        loadSettingsUI();
+      });
+
+      document.addEventListener('DOMContentLoaded', loadSettingsUI);
+    })();
+  </script>
+</body>
+
+</html>
