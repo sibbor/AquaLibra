@@ -9,6 +9,7 @@
   var CELL_M = 0.25; // 1 cell = 25 cm
   var tool = 'info'; // 'info' | 'select' | 'pan' | 'block' | 'move' | 'erase' | 'measure' | 'pipe' | 'skimmer' | 'inlet' | 'light' | 'jetstream' | 'stairs'
   var orientation = 'h'; // 'h' (4x1) | 'v' (1x4)
+  var equipOrientation = 0; // radianer (0, pi/2, pi, 3pi/2) för poolteknik
   var heightM = 1.5;
   var showRebarOverlay = false;
   var showBIrons = true;
@@ -69,11 +70,107 @@
   var isApplyingHistory = false;
 
   var EQUIP_META = {
-    pump: { label: 'Pump', color: 0x0284c7, hex: '#0284c7', w: 0.45, h: 0.36, d: 0.36, yPort: 0.26 },
+    pump: { label: 'Cirkulationspump', color: 0x0284c7, hex: '#0284c7', w: 0.45, h: 0.36, d: 0.36, yPort: 0.26 },
     filter: { label: 'Filter', color: 0x4f46e5, hex: '#4f46e5', w: 0.56, h: 0.72, d: 0.56, yPort: 0.42 },
     heatpump: { label: 'Värmepump', color: 0xea580c, hex: '#ea580c', w: 0.85, h: 0.65, d: 0.38, yPort: 0.25 },
     chlorinator: { label: 'Klorinator', color: 0x059669, hex: '#059669', w: 0.38, h: 0.36, d: 0.26, yPort: 0.24 }
   };
+
+  function getPipeComponentLabel(t) {
+    if (t === 'skimmer') return 'Bräddavlopp';
+    if (t === 'inlet') return 'Inlopp';
+    if (t === 'tee') return 'T-koppling';
+    if (EQUIP_META[t]) return EQUIP_META[t].label;
+    return String(t || '');
+  }
+
+  function isAllowedPipeConnection(srcT, dstT) {
+    var allowed = {
+      skimmer: ['pump'],
+      pump: ['skimmer', 'filter'],
+      filter: ['pump', 'heatpump'],
+      heatpump: ['filter', 'chlorinator', 'inlet', 'tee'],
+      chlorinator: ['heatpump', 'inlet', 'tee'],
+      inlet: ['inlet', 'tee', 'chlorinator', 'heatpump'],
+      tee: ['heatpump', 'chlorinator', 'inlet']
+    };
+    return Boolean(allowed[srcT] && allowed[srcT].indexOf(dstT) !== -1);
+  }
+
+  function getPipesForNode(nodeKey, nodeWorld, nodeType) {
+    var list = [];
+    for (var i = 0; i < pipes.length; i++) {
+      var p = pipes[i];
+      if (nodeType === 'tee') {
+        if ((p.sourceType === 'tee' || p.targetType === 'tee') && nodeWorld && p.pts && p.pts.length >= 2) {
+          var pStart = p.pts[0], pEnd = p.pts[p.pts.length - 1];
+          if (Math.hypot(pStart.x - nodeWorld.x, pStart.z - nodeWorld.z) < 0.45 || Math.hypot(pEnd.x - nodeWorld.x, pEnd.z - nodeWorld.z) < 0.45) {
+            list.push(p);
+          }
+        }
+        continue;
+      }
+      if (p.sourceKey === nodeKey || (nodeKey && p.targetKey === nodeKey)) {
+        list.push(p);
+      } else if (nodeWorld && p.pts && p.pts.length >= 2) {
+        var lp = p.pts[p.pts.length - 1];
+        if (Math.hypot(lp.x - nodeWorld.x, lp.z - nodeWorld.z) < 0.35) list.push(p);
+      }
+    }
+    return list;
+  }
+
+  function getOtherNodeType(p, nodeKey) {
+    if (p.sourceKey === nodeKey) return p.isBackwash ? 'backwash' : p.targetType;
+    return p.sourceType;
+  }
+
+  function getPipePortGroup(nodeType, otherType) {
+    if (nodeType === 'heatpump' && (otherType === 'chlorinator' || otherType === 'inlet' || otherType === 'tee')) return 'out';
+    if (nodeType === 'chlorinator' && (otherType === 'inlet' || otherType === 'tee')) return 'out';
+    if (nodeType === 'tee') return 'supply';
+    return otherType;
+  }
+
+  function getStartPipeBlockReason(nodeType, nodeKey, nodeWorld) {
+    var list = getPipesForNode(nodeKey, nodeWorld, nodeType);
+    var limits = { skimmer: 1, inlet: 1, pump: 2, filter: 3, heatpump: 2, chlorinator: 2, tee: 1 };
+    var maxP = limits[nodeType];
+    if (maxP && list.length >= maxP) {
+      if (nodeType === 'pump') return 'Cirkulationspump har redan max antal slangar (1 in, 1 ut).';
+      if (nodeType === 'filter') return 'Filter har redan max antal slangar (pump, värmepump och backspolning).';
+      if (nodeType === 'heatpump') return 'Värmepump har redan max antal slangar (1 in, 1 ut).';
+      if (nodeType === 'chlorinator') return 'Klorinator har redan max antal slangar (1 in, 1 ut).';
+      if (nodeType === 'tee') return 'T-koppling har redan en ansluten tillförselslang.';
+      return getPipeComponentLabel(nodeType) + ' har redan en ansluten slang (max 1).';
+    }
+    return null;
+  }
+
+  function getConnectPipeBlockReason(srcType, srcKey, dstType, dstKey, dstWorld) {
+    if (!isAllowedPipeConnection(srcType, dstType)) {
+      return 'Kan ej ansluta mellan <strong>' + getPipeComponentLabel(srcType) + '</strong> och <strong>' + getPipeComponentLabel(dstType) + '</strong>';
+    }
+    var dstBlock = getStartPipeBlockReason(dstType, dstKey, dstWorld);
+    if (dstBlock) return dstBlock;
+    var dstPipes = getPipesForNode(dstKey, dstWorld, dstType);
+    var dstGrp = getPipePortGroup(dstType, srcType);
+    for (var i = 0; i < dstPipes.length; i++) {
+      var oT = getOtherNodeType(dstPipes[i], dstKey);
+      if (oT && getPipePortGroup(dstType, oT) === dstGrp) {
+        return getPipeComponentLabel(dstType) + ' har redan en anslutning mot ' + getPipeComponentLabel(oT) + '.';
+      }
+    }
+    var srcPipes = getPipesForNode(srcKey, null, srcType);
+    var srcGrp = getPipePortGroup(srcType, dstType);
+    for (var j = 0; j < srcPipes.length; j++) {
+      var sOT = getOtherNodeType(srcPipes[j], srcKey);
+      if (sOT && getPipePortGroup(srcType, sOT) === srcGrp) {
+        return getPipeComponentLabel(srcType) + ' har redan en anslutning mot ' + getPipeComponentLabel(sOT) + '.';
+      }
+    }
+    return null;
+  }
 
   var cells = {};
   var selectedModels = {
@@ -141,6 +238,7 @@
     }
     three.effectGroup.add(group);
     actionEffects.push({ group: group, mat: mat, kind: kind || 'place', startTime: performance.now(), duration: 320 });
+    refreshRaycastTargets();
     requestRender();
   }
 
@@ -185,10 +283,12 @@
       c.fixture = null;
       delete c.model;
       delete selectedKeys[k];
+      removePipesForCellKey(k);
       spawnActionEffect([{ x: x, y: y }], '#d4351c', 'erase');
       return;
     }
     if (singleCellOnly) {
+      if (c.fixture) removePipesForCellKey(k);
       delete cells[k];
       delete selectedKeys[k];
       spawnActionEffect([{ x: x, y: y }], '#d4351c', 'erase');
@@ -199,6 +299,7 @@
     var keys = Object.keys(cells);
     for (var i = 0; i < keys.length; i++) {
       if (cells[keys[i]].blockId === targetBid) {
+        if (cells[keys[i]].fixture) removePipesForCellKey(keys[i]);
         removed.push({ x: cells[keys[i]].x, y: cells[keys[i]].y });
         delete cells[keys[i]];
         delete selectedKeys[keys[i]];
@@ -218,7 +319,10 @@
     pushHistory();
     var removed = [];
     for (var i = 0; i < sKeys.length; i++) {
-      if (cells[sKeys[i]]) removed.push({ x: cells[sKeys[i]].x, y: cells[sKeys[i]].y });
+      if (cells[sKeys[i]]) {
+        if (cells[sKeys[i]].fixture) removePipesForCellKey(sKeys[i]);
+        removed.push({ x: cells[sKeys[i]].x, y: cells[sKeys[i]].y });
+      }
       delete cells[sKeys[i]];
     }
     if (eIds.length > 0) {
@@ -260,6 +364,22 @@
     return false;
   }
 
+  function ensureVisibility(category) {
+    if (category === 'components' && !showComponents) {
+      showComponents = true;
+      var cbComp = document.getElementById('d2-toggle-components');
+      if (cbComp) cbComp.checked = true;
+    } else if (category === 'techroom' && !showTechRoom) {
+      showTechRoom = true;
+      var cbTech = document.getElementById('d2-toggle-techroom');
+      if (cbTech) cbTech.checked = true;
+    } else if (category === 'measures' && !showMeasures) {
+      showMeasures = true;
+      var cbMeas = document.getElementById('d2-toggle-measures');
+      if (cbMeas) cbMeas.checked = true;
+    }
+  }
+
   function placeFixtureAt(x, y, fixType) {
     var k = keyOf(x, y);
     var c = cells[k];
@@ -272,13 +392,16 @@
         if (!fc || fc.fixture !== 'skimmer') { allSame = false; break; }
       }
       for (var j = 0; j < fp.length; j++) {
-        var tc = cells[keyOf(fp[j].x, fp[j].y)];
+        var fpKey = keyOf(fp[j].x, fp[j].y);
+        var tc = cells[fpKey];
         if (tc) {
+          if (allSame) removePipesForCellKey(fpKey);
           tc.fixture = allSame ? null : 'skimmer';
           if (allSame) delete tc.model;
           else tc.model = selectedModels.skimmer;
         }
       }
+      if (!allSame) ensureVisibility('components');
       spawnActionEffect(fp, allSame ? '#d4351c' : getColorHex('skimmer'), allSame ? 'erase' : 'place');
       var warnEl = document.getElementById('d2-save-status');
       if (!allSame && warnEl) {
@@ -291,9 +414,11 @@
       return true;
     }
     var removing = c.fixture === fixType;
+    if (removing) removePipesForCellKey(k);
     c.fixture = removing ? null : fixType;
     if (removing) delete c.model;
     else c.model = selectedModels[fixType];
+    if (!removing) ensureVisibility('components');
     spawnActionEffect([{ x: x, y: y }], removing ? '#d4351c' : getColorHex(fixType), removing ? 'erase' : 'place');
     return true;
   }
@@ -434,6 +559,7 @@
       ht: hatches,
       st: stairsItems,
       ms: measurements,
+      t: tool || 'info',
       v: {
         rebar: showRebarOverlay,
         birons: showBIrons,
@@ -466,7 +592,13 @@
   }
 
   function applyDrawingData(saved) {
+    if (three.camSaveTimer) {
+      clearTimeout(three.camSaveTimer);
+      three.camSaveTimer = null;
+    }
     if (!saved || !Array.isArray(saved.c)) return false;
+    three.lastClosedWater = null;
+    three.waterDrain = null;
     loadedPoolName = (typeof saved.n === 'string' && saved.n) ? saved.n : null;
     heightM = Number(saved.h) || 1.5;
     document.getElementById('d2-height').value = String(heightM);
@@ -474,6 +606,14 @@
       selectedModels = saved.m;
       if (!selectedModels.stairs || selectedModels.stairs === 'straight_end') selectedModels.stairs = 'gaveltrappa';
       if (selectedModels.stairs === 'corner_stairs') selectedModels.stairs = 'horntrappa';
+    }
+    if (typeof saved.t === 'string' && saved.t) {
+      tool = saved.t;
+    } else {
+      try {
+        var storedTool = localStorage.getItem('aipool_last_tool');
+        if (storedTool) tool = storedTool;
+      } catch (eTool) {}
     }
     cells = {};
     invalidateSegmentCache();
@@ -492,7 +632,7 @@
     }
     blockSeq = maxBid;
     pipes = Array.isArray(saved.p) ? JSON.parse(JSON.stringify(saved.p)) : [];
-    pipeDraft = null;
+    clearPipeDraft();
     for (var pi = 0; pi < pipes.length; pi++) {
       var num = parseInt(String(pipes[pi].id || '').replace(/\D/g, ''), 10);
       if (!isNaN(num) && num >= pipeSeq) pipeSeq = num + 1;
@@ -1393,6 +1533,7 @@
     var cellCount = keys.length;
     var rw = document.getElementById('d2-results-wrap');
     if (rw) rw.classList.toggle('hidden', !hasActiveDrawing || cellCount === 0);
+    if (typeof syncToolButtons === 'function') syncToolButtons();
     var courses = Math.round(heightM / 0.25);
     var wallCells = 0;
     var stairCellCourses = 0;
@@ -1968,6 +2109,7 @@
         }
       }
     }
+    refreshRaycastTargets();
     requestRender();
   }
 
@@ -1992,21 +2134,17 @@
       mSph.position.set(mw.x, mw.y + 0.01, mw.z);
       three.previewGroup.add(mSph);
     }
-    if (tool === 'stairs' && hoverWorld && cameraMode !== 'side') {
+    if (tool === 'stairs' && hoverWorld) {
       var stPrev = snapStairToPoolWall(hoverWorld.x, hoverWorld.z, selectedModels.stairs || 'gaveltrappa');
       if (stPrev) three.previewGroup.add(buildStairGroup(stPrev, true));
     }
-    if (hoverTarget && hoverTarget.kind === 'stair' && cameraMode !== 'side') {
+    if (hoverTarget && hoverTarget.kind === 'stair') {
       for (var hsi = 0; hsi < stairsItems.length; hsi++) {
         if (stairsItems[hsi].id === hoverTarget.id) {
           three.previewGroup.add(buildStairGroup(stairsItems[hsi], true));
           break;
         }
       }
-    }
-    if (cameraMode !== 'top') {
-      requestRender();
-      return;
     }
 
     if (!three.previewCache) {
@@ -2056,7 +2194,7 @@
     }
 
     // Slanghandtag & pågående slangritning
-    if (showComponents && cameraMode !== 'side') {
+    if (showComponents) {
       if (tool === 'pipe' || tool === 'move') {
         for (var pi = 0; pi < pipes.length; pi++) {
           var pObj = pipes[pi];
@@ -2126,10 +2264,11 @@
         three.previewGroup.add(hPrevMesh, hDashLine);
       } else if (EQUIP_META[tool] && hoverWorld) {
         var em = EQUIP_META[tool];
-        var eqPrevGeo = new THREE.CylinderGeometry(em.w / 2, em.w / 2, em.h, 20);
+        var eqPrevGeo = new THREE.BoxGeometry(em.w, em.h, em.d);
         var eqPrevMat = new THREE.MeshBasicMaterial({ color: em.color, transparent: true, opacity: 0.45 });
         var eqPrevMesh = new THREE.Mesh(eqPrevGeo, eqPrevMat);
         eqPrevMesh.userData.disposeGeo = true;
+        eqPrevMesh.rotation.y = equipOrientation;
         eqPrevMesh.position.set(hoverWorld.x, em.h / 2, hoverWorld.z);
         three.previewGroup.add(eqPrevMesh);
       } else if (tool === 'stairs' && hoverWorld) {
@@ -2148,13 +2287,14 @@
         }
       } else if (tool === 'block') {
         var pts = getBlockFootprint(hoverPt.x, hoverPt.y, orientation);
-        var bGeo = new THREE.BoxGeometry(CELL_M * 0.96, 0.06, CELL_M * 0.96);
+        var blkH = Math.max(CELL_M, visibleCourses * CELL_M);
+        var bGeo = new THREE.BoxGeometry(CELL_M * 0.96, blkH, CELL_M * 0.96);
         var bMat = new THREE.MeshBasicMaterial({ color: hColor, transparent: true, opacity: 0.4 });
         for (var p = 0; p < pts.length; p++) {
           var pw = cellToWorld(pts[p].x, pts[p].y);
           var pm = new THREE.Mesh(bGeo, bMat);
           pm.userData.disposeGeo = true;
-          pm.position.set(pw.x, topY, pw.z);
+          pm.position.set(pw.x, blkH / 2, pw.z);
           three.previewGroup.add(pm);
         }
       } else if (tool === 'move' && dragState && dragState.kind === 'block') {
@@ -2263,6 +2403,7 @@
         three.previewGroup.add(hMesh);
       }
     }
+    refreshRaycastTargets();
     requestRender();
   }
 
@@ -2843,6 +2984,7 @@
         }
 
         eqGrp.position.set(eq.x, 0, eq.z);
+        if (typeof eq.rot === 'number') eqGrp.rotation.y = eq.rot;
         three.worldGroup.add(eqGrp);
       }
     }
@@ -2882,58 +3024,465 @@
       }
     }
 
-    // Vattenyta (när Vatten är aktivt)
+    // Vattenyta med WebGL GLSL-shader (när Vatten är aktivt; Zero-GC cachad shader)
+    if (three.waterGeo) {
+      three.waterGeo.dispose();
+      three.waterGeo = null;
+    }
+    three.waterMesh = null;
     three.waterSurfaceBounds = null;
     three.flowFixtures = [];
+    three.waterWallEdges = [];
     if (showWater) {
+      var wTopo = getInnerWallTopology();
       var wfKeys = Object.keys(cells);
+      var cardDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       for (var wfi = 0; wfi < wfKeys.length; wfi++) {
         var wfc = cells[wfKeys[wfi]];
         if (wfc.fixture === 'inlet' || wfc.fixture === 'skimmer') {
           var wfw = cellToWorld(wfc.x, wfc.y);
-          three.flowFixtures.push({ x: wfw.x, z: wfw.z, kind: wfc.fixture });
+          var dirX = 0, dirZ = 0;
+          for (var cdi = 0; cdi < 4; cdi++) {
+            var nbx = wfc.x + cardDirs[cdi][0], nbz = wfc.y + cardDirs[cdi][1];
+            if (wTopo.inside && wTopo.inside[keyOf(nbx, nbz)]) {
+              dirX = cardDirs[cdi][0];
+              dirZ = cardDirs[cdi][1];
+              break;
+            }
+          }
+          three.flowFixtures.push({ x: wfw.x, z: wfw.z, dirX: dirX, dirZ: dirZ, kind: wfc.fixture });
         }
       }
-      var wTopo = getInnerWallTopology();
       var wKeys = Object.keys(wTopo.inside || {});
+      for (var wei = 0; wei < wKeys.length; wei++) {
+        var wp = wKeys[wei].split(',');
+        var wcx = Number(wp[0]), wcz = Number(wp[1]);
+        for (var eci = 0; eci < 4; eci++) {
+          var ex = wcx + cardDirs[eci][0], ez = wcz + cardDirs[eci][1];
+          if (!wTopo.inside[keyOf(ex, ez)]) {
+            var ew = cellToWorld(wcx, wcz);
+            three.waterWallEdges.push({
+              x: ew.x + cardDirs[eci][0] * (CELL_M * 0.5),
+              z: ew.z + cardDirs[eci][1] * (CELL_M * 0.5),
+              nx: -cardDirs[eci][0],
+              nz: -cardDirs[eci][1]
+            });
+          }
+        }
+      }
+      var activeWaterKeys = wKeys;
+      var activeWaterY = Math.max(0.15, courses * CELL_M - 0.14);
+      var isDrainingNow = false;
       if (wKeys.length > 0) {
-        var waterY = Math.max(0.15, courses * CELL_M - 0.14);
-        var wPositions = [];
+        three.waterDrain = null;
+        if (three.puddleState) three.puddleState.active = false;
+        if (three.puddleMesh) three.puddleMesh.visible = false;
+        three.lastClosedWater = { keys: wKeys, inside: wTopo.inside, waterY: activeWaterY, courses: courses, edges: three.waterWallEdges.slice() };
+      } else if (three.lastClosedWater && three.lastClosedWater.keys.length > 0 && Object.keys(cells).length > 0) {
+        isDrainingNow = true;
+        activeWaterKeys = three.lastClosedWater.keys;
+        activeWaterY = three.lastClosedWater.waterY;
+        three.flowFixtures = [];
+        if (!three.waterDrain) {
+          var breachPt = null;
+          var prevEdges = three.lastClosedWater.edges || [];
+          for (var bi = 0; bi < prevEdges.length; bi++) {
+            var pe = prevEdges[bi];
+            var outCellX = Math.round((pe.x - pe.nx * (CELL_M * 0.5) + three.centerOffset.x) / CELL_M);
+            var outCellZ = Math.round((pe.z - pe.nz * (CELL_M * 0.5) + three.centerOffset.z) / CELL_M);
+            if (!cells[keyOf(outCellX, outCellZ)]) { breachPt = pe; break; }
+          }
+          if (!breachPt && prevEdges.length > 0) breachPt = prevEdges[0];
+          three.waterDrain = {
+            startTime: performance.now(),
+            startY: activeWaterY,
+            courses: three.lastClosedWater.courses || courses,
+            lastCourse: three.lastClosedWater.courses || courses,
+            breach: breachPt
+          };
+        }
+      } else {
+        three.waterDrain = null;
+        three.lastClosedWater = null;
+      }
+      if (activeWaterKeys.length > 0) {
+        var waterY = activeWaterY;
+        var sub = 2;
+        var step = CELL_M / sub;
+        var wPositions = new Float32Array(activeWaterKeys.length * sub * sub * 18);
+        var wPtr = 0;
         var wHalf = CELL_M * 0.5;
-        for (var wi = 0; wi < wKeys.length; wi++) {
-          var wParts = wKeys[wi].split(',');
-          var wxC = Number(wParts[0]) * CELL_M - three.centerOffset.x;
-          var wzC = Number(wParts[1]) * CELL_M - three.centerOffset.z;
-          wPositions.push(
-            wxC - wHalf, waterY, wzC - wHalf,
-            wxC - wHalf, waterY, wzC + wHalf,
-            wxC + wHalf, waterY, wzC + wHalf,
-            wxC - wHalf, waterY, wzC - wHalf,
-            wxC + wHalf, waterY, wzC + wHalf,
-            wxC + wHalf, waterY, wzC - wHalf
-          );
+        for (var wi = 0; wi < activeWaterKeys.length; wi++) {
+          var wParts = activeWaterKeys[wi].split(',');
+          var wx0 = Number(wParts[0]) * CELL_M - three.centerOffset.x - wHalf;
+          var wz0 = Number(wParts[1]) * CELL_M - three.centerOffset.z - wHalf;
+          for (var sy = 0; sy < sub; sy++) {
+            var zA = wz0 + sy * step;
+            var zB = zA + step;
+            for (var sx = 0; sx < sub; sx++) {
+              var xA = wx0 + sx * step;
+              var xB = xA + step;
+              wPositions[wPtr++] = xA; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zA;
+              wPositions[wPtr++] = xA; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zB;
+              wPositions[wPtr++] = xB; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zB;
+              wPositions[wPtr++] = xA; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zA;
+              wPositions[wPtr++] = xB; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zB;
+              wPositions[wPtr++] = xB; wPositions[wPtr++] = waterY; wPositions[wPtr++] = zA;
+            }
+          }
         }
         var wGeo = new THREE.BufferGeometry();
-        wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPositions, 3));
-        wGeo.computeVertexNormals();
-        var wMat = new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          transparent: true,
-          opacity: 0.40,
-          roughness: 0.14,
-          metalness: 0.08,
-          side: THREE.DoubleSide
-        });
-        var wMesh = new THREE.Mesh(wGeo, wMat);
+        wGeo.setAttribute('position', new THREE.BufferAttribute(wPositions, 3));
+        if (!three.waterShaderMat) {
+          var ripUniforms = [];
+          for (var ru = 0; ru < 12; ru++) ripUniforms.push(new THREE.Vector4(0, 0, -999, 0));
+          var flUniforms = [];
+          var flKindUniforms = [];
+          for (var fu = 0; fu < 8; fu++) { flUniforms.push(new THREE.Vector4(0, 0, 0, 1)); flKindUniforms.push(0); }
+          var wakeUniforms = [];
+          for (var wu = 0; wu < 8; wu++) wakeUniforms.push(new THREE.Vector4(0, 0, -999, 0));
+          three.waterRippleCursor = 0;
+          three.waterWakeCursor = 0;
+          three.waterShaderMat = new THREE.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            uniforms: {
+              uTime: { value: 0 },
+              uRipples: { value: ripUniforms },
+              uFlows: { value: flUniforms },
+              uFlowKind: { value: flKindUniforms },
+              uFlowCount: { value: 0 },
+              uWakes: { value: wakeUniforms },
+              uSunDir: { value: new THREE.Vector3(0.45, 0.82, 0.35).normalize() }
+            },
+            vertexShader: [
+              'uniform float uTime;',
+              'uniform vec4 uRipples[12];',
+              'uniform vec4 uFlows[8];',
+              'uniform float uFlowKind[8];',
+              'uniform int uFlowCount;',
+              'uniform vec4 uWakes[8];',
+              'varying vec3 vWorldPos;',
+              'varying float vWaveH;',
+              'void main() {',
+              '  vec3 p = position;',
+              '  float h = sin(p.x * 2.4 + uTime * 1.6) * cos(p.z * 2.1 - uTime * 1.3) * 0.006;',
+              '  h += sin((p.x + p.z) * 4.1 - uTime * 2.2) * 0.003;',
+              '  for (int i = 0; i < 12; i++) {',
+              '    vec4 r = uRipples[i];',
+              '    float age = uTime - r.z;',
+              '    if (r.w > 0.001 && age >= 0.0 && age < 2.8) {',
+              '      float d = length(p.xz - r.xy);',
+              '      float env = exp(-d * 0.72) * exp(-age * 1.15);',
+              '      h += sin(d * 18.0 - age * 9.5) * env * r.w * 0.015;',
+              '    }',
+              '  }',
+              '  for (int w = 0; w < 8; w++) {',
+              '    vec4 wk = uWakes[w];',
+              '    float wAge = uTime - wk.z;',
+              '    if (wAge >= 0.0 && wAge < 2.2) {',
+              '      vec2 dv = p.xz - wk.xy;',
+              '      float ca = cos(wk.w); float sa = sin(wk.w);',
+              '      float along = dv.x * ca + dv.y * sa;',
+              '      float across = -dv.x * sa + dv.y * ca;',
+              '      if (along <= 0.14 && along > -2.4) {',
+              '        float arm = abs(across) - max(0.0, -along) * 0.44;',
+              '        float wEnv = exp(-abs(arm) * 5.2) * exp(-wAge * 1.35) * exp(along * 0.75);',
+              '        h += sin(arm * 24.0 - wAge * 6.0) * wEnv * 0.014;',
+              '      }',
+              '    }',
+              '  }',
+              '  for (int j = 0; j < 8; j++) {',
+              '    if (j >= uFlowCount) break;',
+              '    vec4 f = uFlows[j];',
+              '    float kind = uFlowKind[j];',
+              '    vec2 fv = p.xz - f.xy;',
+              '    float fd = length(fv) + 0.0001;',
+              '    float align = max(0.0, dot(fv / fd, f.zw));',
+              '    float ph = kind > 0.0 ? (fd * 17.0 - uTime * 7.5) : (fd * 15.0 + uTime * 5.2);',
+              '    h += sin(ph) * exp(-fd * 1.15) * (0.35 + 0.65 * align) * 0.005;',
+              '  }',
+              '  p.y += clamp(h, -0.025, 0.025);',
+              '  vWaveH = h;',
+              '  vec4 wp = modelMatrix * vec4(p, 1.0);',
+              '  vWorldPos = wp.xyz;',
+              '  gl_Position = projectionMatrix * viewMatrix * wp;',
+              '}'
+            ].join('\n'),
+            fragmentShader: [
+              'uniform float uTime;',
+              'uniform vec4 uRipples[12];',
+              'uniform vec4 uFlows[8];',
+              'uniform float uFlowKind[8];',
+              'uniform int uFlowCount;',
+              'uniform vec4 uWakes[8];',
+              'uniform vec3 uSunDir;',
+              'varying vec3 vWorldPos;',
+              'varying float vWaveH;',
+              'void main() {',
+              '  vec2 p = vWorldPos.xz;',
+              '  float nx = cos(p.x * 2.8 + uTime * 1.6) * 0.06 + cos((p.x + p.y) * 5.2 - uTime * 2.4) * 0.04;',
+              '  float nz = sin(p.y * 2.5 - uTime * 1.4) * 0.06 + sin((p.x - p.y) * 4.6 + uTime * 2.0) * 0.04;',
+              '  float foam = 0.0;',
+              '  for (int i = 0; i < 12; i++) {',
+              '    vec4 r = uRipples[i];',
+              '    float age = uTime - r.z;',
+              '    if (r.w > 0.001 && age >= 0.0 && age < 2.8) {',
+              '      vec2 dVec = p - r.xy;',
+              '      float d = length(dVec) + 0.0001;',
+              '      float env = exp(-d * 0.72) * exp(-age * 1.15) * r.w;',
+              '      float phase = d * 19.0 - age * 9.5;',
+              '      float ring = cos(phase) * env;',
+              '      vec2 dir = dVec / d;',
+              '      nx += dir.x * ring * 0.24;',
+              '      nz += dir.y * ring * 0.24;',
+              '      foam += max(0.0, sin(phase)) * env * 0.38;',
+              '    }',
+              '  }',
+              '  for (int w = 0; w < 8; w++) {',
+              '    vec4 wk = uWakes[w];',
+              '    float wAge = uTime - wk.z;',
+              '    if (wAge >= 0.0 && wAge < 2.2) {',
+              '      vec2 dv = p - wk.xy;',
+              '      float ca = cos(wk.w); float sa = sin(wk.w);',
+              '      float along = dv.x * ca + dv.y * sa;',
+              '      float across = -dv.x * sa + dv.y * ca;',
+              '      if (along <= 0.14 && along > -2.5) {',
+              '        float arm = abs(across) - max(0.0, -along) * 0.44;',
+              '        float wEnv = exp(-abs(arm) * 5.2) * exp(-wAge * 1.35) * exp(along * 0.75);',
+              '        float wPhase = arm * 24.0 - wAge * 6.0;',
+              '        float wWave = cos(wPhase) * wEnv;',
+              '        float sgn = across >= 0.0 ? 1.0 : -1.0;',
+              '        nx += (-sa * sgn) * wWave * 0.28;',
+              '        nz += (ca * sgn) * wWave * 0.28;',
+              '        foam += max(0.0, sin(wPhase)) * wEnv * 0.55;',
+              '      }',
+              '    }',
+              '  }',
+              '  float flowGlow = 0.0;',
+              '  for (int j = 0; j < 8; j++) {',
+              '    if (j >= uFlowCount) break;',
+              '    vec4 f = uFlows[j];',
+              '    float kind = uFlowKind[j];',
+              '    vec2 fVec = p - f.xy;',
+              '    float fd = length(fVec) + 0.0001;',
+              '    vec2 fDir = fVec / fd;',
+              '    float align = max(0.0, dot(fDir, f.zw));',
+              '    float cone = kind > 0.0 ? smoothstep(0.15, 0.9, align) : (0.3 + 0.7 * align);',
+              '    float fEnv = exp(-fd * (kind > 0.0 ? 1.05 : 1.45)) * cone;',
+              '    float fPhase = kind > 0.0 ? (fd * 18.0 - uTime * 7.5) : (fd * 16.0 + uTime * 5.2);',
+              '    nx += fDir.x * cos(fPhase) * fEnv * 0.16;',
+              '    nz += fDir.y * cos(fPhase) * fEnv * 0.16;',
+              '    flowGlow += max(0.0, sin(fPhase)) * fEnv * (kind > 0.0 ? 0.28 : 0.16);',
+              '  }',
+              '  vec3 N = normalize(vec3(-nx, 1.0, -nz));',
+              '  vec3 V = normalize(cameraPosition - vWorldPos);',
+              '  vec3 H = normalize(uSunDir + V);',
+              '  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);',
+              '  float spec = pow(max(dot(N, H), 0.0), 56.0);',
+              '  float c1 = sin(p.x * 6.5 + uTime * 1.4 + sin(p.y * 5.0 - uTime));',
+              '  float c2 = cos(p.y * 6.8 - uTime * 1.2 + cos(p.x * 4.5 + uTime));',
+              '  float caustic = pow(abs(c1 * c2), 2.5) * 0.16;',
+              '  vec3 deepCol = vec3(0.05, 0.54, 0.84);',
+              '  vec3 shallowCol = vec3(0.24, 0.82, 0.96);',
+              '  vec3 skyCol = vec3(0.78, 0.94, 1.0);',
+              '  vec3 baseCol = mix(deepCol, shallowCol, clamp(0.45 + vWaveH * 14.0 + caustic, 0.0, 1.0));',
+              '  vec3 col = mix(baseCol, skyCol, clamp(fresnel * 0.65, 0.0, 0.75));',
+              '  col += vec3(0.95, 0.99, 1.0) * (spec * 0.7 + clamp(foam + flowGlow, 0.0, 0.65) * 0.65);',
+              '  float alpha = clamp(0.42 + fresnel * 0.22 + foam * 0.28 + flowGlow * 0.16 + spec * 0.25, 0.38, 0.84);',
+              '  gl_FragColor = vec4(col, alpha);',
+              '}'
+            ].join('\n')
+          });
+        }
+        var flArr = three.waterShaderMat.uniforms.uFlows.value;
+        var fkArr = three.waterShaderMat.uniforms.uFlowKind.value;
+        var fCount = Math.min(8, three.flowFixtures.length);
+        for (var fi = 0; fi < fCount; fi++) {
+          var ffItem = three.flowFixtures[fi];
+          flArr[fi].set(ffItem.x, ffItem.z, ffItem.dirX || 0, ffItem.dirZ || 1);
+          fkArr[fi] = ffItem.kind === 'inlet' ? 1.0 : -1.0;
+        }
+        three.waterShaderMat.uniforms.uFlowCount.value = isDrainingNow ? 0 : fCount;
+        var wMesh = new THREE.Mesh(wGeo, three.waterShaderMat);
+        wMesh.visible = (cameraMode !== 'side');
         wMesh.userData = { disposeGeo: true, isWaterSurface: true };
         three.worldGroup.add(wMesh);
-        three.waterSurfaceBounds = { inside: wTopo.inside, waterY: waterY };
+        three.waterGeo = wGeo;
+        three.waterMesh = wMesh;
+        three.waterSurfaceBounds = { inside: isDrainingNow ? three.lastClosedWater.inside : wTopo.inside, waterY: waterY };
       }
     }
+
+    refreshRaycastTargets();
 
     rebuildMeasures3D();
     updateMeasureOverlay();
     rebuildPreviewGroup();
+  }
+
+  function refreshRaycastTargets() {
+    if (!three.initialized) return;
+    three.raycastTargets = [].concat(
+      three.fixtureMeshes || [],
+      three.stairMeshes || [],
+      three.equipMeshes || [],
+      three.pipeMeshes || [],
+      three.bIronMeshes || [],
+      three.blockMeshes || []
+    );
+    three.raycastTargetsWithRebar = three.raycastTargets.concat(three.rebarMeshes || []);
+  }
+
+  function syncPipesForEquip(eq, oldX, oldZ) {
+    if (!eq) return;
+    var yPort = (EQUIP_META[eq.type] && typeof EQUIP_META[eq.type].yPort === 'number') ? EQUIP_META[eq.type].yPort : 0.25;
+    for (var i = 0; i < pipes.length; i++) {
+      var p = pipes[i];
+      if (!p.pts || p.pts.length < 2) continue;
+      if (p.sourceKey === eq.id) {
+        p.pts[0].x = eq.x;
+        p.pts[0].y = yPort;
+        p.pts[0].z = eq.z;
+      }
+      var lastIdx = p.pts.length - 1;
+      if (p.targetKey === eq.id) {
+        p.pts[lastIdx].x = eq.x;
+        p.pts[lastIdx].y = yPort;
+        p.pts[lastIdx].z = eq.z;
+      } else if (!p.targetKey && p.targetType === eq.type && oldX !== undefined && oldZ !== undefined) {
+        if (Math.hypot(p.pts[lastIdx].x - oldX, p.pts[lastIdx].z - oldZ) < 0.35) {
+          p.targetKey = eq.id;
+          p.pts[lastIdx].x = eq.x;
+          p.pts[lastIdx].y = yPort;
+          p.pts[lastIdx].z = eq.z;
+        }
+      }
+    }
+  }
+
+  function simplifyPipePoints(pts) {
+    if (!pts || pts.length <= 2) return pts ? pts.slice() : [];
+    var dedup = [pts[0]];
+    for (var i = 1; i < pts.length; i++) {
+      var prev = dedup[dedup.length - 1];
+      var cur = pts[i];
+      if (i === pts.length - 1 || Math.hypot(cur.x - prev.x, cur.z - prev.z) >= 0.06) {
+        dedup.push(cur);
+      }
+    }
+    if (dedup.length <= 2) return dedup;
+    var out = [dedup[0]];
+    for (var j = 1; j < dedup.length - 1; j++) {
+      var a = out[out.length - 1];
+      var b = dedup[j];
+      var c = dedup[j + 1];
+      var dx = c.x - a.x, dz = c.z - a.z;
+      var len = Math.hypot(dx, dz);
+      if (len > 0.001) {
+        var dist = Math.abs((b.x - a.x) * dz - (b.z - a.z) * dx) / len;
+        if (dist < 0.05) continue;
+      }
+      out.push(b);
+    }
+    out.push(dedup[dedup.length - 1]);
+    return out;
+  }
+
+  function mergeRemainingInletWithSupply(inletPipe, supplyPipe) {
+    if (!inletPipe || !supplyPipe) return;
+    if (supplyPipe.sourceType === 'tee') {
+      var mergedPts = [inletPipe.pts[0]].concat(supplyPipe.pts.slice(1));
+      inletPipe.pts = simplifyPipePoints(mergedPts);
+      inletPipe.targetType = supplyPipe.targetType;
+      inletPipe.targetKey = supplyPipe.targetKey;
+      pipes = pipes.filter(function (pp) { return pp.id !== supplyPipe.id; });
+    } else if (supplyPipe.targetType === 'tee') {
+      var mergedPts2 = supplyPipe.pts.slice(0, -1).concat([inletPipe.pts[0]]);
+      supplyPipe.pts = simplifyPipePoints(mergedPts2);
+      supplyPipe.targetType = inletPipe.sourceType;
+      supplyPipe.targetKey = inletPipe.sourceKey;
+      pipes = pipes.filter(function (pp) { return pp.id !== inletPipe.id; });
+    }
+  }
+
+  function removePipeById(pipeId) {
+    var pDel = null;
+    for (var i = 0; i < pipes.length; i++) {
+      if (pipes[i].id === pipeId) { pDel = pipes[i]; break; }
+    }
+    if (!pDel) return;
+    var remainingInlet = null;
+    if (pDel.teeAt && pDel.teeAt.pipeId) {
+      for (var h = 0; h < pipes.length; h++) {
+        if (pipes[h].id === pDel.teeAt.pipeId) { remainingInlet = pipes[h]; break; }
+      }
+    } else {
+      for (var j = 0; j < pipes.length; j++) {
+        if (pipes[j].teeAt && pipes[j].teeAt.pipeId === pDel.id) {
+          pipes[j].teeAt = null;
+          remainingInlet = pipes[j];
+          break;
+        }
+      }
+    }
+    pipes = pipes.filter(function (pp) { return pp.id !== pDel.id; });
+    if (remainingInlet) {
+      var supplyPipe = null;
+      for (var s = 0; s < pipes.length; s++) {
+        if (pipes[s].sourceType === 'tee' || pipes[s].targetType === 'tee') {
+          supplyPipe = pipes[s];
+          break;
+        }
+      }
+      if (supplyPipe) mergeRemainingInletWithSupply(remainingInlet, supplyPipe);
+    }
+  }
+
+  function removePipesForCellKey(cellKey) {
+    if (!cellKey || pipes.length === 0) return;
+    var parts = cellKey.split(',');
+    var cellW = (parts.length === 2 && three.initialized) ? cellToWorld(Number(parts[0]), Number(parts[1])) : null;
+    var toRemoveIds = [];
+    for (var i = 0; i < pipes.length; i++) {
+      var p = pipes[i];
+      if (p.sourceKey === cellKey || p.targetKey === cellKey) {
+        toRemoveIds.push(p.id);
+      } else if (cellW && !p.targetKey && (p.targetType === 'inlet' || p.targetType === 'skimmer') && p.pts && p.pts.length >= 2) {
+        var lp = p.pts[p.pts.length - 1];
+        if (Math.hypot(lp.x - cellW.x, lp.z - cellW.z) < 0.30) toRemoveIds.push(p.id);
+      }
+    }
+    for (var r = 0; r < toRemoveIds.length; r++) {
+      removePipeById(toRemoveIds[r]);
+    }
+  }
+
+  function syncPipesForCellMove(oldKey, newKey, newX, newZ) {
+    var parts = oldKey ? oldKey.split(',') : [];
+    var oldW = (parts.length === 2 && three.initialized) ? cellToWorld(Number(parts[0]), Number(parts[1])) : null;
+    for (var i = 0; i < pipes.length; i++) {
+      var p = pipes[i];
+      if (!p.pts || p.pts.length < 2) continue;
+      if (p.sourceKey === oldKey) {
+        p.sourceKey = newKey;
+        p.pts[0].x = newX;
+        p.pts[0].z = newZ;
+      }
+      var lastIdx = p.pts.length - 1;
+      if (p.targetKey === oldKey) {
+        p.targetKey = newKey;
+        p.pts[lastIdx].x = newX;
+        p.pts[lastIdx].z = newZ;
+      } else if (oldW && !p.targetKey && (p.targetType === 'inlet' || p.targetType === 'skimmer')) {
+        if (Math.hypot(p.pts[lastIdx].x - oldW.x, p.pts[lastIdx].z - oldW.z) < 0.30) {
+          p.targetKey = newKey;
+          p.pts[lastIdx].x = newX;
+          p.pts[lastIdx].z = newZ;
+        }
+      }
+    }
   }
 
   var _tmpPipeVIn = null;
@@ -2997,6 +3546,7 @@
     three.pipeMeshes = [];
     three.pipeCurves = [];
     if (!showComponents || pipes.length === 0) {
+      refreshRaycastTargets();
       requestRender();
       return;
     }
@@ -3143,6 +3693,22 @@
           }
         }
       }
+      if (pipeObj.targetKey && cells[pipeObj.targetKey]) {
+        var tcDst = cells[pipeObj.targetKey];
+        var dstW = cellToWorld(tcDst.x, tcDst.y);
+        var dstY = tcDst.fixture === 'skimmer' ? (courses - 0.5) * CELL_M
+          : tcDst.fixture === 'light' ? (Math.floor(courses / 2) + 0.5) * CELL_M
+            : (courses - 1.5) * CELL_M;
+        renderPts[renderPts.length - 1] = { x: dstW.x, y: dstY, z: dstW.z };
+      } else if (pipeObj.targetKey) {
+        for (var dqIdx = 0; dqIdx < equip.length; dqIdx++) {
+          if (equip[dqIdx].id === pipeObj.targetKey) {
+            var dqMeta = EQUIP_META[equip[dqIdx].type];
+            renderPts[renderPts.length - 1] = { x: equip[dqIdx].x, y: dqMeta ? dqMeta.yPort : 0.25, z: equip[dqIdx].z };
+            break;
+          }
+        }
+      }
       if (!showTechRoom && isPipeTech(pipeObj, renderPts)) continue;
 
       if (pipeObj.teeAt && pipeObj.teeAt.pt && renderPts.length >= 2) {
@@ -3216,6 +3782,7 @@
           if (t === 'pump') return 1;
           if (t === 'filter') return 2;
           if (t === 'heatpump') return 3;
+          if (t === 'chlorinator') return 3.5;
           if (t === 'tee') return 4;
           if (t === 'inlet') return 5;
           if (t === 'backwash') return 6;
@@ -3279,6 +3846,7 @@
         three.pipeMeshes.push(tCollar, tCyl1, tCyl2);
       }
     }
+    refreshRaycastTargets();
     requestRender();
   }
 
@@ -3313,7 +3881,6 @@
     window.addEventListener('resize', resizeThreeScene);
 
     var controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
-    var camSaveTimer = null;
     if (controls) {
       controls.enableDamping = true;
       controls.dampingFactor = 0.14;
@@ -3324,14 +3891,18 @@
         requestRender();
         needsMeasureProj = true;
         if (hasActiveDrawing && !three.anim) {
-          if (camSaveTimer) clearTimeout(camSaveTimer);
-          camSaveTimer = setTimeout(function () {
-            camSaveTimer = null;
+          if (three.camSaveTimer) clearTimeout(three.camSaveTimer);
+          three.camSaveTimer = setTimeout(function () {
+            three.camSaveTimer = null;
             if (hasActiveDrawing && !three.anim) saveToCookie(false);
           }, 300);
         }
       });
       controls.addEventListener('end', function () {
+        if (three.camSaveTimer) {
+          clearTimeout(three.camSaveTimer);
+          three.camSaveTimer = null;
+        }
         if (hasActiveDrawing && !three.anim) saveToCookie(false);
       });
     }
@@ -3432,12 +4003,81 @@
     var topPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     var paintMode = null;
 
+    var _sidePlane = new THREE.Plane();
+    var _sideNorm = new THREE.Vector3();
+    var _sideHitVec = new THREE.Vector3();
+    function getSideDragHit(evt, anchorPt) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      camera.getWorldDirection(_sideNorm);
+      _sidePlane.setFromNormalAndCoplanarPoint(_sideNorm, anchorPt);
+      if (!raycaster.ray.intersectPlane(_sidePlane, _sideHitVec)) return null;
+      return { pt: worldToCell(_sideHitVec.x, _sideHitVec.z), corner: worldToCorner(_sideHitVec.x, _sideHitVec.z), world: _sideHitVec };
+    }
+
+    var _sideDefaultAnchor = new THREE.Vector3(0, 0.5, 0);
+    function getSidePlacementHit(evt) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      var sHits = raycaster.intersectObjects(three.raycastTargets || [], false);
+      for (var i = 0; i < sHits.length; i++) {
+        var ud = sHits[i].object.userData || {};
+        if (ud.blockCell) {
+          return {
+            pt: { x: ud.blockCell.x, y: ud.blockCell.y },
+            corner: worldToCorner(sHits[i].point.x, sHits[i].point.z),
+            world: sHits[i].point.clone(),
+            hitEquipId: null
+          };
+        }
+        if (ud.equipId || ud.pipeId || ud.teePipeId || ud.hatchId) {
+          return {
+            pt: worldToCell(sHits[i].point.x, sHits[i].point.z),
+            corner: worldToCorner(sHits[i].point.x, sHits[i].point.z),
+            world: sHits[i].point.clone(),
+            hitEquipId: ud.equipId || null
+          };
+        }
+      }
+      var anchor = (three.controls && three.controls.target) ? three.controls.target : _sideDefaultAnchor;
+      var sPlaneHit = getSideDragHit(evt, anchor);
+      if (!sPlaneHit) return null;
+      return {
+        pt: sPlaneHit.pt,
+        corner: sPlaneHit.corner,
+        world: new THREE.Vector3(sPlaneHit.world.x, (EQUIP_META[tool] || tool === 'hatch') ? 0 : Math.max(0.12, sPlaneHit.world.y), sPlaneHit.world.z),
+        hitEquipId: null
+      };
+    }
+
+    var _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    var _groundHitVec = new THREE.Vector3();
+    function getGroundHit(evt, yLevel) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      _groundPlane.constant = -(yLevel || 0);
+      return raycaster.ray.intersectPlane(_groundPlane, _groundHitVec) ? _groundHitVec : null;
+    }
+
     function getHitOnGrid(evt) {
       var rect = renderer.domElement.getBoundingClientRect();
       mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
-      topPlane.constant = (EQUIP_META[tool] || tool === 'hatch') ? 0 : -(Math.round(heightM / 0.25) * CELL_M);
+      if ((tool === 'skimmer' || tool === 'inlet' || tool === 'light' || tool === 'jetstream') && three.blockMeshes && three.blockMeshes.length > 0) {
+        var bHits = raycaster.intersectObjects(three.blockMeshes, false);
+        if (bHits.length > 0 && bHits[0].object.userData && bHits[0].object.userData.blockCell) {
+          var bc = bHits[0].object.userData.blockCell;
+          return { pt: { x: bc.x, y: bc.y }, corner: worldToCorner(bHits[0].point.x, bHits[0].point.z), world: bHits[0].point };
+        }
+      }
+      topPlane.constant = (EQUIP_META[tool] || tool === 'hatch' || tool === 'block') ? 0 : -(Math.round(heightM / 0.25) * CELL_M);
       var hit = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(topPlane, hit)) return null;
       return { pt: worldToCell(hit.x, hit.z), corner: worldToCorner(hit.x, hit.z), world: hit };
@@ -3448,14 +4088,9 @@
       var actionMode = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : (tool === 'info' || tool === null ? 'info' : null));
       if (!actionMode) return null;
       if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
-      var targets = three.fixtureMeshes.concat(
-        three.stairMeshes || [],
-        three.equipMeshes,
-        three.pipeMeshes,
-        (showRebarOverlay && actionMode === 'info') ? (three.rebarMeshes || []) : [],
-        three.bIronMeshes || [],
-        three.blockMeshes || []
-      );
+      var targets = (showRebarOverlay && actionMode === 'info' && three.raycastTargetsWithRebar)
+        ? three.raycastTargetsWithRebar
+        : (three.raycastTargets || []);
       var hits = raycaster.intersectObjects(targets, false);
       for (var hi = 0; hi < hits.length; hi++) {
         var ud = hits[hi].object.userData || {};
@@ -3487,7 +4122,7 @@
         }
         if (ud.pipeLabel) {
           if (!showComponents) continue;
-          return formatPipeTooltip(ud.pipeLabel, actionMode);
+          return formatPipeTooltip(ud.pipeLabel, actionMode, ud.pipeId);
         }
         if (ud.bIron && showBIrons && actionMode === 'info') {
           return formatBIronTooltip();
@@ -3545,33 +4180,54 @@
           hoverCorner = getMeasureCornerHit(e);
           rebuildPreviewGroup();
           showTooltipText(e, rayTip || (measureDraft ? 'Klicka för att sätta slutpunkt för mätning' : 'Klicka för att mäta avstånd'));
-        } else if (cameraMode === '3d' && (tool === 'stairs' || tool === 'move' || tool === 'erase' || tool === 'info' || tool === null)) {
-          var gHit3d = getHitOnGrid(e);
-          if (dragState && dragState.kind === 'stair' && gHit3d) {
-            var snapped3d = snapStairToPoolWall(gHit3d.world.x, gHit3d.world.z, dragState.stair.model);
-            if (snapped3d) {
-              dragState.stair.x = snapped3d.x;
-              dragState.stair.z = snapped3d.z;
-              dragState.stair.wallDir = snapped3d.wallDir;
-              dragState.stair.spanM = snapped3d.spanM;
-              rebuildWorldGroup(false);
+          return;
+        }
+        if (cameraMode === 'side' && dragState) {
+          if (true) {
+            var sAnchor = dragState.sideAnchor || new THREE.Vector3(0, 0.5, 0);
+            var sHit = getSideDragHit(e, sAnchor);
+            if (sHit) {
+              var moveXAxis = (sideIndex === 0 || sideIndex === 2);
+              if (dragState.kind === 'hatch') {
+                if (moveXAxis) dragState.hatch.x = sHit.world.x;
+                else dragState.hatch.z = sHit.world.z;
+                rebuildWorldGroup(false);
+              } else if (dragState.kind === 'equip') {
+                var sOldX = dragState.eq.x, sOldZ = dragState.eq.z;
+                if (moveXAxis) dragState.eq.x = sHit.world.x;
+                else dragState.eq.z = sHit.world.z;
+                syncPipesForEquip(dragState.eq, sOldX, sOldZ);
+                rebuildWorldGroup(false);
+              } else if (dragState.kind === 'stair') {
+                var stX = moveXAxis ? sHit.world.x : dragState.stair.x;
+                var stZ = moveXAxis ? dragState.stair.z : sHit.world.z;
+                var sSnapped = snapStairToPoolWall(stX, stZ, dragState.stair.model);
+                if (sSnapped) {
+                  dragState.stair.x = sSnapped.x;
+                  dragState.stair.z = sSnapped.z;
+                  dragState.stair.wallDir = sSnapped.wallDir;
+                  dragState.stair.spanM = sSnapped.spanM;
+                  rebuildWorldGroup(false);
+                }
+              } else if (dragState.kind === 'tee') {
+                var sOldTX = dragState.pipe.teeAt.pt.x, sOldTZ = dragState.pipe.teeAt.pt.z;
+                moveTeeJunction(dragState.pipe, moveXAxis ? sHit.world.x : sOldTX, moveXAxis ? sOldTZ : sHit.world.z);
+                rebuildPipesOnly(true);
+              } else if (dragState.kind === 'pipePt') {
+                var pPt = dragState.pipe.pts[dragState.ptIdx];
+                if (moveXAxis) pPt.x = sHit.world.x;
+                else pPt.z = sHit.world.z;
+                pPt.y = Math.max(0.06, sHit.world.y);
+                rebuildPipesOnly(true);
+              } else if (dragState.kind === 'block' || dragState.kind === 'fixture') {
+                hoverPt = sHit.pt;
+                hoverWorld = sHit.world;
+                rebuildPreviewGroup();
+              }
             }
             return;
           }
-          hoverWorld = gHit3d ? gHit3d.world : null;
-          hoverTarget = null;
-          if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
-            var stHits3d = raycaster.intersectObjects(three.stairMeshes || [], false);
-            if (stHits3d.length > 0 && stHits3d[0].object.userData && stHits3d[0].object.userData.stairId && showComponents) {
-              hoverTarget = { kind: 'stair', id: stHits3d[0].object.userData.stairId };
-            }
-          }
-          rebuildPreviewGroup();
-          showTooltipText(e, rayTip);
-        } else {
-          showTooltipText(e, rayTip);
         }
-        return;
       }
 
       if (tool === 'pan') {
@@ -3579,7 +4235,7 @@
         return;
       }
 
-      var gHit = getHitOnGrid(e);
+      var gHit = cameraMode === 'side' ? getSidePlacementHit(e) : getHitOnGrid(e);
       if (!gHit) {
         showTooltipText(e, rayTip);
         return;
@@ -3625,8 +4281,12 @@
       }
 
       if (dragState && dragState.kind === 'equip') {
-        dragState.eq.x = gHit.world.x;
-        dragState.eq.z = gHit.world.z;
+        var eqGround = getGroundHit(e, 0) || gHit.world;
+        var oldEqX = dragState.eq.x;
+        var oldEqZ = dragState.eq.z;
+        dragState.eq.x = eqGround.x;
+        dragState.eq.z = eqGround.z;
+        syncPipesForEquip(dragState.eq, oldEqX, oldEqZ);
         rebuildWorldGroup(false);
         return;
       }
@@ -3644,32 +4304,7 @@
       }
 
       if (dragState && dragState.kind === 'tee') {
-        var oldX = dragState.pipe.teeAt.pt.x;
-        var oldZ = dragState.pipe.teeAt.pt.z;
-        var nx = gHit.world.x;
-        var nz = gHit.world.z;
-        dragState.pipe.teeAt.pt.x = nx;
-        dragState.pipe.teeAt.pt.z = nz;
-        if (dragState.pipe.pts && dragState.pipe.pts.length >= 1) {
-          dragState.pipe.pts[dragState.pipe.pts.length - 1].x = nx;
-          dragState.pipe.pts[dragState.pipe.pts.length - 1].z = nz;
-        }
-        for (var ti = 0; ti < pipes.length; ti++) {
-          var tp = pipes[ti];
-          if (tp.id === dragState.pipe.teeAt.pipeId && tp.pts && tp.pts.length >= 1) {
-            var tpEnd = tp.pts[tp.pts.length - 1];
-            if (Math.hypot(tpEnd.x - oldX, tpEnd.z - oldZ) < 0.35) {
-              tpEnd.x = nx;
-              tpEnd.z = nz;
-            }
-          }
-          if (tp.sourceType === 'tee' && tp.pts && tp.pts.length >= 1) {
-            if (Math.hypot(tp.pts[0].x - oldX, tp.pts[0].z - oldZ) < 0.35) {
-              tp.pts[0].x = nx;
-              tp.pts[0].z = nz;
-            }
-          }
-        }
+        moveTeeJunction(dragState.pipe, gHit.world.x, gHit.world.z);
         rebuildPipesOnly(true);
         rebuildPreviewGroup();
         return;
@@ -3701,17 +4336,20 @@
           } else if (paintMode.tool === 'erase') {
             if (cells[pk]) {
               eraseAt(gHit.pt.x, gHit.pt.y, paintMode.singleCell);
+              dismissTooltipErase();
               renderAll(false);
             } else {
               var eqDragDel = findEquipNear(gHit.world, 0.55);
               if (eqDragDel) {
                 equip = equip.filter(function (q) { return q.id !== eqDragDel.id; });
                 pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDragDel.id; });
+                dismissTooltipErase();
                 renderAll(false);
               } else {
                 var pDragDel = findPipeHandleNear(gHit.world, 0.35);
                 if (pDragDel) {
-                  pipes = pipes.filter(function (pp) { return pp.id !== pDragDel.pipe.id; });
+                  removePipeById(pDragDel.pipe.id);
+                  dismissTooltipErase();
                   renderAll(false);
                 }
               }
@@ -3724,11 +4362,31 @@
       hoverPt = gHit.pt;
       hoverCorner = gHit.corner;
       hoverWorld = gHit.world;
-      if (showWater && isInsideWater(gHit.world.x, gHit.world.z)) {
-        var nowRip = performance.now();
-        if (nowRip - lastHoverRippleAt > 90) {
-          lastHoverRippleAt = nowRip;
-          spawnWaterRipple(gHit.world.x, gHit.world.z, false);
+      if (showWater && cameraMode !== 'side' && three.waterSurfaceBounds) {
+        var wHovHit = getWaterHit(e);
+        if (wHovHit && isInsideWater(wHovHit.x, wHovHit.z)) {
+          var nowRip = performance.now();
+          var isDraggingWater = (e.buttons & 1) === 1;
+          if (isDraggingWater) {
+            if (nowRip - lastHoverRippleAt > 42) {
+              lastHoverRippleAt = nowRip;
+              var wdx = lastWaterDrag.active ? (wHovHit.x - lastWaterDrag.x) : 0;
+              var wdz = lastWaterDrag.active ? (wHovHit.z - lastWaterDrag.z) : 0;
+              var wlen = Math.hypot(wdx, wdz);
+              spawnWaterRipple(wHovHit.x, wHovHit.z, 'drag', wlen > 0.01 ? wdx / wlen : 0, wlen > 0.01 ? wdz / wlen : 0);
+              lastWaterDrag.x = wHovHit.x;
+              lastWaterDrag.z = wHovHit.z;
+              lastWaterDrag.active = true;
+            }
+          } else {
+            lastWaterDrag.active = false;
+            if (nowRip - lastHoverRippleAt > 85) {
+              lastHoverRippleAt = nowRip;
+              spawnWaterRipple(wHovHit.x, wHovHit.z, 'hover');
+            }
+          }
+        } else {
+          lastWaterDrag.active = false;
         }
       }
       hoverTarget = null;
@@ -3792,15 +4450,81 @@
       }
       if (tool === 'pan' || tool === 'select') {
         showTooltipText(e, null);
+      } else if (tool === 'pipe') {
+        var pipeGround = (cameraMode === 'side' ? gHit.world : getGroundHit(e, 0.12)) || gHit.world;
+        hoverWorld = pipeGround;
+        var pTeeH = findTeeNear(pipeGround, 0.45);
+        var pEqH = findEquipNear(pipeGround, 0.65);
+        var pCellH = cells[keyOf(hoverPt.x, hoverPt.y)];
+        var pFixH = (pCellH && (pCellH.fixture === 'inlet' || pCellH.fixture === 'skimmer')) ? pCellH : null;
+        var pSnapH = (pipeDraft && pipeDraft.sourceType === 'inlet') ? findInletPipeSnap(pipeGround, pipeDraft.id) : null;
+        var isPipeHoverValid = Boolean(pTeeH || pEqH || pFixH || pSnapH);
+        if (isPipeHoverValid) {
+          var targetType = pSnapH ? 'inlet' : pTeeH ? 'tee' : pEqH ? pEqH.type : pFixH.fixture;
+          var targetLabel = pSnapH ? 'Inloppsslang (T-koppling)' : getPipeComponentLabel(targetType);
+          var targetKey = pEqH ? pEqH.id : (pFixH ? keyOf(hoverPt.x, hoverPt.y) : null);
+          var targetWorld = pEqH ? pEqH : (pTeeH ? pTeeH : null);
+          var isSameSrc = pipeDraft && (
+            (pEqH && pEqH.id === pipeDraft.sourceKey) ||
+            (pFixH && keyOf(hoverPt.x, hoverPt.y) === pipeDraft.sourceKey)
+          );
+          if (pipeDraft && !isSameSrc) {
+            var srcLabel = getPipeComponentLabel(pipeDraft.sourceType);
+            var blockMsg = pSnapH ? null : getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, targetType, targetKey, targetWorld);
+            if (!blockMsg) {
+              renderer.domElement.style.cursor = getCursorForTool('block');
+              showTooltipText(e, buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [
+                'Klicka för att dra slang mellan <strong>' + srcLabel + '</strong> till <strong>' + targetLabel + '</strong>'
+              ], 'pipe', '', 'place'));
+            } else {
+              renderer.domElement.style.cursor = getCursorForTool('warning');
+              showTooltipText(e, buildTooltipPayload('Otillåten koppling', '50 mm PEM-slang', [
+                blockMsg
+              ], 'pipe', '', 'warning'));
+            }
+          } else {
+            var startBlock = pSnapH ? null : getStartPipeBlockReason(targetType, targetKey, targetWorld);
+            if (startBlock) {
+              renderer.domElement.style.cursor = getCursorForTool('warning');
+              showTooltipText(e, buildTooltipPayload('Max antal slangar', '50 mm PEM-slang', [
+                startBlock
+              ], 'pipe', '', 'warning'));
+            } else {
+              renderer.domElement.style.cursor = getCursorForTool('block');
+              showTooltipText(e, buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [
+                'Klicka för att dra slang från <strong>' + targetLabel + '</strong>'
+              ], 'pipe', '', 'place'));
+            }
+          }
+        } else {
+          var pOpenH = !pipeDraft ? findPipeHandleNear(pipeGround, 0.45) : null;
+          var isOpenEndHover = Boolean(pOpenH && pOpenH.ptIdx === pOpenH.pipe.pts.length - 1 && !pOpenH.pipe.targetType && !pOpenH.pipe.teeAt && !pOpenH.pipe.isBackwash);
+          if (isOpenEndHover) {
+            renderer.domElement.style.cursor = getCursorForTool('block');
+            showTooltipText(e, buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [
+              'Klicka för att fortsätta dra slang från <strong>' + getPipeComponentLabel(pOpenH.pipe.sourceType) + '</strong>'
+            ], 'pipe', '', 'place'));
+          } else {
+            renderer.domElement.style.cursor = 'default';
+            showTooltipText(e, buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [
+              pipeDraft ? ('Drar slang från <strong>' + getPipeComponentLabel(pipeDraft.sourceType) + '</strong> — klicka ut nästa slangsväng (dubbelklick / Enter avslutar)') : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik'
+            ], 'pipe', '', 'info'));
+          }
+        }
       } else if (rayTip) {
         showTooltipText(e, rayTip);
+        syncCanvasCursorForPayload(rayTip);
       } else {
         var eqHover = (showTechRoom && (tool === 'info' || tool === null || tool === 'erase' || tool === 'move')) ? findEquipNear(gHit.world, 0.5) : null;
         if (eqHover && EQUIP_META[eqHover.type]) {
           var eqAction = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : 'info');
-          showTooltipText(e, formatEquipTooltip(eqHover.type, eqAction));
+          var eqTip = formatEquipTooltip(eqHover.type, eqAction);
+          showTooltipText(e, eqTip);
+          syncCanvasCursorForPayload(eqTip);
         } else {
-          updateTooltip(e, hoverPt);
+          var tipPayload = hoverPt ? getTooltipText(hoverPt) : null;
+          showTooltipText(e, tipPayload);
+          syncCanvasCursorForPayload(tipPayload);
         }
       }
       rebuildPreviewGroup();
@@ -3811,7 +4535,9 @@
       hoverCorner = null;
       hoverWorld = null;
       hoverTarget = null;
+      lastWaterDrag.active = false;
       showTooltipText(e, null);
+      if (three.renderer) three.renderer.domElement.style.cursor = getCursorForTool(tool);
       rebuildPreviewGroup();
     });
 
@@ -3904,7 +4630,7 @@
     function findPipeHandleNear(worldPt, maxDist) {
       for (var i = 0; i < pipes.length; i++) {
         var p = pipes[i];
-        for (var j = 1; j < p.pts.length; j++) {
+        for (var j = p.pts.length - 1; j >= 1; j--) {
           var d = Math.hypot(p.pts[j].x - worldPt.x, p.pts[j].z - worldPt.z);
           if (d <= maxDist) return { pipe: p, ptIdx: j };
         }
@@ -3932,10 +4658,98 @@
       return null;
     }
 
+    function moveTeeJunction(pipeObj, nx, nz) {
+      if (!pipeObj || !pipeObj.teeAt || !pipeObj.teeAt.pt) return;
+      var oldX = pipeObj.teeAt.pt.x;
+      var oldZ = pipeObj.teeAt.pt.z;
+      pipeObj.teeAt.pt.x = nx;
+      pipeObj.teeAt.pt.z = nz;
+      if (pipeObj.pts && pipeObj.pts.length >= 1) {
+        pipeObj.pts[pipeObj.pts.length - 1].x = nx;
+        pipeObj.pts[pipeObj.pts.length - 1].z = nz;
+      }
+      for (var ti = 0; ti < pipes.length; ti++) {
+        var tp = pipes[ti];
+        if (!tp.pts || tp.pts.length === 0) continue;
+        if (tp.id === pipeObj.teeAt.pipeId) {
+          var movedHostPt = false;
+          for (var hi = tp.pts.length - 1; hi >= 1; hi--) {
+            if (Math.hypot(tp.pts[hi].x - oldX, tp.pts[hi].z - oldZ) < 0.85) {
+              tp.pts[hi].x = nx;
+              tp.pts[hi].z = nz;
+              movedHostPt = true;
+              break;
+            }
+          }
+          if (!movedHostPt && !tp.targetType) {
+            tp.pts[tp.pts.length - 1].x = nx;
+            tp.pts[tp.pts.length - 1].z = nz;
+          }
+        }
+        if (tp.sourceType === 'tee' && Math.hypot(tp.pts[0].x - oldX, tp.pts[0].z - oldZ) < 0.85) {
+          tp.pts[0].x = nx;
+          tp.pts[0].z = nz;
+        }
+        var lastTp = tp.pts[tp.pts.length - 1];
+        if (tp.targetType === 'tee' && Math.hypot(lastTp.x - oldX, lastTp.z - oldZ) < 0.85) {
+          lastTp.x = nx;
+          lastTp.z = nz;
+        }
+      }
+    }
+
+    var lastWaterDrag = { x: 0, z: 0, active: false };
+    var _waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    var _waterHitVec = new THREE.Vector3();
+    function getWaterHit(evt) {
+      if (!three.waterSurfaceBounds) return null;
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      _waterPlane.constant = -three.waterSurfaceBounds.waterY;
+      return raycaster.ray.intersectPlane(_waterPlane, _waterHitVec) ? _waterHitVec : null;
+    }
+
     function isInsideWater(wx, wz) {
       if (!three.waterSurfaceBounds || !three.waterSurfaceBounds.inside) return false;
       var wcCell = worldToCell(wx, wz);
       return Boolean(three.waterSurfaceBounds.inside[keyOf(wcCell.x, wcCell.y)]);
+    }
+
+    var _edgeInfo = { minDist: Infinity, x: 0, z: 0, nx: 0, nz: 0 };
+    function measureDistToNearestPoolEdge(wx, wz) {
+      var edges = three.waterWallEdges;
+      if (!edges || edges.length === 0) return null;
+      var bestD = Infinity, bestE = null;
+      for (var i = 0; i < edges.length; i++) {
+        var ed = edges[i];
+        var d = Math.hypot(wx - ed.x, wz - ed.z);
+        if (d < bestD) { bestD = d; bestE = ed; }
+      }
+      if (!bestE) return null;
+      _edgeInfo.minDist = bestD;
+      _edgeInfo.x = bestE.x;
+      _edgeInfo.z = bestE.z;
+      _edgeInfo.nx = bestE.nx;
+      _edgeInfo.nz = bestE.nz;
+      return _edgeInfo;
+    }
+
+    function pushWaterShaderRipple(wx, wz, strength) {
+      if (!three.waterShaderMat) return;
+      var arr = three.waterShaderMat.uniforms.uRipples.value;
+      var idx = three.waterRippleCursor || 0;
+      arr[idx].set(wx, wz, performance.now() * 0.001, strength);
+      three.waterRippleCursor = (idx + 1) % arr.length;
+    }
+
+    function pushWaterShaderWake(wx, wz, dirX, dirZ) {
+      if (!three.waterShaderMat || (dirX === 0 && dirZ === 0)) return;
+      var arr = three.waterShaderMat.uniforms.uWakes.value;
+      var idx = three.waterWakeCursor || 0;
+      arr[idx].set(wx, wz, performance.now() * 0.001, Math.atan2(dirZ, dirX));
+      three.waterWakeCursor = (idx + 1) % arr.length;
     }
 
     function ensureRipplePool() {
@@ -3955,30 +4769,94 @@
         three.effectGroup.add(rMesh);
         three.rippleRings.push({ active: false, mesh: rMesh, mat: rMat, startTime: 0, duration: 520, maxScale: 2.8 });
       }
-      for (var di = 0; di < 20; di++) {
-        var dMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.9 });
+      for (var di = 0; di < 28; di++) {
+        var dMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.95 });
         var dMesh = new THREE.Mesh(dropGeo, dMat);
         dMesh.visible = false;
         three.effectGroup.add(dMesh);
-        three.rippleDrops.push({ active: false, mesh: dMesh, mat: dMat, ox: 0, oy: 0, oz: 0, vx: 0, vz: 0, startTime: 0, duration: 460 });
+        three.rippleDrops.push({ active: false, mesh: dMesh, mat: dMat, ox: 0, oy: 0, oz: 0, vx: 0, vz: 0, peakH: 0.16, startTime: 0, duration: 380 });
       }
     }
 
-    function spawnWaterRipple(wx, wz, isSplash) {
-      if (!showWater || !three.waterSurfaceBounds) return;
+    function ensurePuddleMesh() {
+      if (three.puddleMesh) return;
+      var pGeo = new THREE.CircleGeometry(1, 28);
+      pGeo.rotateX(-Math.PI / 2);
+      var pMesh = new THREE.Mesh(pGeo, three.waterShaderMat || new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }));
+      pMesh.visible = false;
+      three.effectGroup.add(pMesh);
+      three.puddleMesh = pMesh;
+      three.puddleState = { active: false, x: 0, z: 0, outX: 0, outZ: 1, fadeStart: 0, lastSplashAt: 0 };
+    }
+
+    function spawnPuddleSplash(px, pz, outX, outZ, nowT) {
       ensureRipplePool();
+      pushWaterShaderRipple(px, pz, 0.85);
+      var outAng = Math.atan2(outZ, outX);
+      spawnWaterDrops(px - outX * 0.35, 0.03, pz - outZ * 0.35, 5, outAng, 1.5, 0.35, 0.85, 0.12, 0.24, 380, nowT);
+      for (var i = 0; i < three.rippleRings.length; i++) {
+        var slot = three.rippleRings[i];
+        if (!slot.active) {
+          slot.active = true;
+          slot.startTime = nowT;
+          slot.duration = 620;
+          slot.maxScale = 5.4 + Math.random() * 2.2;
+          slot.mat.opacity = 0.72;
+          slot.mesh.position.set(px, 0.024, pz);
+          slot.mesh.scale.set(1, 1, 1);
+          slot.mesh.visible = true;
+          break;
+        }
+      }
+      needsRender = true;
+    }
+
+    function spawnWaterDrops(wx, wy, wz, count, baseAng, spreadAng, minSpd, maxSpd, minH, maxH, durMs, nowT) {
+      var spawned = 0;
+      for (var j = 0; j < three.rippleDrops.length && spawned < count; j++) {
+        var dSlot = three.rippleDrops[j];
+        if (!dSlot.active) {
+          var t = count > 1 ? (spawned / (count - 1) - 0.5) : 0;
+          var ang = baseAng + t * spreadAng + (Math.random() - 0.5) * 0.35;
+          var spd = minSpd + Math.random() * (maxSpd - minSpd);
+          dSlot.active = true;
+          dSlot.ox = wx; dSlot.oy = wy + 0.015; dSlot.oz = wz;
+          dSlot.vx = Math.cos(ang) * spd; dSlot.vz = Math.sin(ang) * spd;
+          dSlot.peakH = minH + Math.random() * (maxH - minH);
+          dSlot.startTime = nowT;
+          dSlot.duration = durMs + Math.random() * 90;
+          dSlot.mat.opacity = 0.95;
+          dSlot.mesh.position.set(wx, wy + 0.015, wz);
+          dSlot.mesh.visible = true;
+          spawned++;
+        }
+      }
+    }
+
+    function spawnWaterRipple(wx, wz, mode, dirX, dirZ) {
+      if (!showWater || cameraMode === 'side' || !three.waterSurfaceBounds) return;
+      ensureRipplePool();
+      var isSplash = (mode === 'splash' || mode === true);
+      var isDrag = (mode === 'drag');
+      var strength = isSplash ? (1.1 + Math.random() * 0.45) : isDrag ? 0.95 : (mode === 'flow' ? 0.34 : 0.38);
+      if (isDrag && (dirX || dirZ)) {
+        pushWaterShaderWake(wx, wz, dirX, dirZ);
+        pushWaterShaderRipple(wx, wz, 0.55);
+      } else {
+        pushWaterShaderRipple(wx, wz, strength);
+      }
       var wy = three.waterSurfaceBounds.waterY + 0.008;
       var nowT = performance.now();
-      var count = isSplash ? 3 : 1;
+      var count = isSplash ? (2 + Math.floor(Math.random() * 3)) : isDrag ? 2 : 1;
       for (var c = 0; c < count; c++) {
         for (var i = 0; i < three.rippleRings.length; i++) {
           var slot = three.rippleRings[i];
           if (!slot.active) {
             slot.active = true;
-            slot.startTime = nowT + c * 95;
-            slot.duration = isSplash ? 750 : 520;
-            slot.maxScale = isSplash ? (4.5 + c * 1.4) : 2.8;
-            slot.mat.opacity = isSplash ? 0.85 : 0.55;
+            slot.startTime = nowT + c * (70 + Math.random() * 55);
+            slot.duration = isSplash ? (880 + Math.random() * 360) : isDrag ? 660 : 560;
+            slot.maxScale = isSplash ? (5.2 + Math.random() * 2.8 + c * 1.2) : isDrag ? (3.6 + c * 1.1) : 2.9;
+            slot.mat.opacity = isSplash ? (0.78 + Math.random() * 0.14) : isDrag ? 0.68 : 0.46;
             slot.mesh.position.set(wx, wy, wz);
             slot.mesh.scale.set(1, 1, 1);
             slot.mesh.visible = true;
@@ -3987,44 +4865,66 @@
         }
       }
       if (isSplash) {
-        var spawnedDrops = 0;
-        for (var j = 0; j < three.rippleDrops.length && spawnedDrops < 5; j++) {
-          var dSlot = three.rippleDrops[j];
-          if (!dSlot.active) {
-            var ang = (spawnedDrops / 5) * Math.PI * 2 + 0.3;
-            dSlot.active = true;
-            dSlot.ox = wx; dSlot.oy = wy + 0.02; dSlot.oz = wz;
-            dSlot.vx = Math.cos(ang) * 0.45; dSlot.vz = Math.sin(ang) * 0.45;
-            dSlot.startTime = nowT;
-            dSlot.duration = 460;
-            dSlot.mat.opacity = 0.9;
-            dSlot.mesh.position.set(wx, wy + 0.02, wz);
-            dSlot.mesh.visible = true;
-            spawnedDrops++;
-          }
+        var dropTarget = 5 + Math.floor(Math.random() * 6);
+        spawnWaterDrops(wx, wy, wz, dropTarget, Math.random() * Math.PI * 2, Math.PI * 2, 0.30, 0.78, 0.11, 0.24, 340, nowT);
+        var edgeInfo = measureDistToNearestPoolEdge(wx, wz);
+        if (edgeInfo && edgeInfo.minDist < 1.15) {
+          var closeness = 1 - edgeInfo.minDist / 1.15;
+          var edgeDrops = 2 + Math.round(closeness * 4);
+          var bounceAng = Math.atan2(edgeInfo.nz, edgeInfo.nx);
+          spawnWaterDrops(edgeInfo.x, wy, edgeInfo.z, edgeDrops, bounceAng, 1.35, 0.28 + closeness * 0.25, 0.58 + closeness * 0.35, 0.12, 0.22 + closeness * 0.08, 360, nowT + 45);
+          pushWaterShaderRipple(edgeInfo.x + edgeInfo.nx * 0.15, edgeInfo.z + edgeInfo.nz * 0.15, 0.45 + closeness * 0.65);
         }
+      } else if (isDrag) {
+        var sternAng = (dirX || dirZ) ? Math.atan2(-dirZ, -dirX) : Math.random() * Math.PI * 2;
+        spawnWaterDrops(wx, wy, wz, 3, sternAng, 1.4, 0.24, 0.48, 0.07, 0.13, 280, nowT);
       }
       needsRender = true;
     }
 
     function finishLoosePipeDraft() {
-      if (!pipeDraft || pipeDraft.pts.length < 2) return false;
-      if (pipeDraft.sourceType !== 'filter') {
-        showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
+      if (!pipeDraft) return false;
+      while (pipeDraft.pts.length > 2) {
+        var aPt = pipeDraft.pts[pipeDraft.pts.length - 1];
+        var bPt = pipeDraft.pts[pipeDraft.pts.length - 2];
+        if (Math.hypot(aPt.x - bPt.x, aPt.z - bPt.z) < 0.04) pipeDraft.pts.pop();
+        else break;
+      }
+      if (pipeDraft.pts.length < 2) return false;
+      if (pipeDraft.sourceType !== 'filter' && pipeDraft.sourceType !== 'inlet') {
+        showToast('Endast backspolning från Filter eller inloppsslang (för T-koppling) kan avslutas löst. Anslut till nästa komponent.', 'warn');
         return false;
       }
+      if (pipeDraft.sourceType === 'filter') {
+        var fPipes = getPipesForNode(pipeDraft.sourceKey, null);
+        for (var fb = 0; fb < fPipes.length; fb++) {
+          if (fPipes[fb].isBackwash || fPipes[fb].targetType === 'backwash') {
+            showToast('Filter har redan en backspolningsslang (max 1).', 'warn');
+            return false;
+          }
+        }
+      }
       pushHistory();
-      pipeDraft.isBackwash = true;
-      pipeDraft.targetType = 'backwash';
+      if (pipeDraft.sourceType === 'filter') {
+        pipeDraft.isBackwash = true;
+        pipeDraft.targetType = 'backwash';
+      } else {
+        pipeDraft.isBackwash = false;
+        pipeDraft.targetType = null;
+      }
+      var finishedSrc = pipeDraft.sourceType;
       pipes.push(pipeDraft);
-      pipeDraft = null;
-      var fpBtn = document.getElementById('d2-finish-pipe');
-      if (fpBtn) fpBtn.classList.add('hidden');
+      clearPipeDraft();
+      ensureVisibility('components');
+      ensureVisibility('techroom');
       saveToCookie();
       renderAll(false);
-      showToast('Backspolningsslang (WASTE) tillagd');
+      showToast(finishedSrc === 'filter'
+        ? 'Backspolningsslang (WASTE) tillagd'
+        : 'Inloppsslang placerad — dra från nästa inlopp till denna slang för T-koppling');
       return true;
     }
+    three.finishLoosePipeDraft = finishLoosePipeDraft;
 
     renderer.domElement.addEventListener('dblclick', function () {
       if (tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
@@ -4047,13 +4947,13 @@
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
-      if ((tool === 'info' || tool === null) && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (showWater) {
-          var wClickHit = getHitOnGrid(e);
-          if (wClickHit && isInsideWater(wClickHit.world.x, wClickHit.world.z)) {
-            spawnWaterRipple(wClickHit.world.x, wClickHit.world.z, true);
-          }
+      if (showWater && cameraMode !== 'side' && three.waterSurfaceBounds && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var wClickHit = getWaterHit(e);
+        if (wClickHit && isInsideWater(wClickHit.x, wClickHit.z)) {
+          spawnWaterRipple(wClickHit.x, wClickHit.z, 'splash');
         }
+      }
+      if ((tool === 'info' || tool === null) && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
         var iRect = renderer.domElement.getBoundingClientRect();
         mouse.x = ((e.clientX - iRect.left) / iRect.width) * 2 - 1;
         mouse.y = -((e.clientY - iRect.top) / iRect.height) * 2 + 1;
@@ -4092,14 +4992,151 @@
         }
         return;
       }
-      var canGroundPlace = (EQUIP_META[tool] || tool === 'hatch' || tool === 'stairs' || tool === 'move' || tool === 'erase') && cameraMode !== 'side';
-      if ((cameraMode !== 'top' && !(tool === 'measure' && cameraMode !== 'top') && !canGroundPlace) || e.button !== 0 || e.altKey) return;
+      if (e.button !== 0 || e.altKey) return;
+      if (tool === 'erase') {
+        var eRect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - eRect.left) / eRect.width) * 2 - 1;
+        mouse.y = -((e.clientY - eRect.top) / eRect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        var eHits = raycaster.intersectObjects(three.raycastTargets || [], false);
+        for (var ehi = 0; ehi < eHits.length; ehi++) {
+          var eud = eHits[ehi].object.userData || {};
+          if (eud.stairId && showComponents) {
+            pushHistory();
+            stairsItems = stairsItems.filter(function (ss) { return ss.id !== eud.stairId; });
+            dismissTooltipErase();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          if (eud.hatchId && showComponents) {
+            pushHistory();
+            hatches = hatches.filter(function (hh) { return hh.id !== eud.hatchId; });
+            pipes = pipes.filter(function (pp) { return pp.sourceKey !== eud.hatchId && pp.targetKey !== eud.hatchId; });
+            dismissTooltipErase();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          if (eud.equipId && showTechRoom) {
+            pushHistory();
+            equip = equip.filter(function (q) { return q.id !== eud.equipId; });
+            pipes = pipes.filter(function (pp) { return pp.sourceKey !== eud.equipId && pp.targetKey !== eud.equipId; });
+            dismissTooltipErase();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          if (eud.teePipeId && showComponents) {
+            for (var tpiE = 0; tpiE < pipes.length; tpiE++) {
+              if (pipes[tpiE].id === eud.teePipeId) {
+                pushHistory();
+                pipes[tpiE].teeAt = null;
+                dismissTooltipErase();
+                saveToCookie();
+                renderAll(false);
+                return;
+              }
+            }
+          }
+          if (eud.pipeId && showComponents) {
+            pushHistory();
+            removePipeById(eud.pipeId);
+            dismissTooltipErase();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+          if (eud.blockCell) {
+            pushHistory();
+            eraseAt(eud.blockCell.x, eud.blockCell.y, Boolean(e.ctrlKey || e.metaKey));
+            dismissTooltipErase();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+        }
+      }
+      if (cameraMode === 'side' && tool === 'move') {
+        var sRect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - sRect.left) / sRect.width) * 2 - 1;
+        mouse.y = -((e.clientY - sRect.top) / sRect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        var sideHits = raycaster.intersectObjects(three.raycastTargets || [], false);
+        for (var shi = 0; shi < sideHits.length; shi++) {
+          var sud = sideHits[shi].object.userData || {};
+          var sAnchorPt = sideHits[shi].point.clone();
+          if (sud.hatchId && showComponents) {
+            for (var hi = 0; hi < hatches.length; hi++) {
+              if (hatches[hi].id === sud.hatchId) {
+                pushHistory();
+                dragState = { kind: 'hatch', hatch: hatches[hi], sideAnchor: sAnchorPt };
+                return;
+              }
+            }
+          }
+          if (sud.equipId && showTechRoom) {
+            for (var qi = 0; qi < equip.length; qi++) {
+              if (equip[qi].id === sud.equipId) {
+                pushHistory();
+                dragState = { kind: 'equip', eq: equip[qi], sideAnchor: sAnchorPt };
+                return;
+              }
+            }
+          }
+          if (sud.stairId && showComponents) {
+            for (var si2 = 0; si2 < stairsItems.length; si2++) {
+              if (stairsItems[si2].id === sud.stairId) {
+                pushHistory();
+                dragState = { kind: 'stair', stair: stairsItems[si2], sideAnchor: sAnchorPt };
+                return;
+              }
+            }
+          }
+          if (sud.teePipeId && showComponents) {
+            for (var tpi2 = 0; tpi2 < pipes.length; tpi2++) {
+              if (pipes[tpi2].id === sud.teePipeId) {
+                pushHistory();
+                dragState = { kind: 'tee', pipe: pipes[tpi2], sideAnchor: sAnchorPt };
+                return;
+              }
+            }
+          }
+          if (sud.pipeId && showComponents) {
+            var pSideH = findPipeHandleNear(sAnchorPt, 0.55);
+            if (pSideH) {
+              pushHistory();
+              dragState = { kind: 'pipePt', pipe: pSideH.pipe, ptIdx: pSideH.ptIdx, sideAnchor: sAnchorPt };
+              return;
+            }
+          }
+          if (sud.blockCell) {
+            var sc = cells[keyOf(sud.blockCell.x, sud.blockCell.y)];
+            if (sc) {
+              if (sc.fixture && showComponents) {
+                pushHistory();
+                dragState = { kind: 'fixture', fromKey: keyOf(sc.x, sc.y), fixture: sc.fixture, sideAnchor: sAnchorPt };
+              } else {
+                var sGroup = [];
+                var scKeys = Object.keys(cells);
+                for (var sci = 0; sci < scKeys.length; sci++) {
+                  if (cells[scKeys[sci]].blockId === sc.blockId) sGroup.push(cells[scKeys[sci]]);
+                }
+                dragState = { kind: 'block', blockId: sc.blockId, originPt: { x: sc.x, y: sc.y }, items: sGroup, sideAnchor: sAnchorPt };
+              }
+              rebuildPreviewGroup();
+              return;
+            }
+          }
+        }
+        return;
+      }
       if (tool === 'pan') {
         showTooltipText(e, null);
         return;
       }
 
-      var gHit = getHitOnGrid(e);
+      var gHit = cameraMode === 'side' ? getSidePlacementHit(e) : getHitOnGrid(e);
       if (tool === 'measure') {
         var mCornerPre = getMeasureCornerHit(e);
         if (mCornerPre) gHit = { pt: { x: 0, y: 0 }, corner: mCornerPre, world: new THREE.Vector3(mCornerPre.wx, mCornerPre.wy, mCornerPre.wz) };
@@ -4109,6 +5146,7 @@
 
       if (tool === 'hatch') {
         pushHistory();
+        ensureVisibility('components');
         hatches.push({ id: 'h' + (hatchSeq++), x: gHit.world.x, z: gHit.world.z });
         saveToCookie();
         renderAll(false);
@@ -4117,7 +5155,8 @@
 
       if (EQUIP_META[tool]) {
         pushHistory();
-        var newEq = { id: 'eq' + (equipSeq++), type: tool, x: gHit.world.x, z: gHit.world.z };
+        ensureVisibility('techroom');
+        var newEq = { id: 'eq' + (equipSeq++), type: tool, x: gHit.world.x, z: gHit.world.z, rot: equipOrientation };
         equip.push(newEq);
         saveToCookie();
         renderAll(false);
@@ -4125,10 +5164,15 @@
       }
 
       if (tool === 'pipe') {
+        ensureVisibility('components');
+        ensureVisibility('techroom');
+        var pipeGround = (cameraMode === 'side' ? gHit.world : getGroundHit(e, 0.12)) || gHit.world;
         var coursesNow = Math.round(heightM / 0.25);
         if (!pipeDraft) {
-          var teeStart = findTeeNear(gHit.world, 0.45);
+          var teeStart = findTeeNear(pipeGround, 0.45);
           if (teeStart) {
+            var teeBlk = getStartPipeBlockReason('tee', null, teeStart);
+            if (teeBlk) { showToast(teeBlk, 'warn'); return; }
             pipeDraft = {
               id: 'p' + (pipeSeq++),
               sourceKey: 'tee_' + pipeSeq,
@@ -4136,17 +5180,14 @@
               pts: [{ x: teeStart.x, y: typeof teeStart.y === 'number' ? teeStart.y : 0.12, z: teeStart.z }],
               teeAt: null
             };
-            var fpTee = document.getElementById('d2-finish-pipe');
-            if (fpTee) fpTee.classList.remove('hidden');
+            setPipeFinishBtnVisible(true);
             rebuildPreviewGroup();
             return;
           }
-          var eqStart = findEquipNear(gHit.world, 0.65);
+          var eqStart = findEquipNear(pipeGround, 0.65);
           if (eqStart) {
-            if (eqStart.type === 'chlorinator') {
-              showToast('Slangar ansluts: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
-              return;
-            }
+            var eqBlk = getStartPipeBlockReason(eqStart.type, eqStart.id, eqStart);
+            if (eqBlk) { showToast(eqBlk, 'warn'); return; }
             var eqMeta = EQUIP_META[eqStart.type];
             pipeDraft = {
               id: 'p' + (pipeSeq++),
@@ -4155,15 +5196,42 @@
               pts: [{ x: eqStart.x, y: eqMeta ? eqMeta.yPort : 0.25, z: eqStart.z }],
               teeAt: null
             };
-            var fpEq = document.getElementById('d2-finish-pipe');
-            if (fpEq) fpEq.classList.remove('hidden');
+            setPipeFinishBtnVisible(true);
             rebuildPreviewGroup();
             return;
           }
-          var handle = findPipeHandleNear(gHit.world, 0.35);
+          var handle = findPipeHandleNear(pipeGround, 0.55);
           if (handle) {
+            var isOpenEnd = handle.ptIdx === handle.pipe.pts.length - 1 && !handle.pipe.targetType && !handle.pipe.teeAt && !handle.pipe.isBackwash;
+            if (isOpenEnd) {
+              pushHistory();
+              pipes = pipes.filter(function (pp) { return pp.id !== handle.pipe.id; });
+              pipeDraft = handle.pipe;
+              setPipeFinishBtnVisible(true);
+              renderAll(false);
+              return;
+            }
             dragState = { kind: 'pipePt', pipe: handle.pipe, ptIdx: handle.ptIdx };
             return;
+          }
+          if (three.pipeMeshes && three.pipeMeshes.length > 0) {
+            var pMeshHits = raycaster.intersectObjects(three.pipeMeshes, false);
+            for (var phi = 0; phi < pMeshHits.length; phi++) {
+              var pud = pMeshHits[phi].object.userData || {};
+              if (pud.pipeId) {
+                for (var ppi = 0; ppi < pipes.length; ppi++) {
+                  var candP = pipes[ppi];
+                  if (candP.id === pud.pipeId && !candP.targetType && !candP.teeAt && !candP.isBackwash) {
+                    pushHistory();
+                    pipes = pipes.filter(function (pp) { return pp.id !== candP.id; });
+                    pipeDraft = candP;
+                    setPipeFinishBtnVisible(true);
+                    renderAll(false);
+                    return;
+                  }
+                }
+              }
+            }
           }
           var scKey = keyOf(pt.x, pt.y);
           var scCell = cells[scKey];
@@ -4171,48 +5239,34 @@
             showTooltipText(e, 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik för att dra 50 mm PEM-slang.');
             return;
           }
-          for (var ep = 0; ep < pipes.length; ep++) {
-            if (pipes[ep].sourceKey === scKey) {
-              showTooltipText(e, 'Endast en slang per komponent är tillåten.');
-              return;
-            }
+          var cellBlk = getStartPipeBlockReason(scCell.fixture, scKey, null);
+          if (cellBlk) {
+            showToast(cellBlk, 'warn');
+            return;
           }
           var cw = cellToWorld(pt.x, pt.y);
           var portY = scCell.fixture === 'skimmer' ? (coursesNow - 0.5) * CELL_M : (coursesNow - 1.5) * CELL_M;
           pipeDraft = { id: 'p' + (pipeSeq++), sourceKey: scKey, sourceType: scCell.fixture, pts: [{ x: cw.x, y: portY, z: cw.z }], teeAt: null };
-          var fpBtn = document.getElementById('d2-finish-pipe');
-          if (fpBtn) fpBtn.classList.remove('hidden');
+          setPipeFinishBtnVisible(true);
           rebuildPreviewGroup();
           return;
         }
 
-        function isAllowedPipeConnection(srcT, dstT) {
-          var allowed = {
-            skimmer: ['pump'],
-            pump: ['skimmer', 'filter'],
-            filter: ['pump', 'heatpump'],
-            heatpump: ['filter', 'inlet', 'tee'],
-            inlet: ['inlet', 'tee', 'heatpump'],
-            tee: ['heatpump', 'inlet']
-          };
-          return Boolean(allowed[srcT] && allowed[srcT].indexOf(dstT) !== -1);
-        }
-
         // Avsluta mot befintlig poolteknik-komponent
-        var eqEnd = findEquipNear(gHit.world, 0.65);
+        var eqEnd = findEquipNear(pipeGround, 0.65);
         if (eqEnd && eqEnd.id !== pipeDraft.sourceKey) {
-          if (!isAllowedPipeConnection(pipeDraft.sourceType, eqEnd.type)) {
-            showToast('Otillåten koppling! Flödet ska gå: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
+          var eqConnBlk = getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, eqEnd.type, eqEnd.id, eqEnd);
+          if (eqConnBlk) {
+            showToast(eqConnBlk.replace(/<[^>]+>/g, ''), 'warn');
             return;
           }
           pushHistory();
           var endMeta = EQUIP_META[eqEnd.type];
           pipeDraft.targetType = eqEnd.type;
+          pipeDraft.targetKey = eqEnd.id;
           pipeDraft.pts.push({ x: eqEnd.x, y: endMeta ? endMeta.yPort : 0.25, z: eqEnd.z });
           pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpEqDone = document.getElementById('d2-finish-pipe');
-          if (fpEqDone) fpEqDone.classList.add('hidden');
+          clearPipeDraft();
           saveToCookie();
           renderAll(false);
           return;
@@ -4222,25 +5276,25 @@
         var endKey = keyOf(pt.x, pt.y);
         var endCell = cells[endKey];
         if (endCell && (endCell.fixture === 'inlet' || endCell.fixture === 'skimmer') && endKey !== pipeDraft.sourceKey) {
-          if (!isAllowedPipeConnection(pipeDraft.sourceType, endCell.fixture)) {
-            showToast('Otillåten koppling! Flödet ska gå: Bräddavlopp → Pump → Filter → Värmepump → Inlopp.', 'warn');
+          var cellConnBlk = getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, endCell.fixture, endKey, null);
+          if (cellConnBlk) {
+            showToast(cellConnBlk.replace(/<[^>]+>/g, ''), 'warn');
             return;
           }
           pushHistory();
           var endCw = cellToWorld(pt.x, pt.y);
           var endPortY = endCell.fixture === 'skimmer' ? (coursesNow - 0.5) * CELL_M : (coursesNow - 1.5) * CELL_M;
           pipeDraft.targetType = endCell.fixture;
+          pipeDraft.targetKey = endKey;
           pipeDraft.pts.push({ x: endCw.x, y: endPortY, z: endCw.z });
           pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpCellDone = document.getElementById('d2-finish-pipe');
-          if (fpCellDone) fpCellDone.classList.add('hidden');
+          clearPipeDraft();
           saveToCookie();
           renderAll(false);
           return;
         }
 
-        var teeEnd = findTeeNear(gHit.world, 0.45);
+        var teeEnd = findTeeNear(pipeGround, 0.45);
         if (teeEnd && !isAllowedPipeConnection(pipeDraft.sourceType, 'tee')) {
           showToast('Otillåten koppling! Endast Värmepump eller Inlopp kan anslutas till T-koppling.', 'warn');
           return;
@@ -4250,28 +5304,27 @@
           pipeDraft.targetType = 'tee';
           pipeDraft.pts.push({ x: teeEnd.x, y: typeof teeEnd.y === 'number' ? teeEnd.y : 0.12, z: teeEnd.z });
           pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpTeeDone = document.getElementById('d2-finish-pipe');
-          if (fpTeeDone) fpTeeDone.classList.add('hidden');
+          clearPipeDraft();
           saveToCookie();
           renderAll(false);
           return;
         }
 
-        var snap = pipeDraft.sourceType === 'inlet' ? findInletPipeSnap(gHit.world, pipeDraft.id) : null;
+        var snap = pipeDraft.sourceType === 'inlet' ? findInletPipeSnap(pipeGround, pipeDraft.id) : null;
         if (snap) {
           pushHistory();
           pipeDraft.pts.push({ x: snap.pt.x, y: snap.pt.y, z: snap.pt.z });
           pipeDraft.teeAt = snap;
           pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpDone = document.getElementById('d2-finish-pipe');
-          if (fpDone) fpDone.classList.add('hidden');
+          clearPipeDraft();
           saveToCookie();
           renderAll(false);
           return;
         }
-        pipeDraft.pts.push({ x: gHit.world.x, y: 0.12, z: gHit.world.z });
+        var lastDraftPt = pipeDraft.pts[pipeDraft.pts.length - 1];
+        if (!lastDraftPt || Math.hypot(pipeGround.x - lastDraftPt.x, pipeGround.z - lastDraftPt.z) >= 0.04) {
+          pipeDraft.pts.push({ x: pipeGround.x, y: 0.12, z: pipeGround.z });
+        }
         rebuildPreviewGroup();
         return;
       }
@@ -4299,6 +5352,7 @@
           }
         }
         selectedMeasureId = null;
+        ensureVisibility('measures');
         if (!measureDraft) measureDraft = { p1: mCorner };
         else {
           if (mCorner.x !== measureDraft.p1.x || mCorner.y !== measureDraft.p1.y || mCorner.wx !== measureDraft.p1.wx || mCorner.wy !== measureDraft.p1.wy || mCorner.wz !== measureDraft.p1.wz) {
@@ -4340,30 +5394,32 @@
           rebuildPreviewGroup();
           return;
         }
-        var hatchMove = findHatchNear(gHit.world, 0.55);
+        var moveGround = getGroundHit(e, 0) || gHit.world;
+        var hatchMove = findHatchNear(moveGround, 0.55);
         if (hatchMove) {
           pushHistory();
           dragState = { kind: 'hatch', hatch: hatchMove };
           return;
         }
-        var stMove = findStairNear(gHit.world, 1.35);
+        var stMove = findStairNear(moveGround, 1.35);
         if (stMove) {
           pushHistory();
           dragState = { kind: 'stair', stair: stMove };
           return;
         }
-        var eqMove = findEquipNear(gHit.world, 0.55);
+        var eqMove = findEquipNear(moveGround, 0.55);
         if (eqMove) {
+          pushHistory();
           dragState = { kind: 'equip', eq: eqMove };
           return;
         }
-        var teeMovePipe = findTeePipeNear(gHit.world, 0.45);
+        var teeMovePipe = findTeePipeNear(moveGround, 0.45);
         if (teeMovePipe) {
           pushHistory();
           dragState = { kind: 'tee', pipe: teeMovePipe };
           return;
         }
-        var pipeHit = findPipeHandleNear(gHit.world, 0.35);
+        var pipeHit = findPipeHandleNear(moveGround, 0.45);
         if (pipeHit) {
           dragState = { kind: 'pipePt', pipe: pipeHit.pipe, ptIdx: pipeHit.ptIdx };
           return;
@@ -4395,11 +5451,7 @@
           showToast('Trappan måste placeras mot en sluten innervägg i poolen.', 'warn');
           return;
         }
-        if (!showComponents) {
-          showComponents = true;
-          var cbComp = document.getElementById('d2-toggle-components');
-          if (cbComp) cbComp.checked = true;
-        }
+        ensureVisibility('components');
         pushHistory();
         stNew.id = 'st' + (stairSeq++);
         stairsItems.push(stNew);
@@ -4414,6 +5466,7 @@
         var stDel = findStairNear(gHit.world, 1.35);
         if (stDel) {
           stairsItems = stairsItems.filter(function (ss) { return ss.id !== stDel.id; });
+          dismissTooltipErase();
           saveToCookie();
           renderAll(false);
           return;
@@ -4424,6 +5477,7 @@
           if (hatchDel) {
             hatches = hatches.filter(function (hh) { return hh.id !== hatchDel.id; });
             pipes = pipes.filter(function (pp) { return pp.sourceKey !== hatchDel.id; });
+            dismissTooltipErase();
             saveToCookie();
             renderAll(false);
             return;
@@ -4432,6 +5486,7 @@
           if (eqDel) {
             equip = equip.filter(function (q) { return q.id !== eqDel.id; });
             pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDel.id; });
+            dismissTooltipErase();
             saveToCookie();
             renderAll(false);
             return;
@@ -4449,19 +5504,24 @@
                 lp.z -= (dzT / lenT) * 0.35;
               }
             }
+            dismissTooltipErase();
             saveToCookie();
             renderAll(false);
             return;
           }
           var pHit = findPipeHandleNear(gHit.world, 0.35);
           if (pHit) {
-            pipes = pipes.filter(function (pp) { return pp.id !== pHit.pipe.id; });
+            removePipeById(pHit.pipe.id);
+            dismissTooltipErase();
             saveToCookie();
             renderAll(false);
             return;
           }
         }
-        eraseAt(pt.x, pt.y, Boolean(e.ctrlKey || e.metaKey));
+        if (cellUnder) {
+          eraseAt(pt.x, pt.y, Boolean(e.ctrlKey || e.metaKey));
+          dismissTooltipErase();
+        }
       }
       else {
         pushHistory();
@@ -4473,6 +5533,7 @@
     });
 
     window.addEventListener('pointerup', function (e) {
+      lastWaterDrag.active = false;
       if (dragState && dragState.kind === 'pipePt' && dragState.ptIdx === dragState.pipe.pts.length - 1 && dragState.pipe.sourceType === 'inlet') {
         var endPt = dragState.pipe.pts[dragState.ptIdx];
         var dropSnap = findInletPipeSnap(endPt, dragState.pipe.id);
@@ -4528,7 +5589,7 @@
         rebuildPreviewGroup();
         return;
       }
-      if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'equip' || dragState.kind === 'hatch' || dragState.kind === 'stair')) {
+      if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'tee' || dragState.kind === 'equip' || dragState.kind === 'hatch' || dragState.kind === 'stair')) {
         dragState = null;
         saveToCookie();
         renderAll(false);
@@ -4540,15 +5601,18 @@
         return;
       }
 
-      var gHit = getHitOnGrid(e);
+      var gHit = (cameraMode === 'side' && dragState.sideAnchor) ? getSideDragHit(e, dragState.sideAnchor) : getHitOnGrid(e);
       if (gHit) {
         var pt = gHit.pt;
         if (dragState.kind === 'fixture') {
-          var dest = cells[keyOf(pt.x, pt.y)];
-          if (dest && keyOf(pt.x, pt.y) !== dragState.fromKey) {
+          var destKey = keyOf(pt.x, pt.y);
+          var dest = cells[destKey];
+          if (dest && destKey !== dragState.fromKey) {
             var src = cells[dragState.fromKey];
             if (src) src.fixture = null;
             dest.fixture = dragState.fixture;
+            var destW = cellToWorld(pt.x, pt.y);
+            syncPipesForCellMove(dragState.fromKey, destKey, destW.x, destW.z);
           }
         } else if (dragState.kind === 'block') {
           var dx = pt.x - dragState.originPt.x;
@@ -4562,14 +5626,22 @@
             }
             for (var j = 0; j < dragState.items.length; j++) {
               var it = dragState.items[j];
+              var okMove = keyOf(it.x, it.y);
               var nk = keyOf(it.x + dx, it.y + dy);
               cells[nk] = { x: it.x + dx, y: it.y + dy, blockId: it.blockId, fixture: it.fixture, stairCourses: it.stairCourses };
+              if (it.fixture) {
+                var nkW = cellToWorld(it.x + dx, it.y + dy);
+                syncPipesForCellMove(okMove, nk, nkW.x, nkW.z);
+              }
               if (dragState.isSelection) selectedKeys[nk] = true;
             }
             if (dragState.equipItems && dragState.equipItems.length > 0) {
               for (var ei = 0; ei < dragState.equipItems.length; ei++) {
-                dragState.equipItems[ei].x += dx * CELL_M;
-                dragState.equipItems[ei].z += dy * CELL_M;
+                var eqIt = dragState.equipItems[ei];
+                var oldEx = eqIt.x, oldEz = eqIt.z;
+                eqIt.x += dx * CELL_M;
+                eqIt.z += dy * CELL_M;
+                syncPipesForEquip(eqIt, oldEx, oldEz);
               }
             }
           }
@@ -4607,6 +5679,7 @@
       }
     });
 
+    var FLOW_OFFS = [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]];
     var _tmpFromOff = new THREE.Vector3();
     var _tmpToOff = new THREE.Vector3();
     var _tmpCurOff = new THREE.Vector3();
@@ -4667,45 +5740,132 @@
         needsRender = true;
       }
 
-      // Vattenyta: cirklar, plask & flöden från inlopp / bräddavlopp (Zero-GC pool)
-      if (showWater && three.waterSurfaceBounds && three.flowFixtures && now - lastFlowRippleAt > 650) {
-        lastFlowRippleAt = now;
-        for (var fki = 0; fki < three.flowFixtures.length; fki++) {
-          var ff = three.flowFixtures[fki];
-          var offs = [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]];
-          for (var oi = 0; oi < 4; oi++) {
-            var tx = ff.x + offs[oi][0], tz = ff.z + offs[oi][1];
-            if (isInsideWater(tx, tz)) {
-              spawnWaterRipple(tx, tz, false);
-              break;
+      // Vattenyta & shader: körs ENDAST när vatten visas och kameravyn inte är Sida (Zero-GC)
+      var waterActive = Boolean(showWater && cameraMode !== 'side' && three.waterSurfaceBounds && three.waterMesh && three.waterMesh.visible);
+      if (waterActive) {
+        if (three.waterDrain) {
+          var dCourses = Math.max(1, three.waterDrain.courses);
+          var msPerCourse = 380;
+          var totalDrainMs = dCourses * msPerCourse;
+          var elapsedDrain = now - three.waterDrain.startTime;
+          var prog = Math.min(1, elapsedDrain / totalDrainMs);
+          var remCourses = Math.max(0, Math.ceil((1 - prog) * dCourses));
+          var curWaterY = Math.max(0.01, three.waterDrain.startY * (1 - prog));
+          three.waterMesh.position.y = curWaterY - three.waterDrain.startY;
+          three.waterSurfaceBounds.waterY = curWaterY;
+          if (remCourses < three.waterDrain.lastCourse && three.waterDrain.breach) {
+            three.waterDrain.lastCourse = remCourses;
+            var br = three.waterDrain.breach;
+            spawnWaterRipple(br.x + br.nx * 0.12, br.z + br.nz * 0.12, 'splash');
+          }
+          if (three.waterDrain.breach) {
+            var brP = three.waterDrain.breach;
+            ensurePuddleMesh();
+            var px = brP.x - brP.nx * 0.95;
+            var pz = brP.z - brP.nz * 0.95;
+            var pRad = 0.25 + Math.pow(prog, 0.7) * 1.45;
+            three.puddleMesh.position.set(px, 0.016, pz);
+            three.puddleMesh.scale.set(pRad, 1, pRad);
+            three.puddleMesh.visible = true;
+            three.puddleState.active = true;
+            three.puddleState.x = px;
+            three.puddleState.z = pz;
+            three.puddleState.outX = -brP.nx;
+            three.puddleState.outZ = -brP.nz;
+            three.puddleState.fadeStart = 0;
+            if (now - three.puddleState.lastSplashAt > 140) {
+              three.puddleState.lastSplashAt = now;
+              spawnPuddleSplash(px, pz, -brP.nx, -brP.nz, now);
+            }
+          }
+          if (prog >= 1) {
+            three.waterMesh.visible = false;
+            three.waterDrain = null;
+            three.lastClosedWater = null;
+            three.waterSurfaceBounds = null;
+            if (three.puddleState && three.puddleState.active) {
+              three.puddleState.fadeStart = now;
+            }
+          }
+          needsRender = true;
+        }
+        if (three.waterShaderMat) {
+          three.waterShaderMat.uniforms.uTime.value = now * 0.001;
+          needsRender = true;
+        }
+        if (!three.waterDrain && three.flowFixtures && now - lastFlowRippleAt > 680) {
+          lastFlowRippleAt = now;
+          for (var fki = 0; fki < three.flowFixtures.length; fki++) {
+            var ff = three.flowFixtures[fki];
+            if (ff.kind === 'inlet') continue;
+            if (ff.dirX || ff.dirZ) {
+              var fx = ff.x + ff.dirX * 0.55, fz = ff.z + ff.dirZ * 0.55;
+              if (isInsideWater(fx, fz)) spawnWaterRipple(fx, fz, 'flow');
+            } else {
+              for (var oi = 0; oi < 4; oi++) {
+                var tx = ff.x + FLOW_OFFS[oi][0], tz = ff.z + FLOW_OFFS[oi][1];
+                if (isInsideWater(tx, tz)) {
+                  spawnWaterRipple(tx, tz, 'flow');
+                  break;
+                }
+              }
             }
           }
         }
+        if (three.ripplePoolReady) {
+          var anyRipActive = false;
+          for (var rpi = 0; rpi < three.rippleRings.length; rpi++) {
+            var rr = three.rippleRings[rpi];
+            if (!rr.active) continue;
+            anyRipActive = true;
+            if (now < rr.startTime) { rr.mesh.visible = false; continue; }
+            var wt = Math.min(1, (now - rr.startTime) / rr.duration);
+            var rScale = 1 + wt * rr.maxScale;
+            rr.mesh.scale.set(rScale, 1, rScale);
+            rr.mat.opacity = (1 - wt) * 0.75;
+            rr.mesh.visible = true;
+            if (wt >= 1) { rr.active = false; rr.mesh.visible = false; }
+          }
+          for (var dpi = 0; dpi < three.rippleDrops.length; dpi++) {
+            var dd = three.rippleDrops[dpi];
+            if (!dd.active) continue;
+            anyRipActive = true;
+            var dt = Math.min(1, (now - dd.startTime) / dd.duration);
+            dd.mesh.position.set(dd.ox + dd.vx * dt, dd.oy + Math.sin(dt * Math.PI) * (dd.peakH || 0.16), dd.oz + dd.vz * dt);
+            dd.mat.opacity = (1 - dt) * (1 - dt);
+            if (dt >= 1) { dd.active = false; dd.mesh.visible = false; }
+          }
+          if (anyRipActive) needsRender = true;
+        }
+      } else if (three.ripplePoolReady) {
+        for (var rOff = 0; rOff < three.rippleRings.length; rOff++) {
+          if (three.rippleRings[rOff].active) {
+            three.rippleRings[rOff].active = false;
+            three.rippleRings[rOff].mesh.visible = false;
+          }
+        }
+        for (var dOff = 0; dOff < three.rippleDrops.length; dOff++) {
+          if (three.rippleDrops[dOff].active) {
+            three.rippleDrops[dOff].active = false;
+            three.rippleDrops[dOff].mesh.visible = false;
+          }
+        }
       }
-      if (three.ripplePoolReady) {
-        var anyRipActive = false;
-        for (var rpi = 0; rpi < three.rippleRings.length; rpi++) {
-          var rr = three.rippleRings[rpi];
-          if (!rr.active) continue;
-          anyRipActive = true;
-          if (now < rr.startTime) { rr.mesh.visible = false; continue; }
-          var wt = Math.min(1, (now - rr.startTime) / rr.duration);
-          var rScale = 1 + wt * rr.maxScale;
-          rr.mesh.scale.set(rScale, 1, rScale);
-          rr.mat.opacity = (1 - wt) * 0.75;
-          rr.mesh.visible = true;
-          if (wt >= 1) { rr.active = false; rr.mesh.visible = false; }
+      if (three.puddleState && three.puddleState.active && three.puddleState.fadeStart > 0 && three.puddleMesh) {
+        if (!showWater || cameraMode === 'side') {
+          three.puddleMesh.visible = false;
+          three.puddleState.active = false;
+        } else {
+          var fadeP = Math.min(1, (now - three.puddleState.fadeStart) / 1600);
+          var pScale = Math.max(0.01, 1.70 * (1 - fadeP));
+          three.puddleMesh.scale.set(pScale, 1, pScale);
+          if (three.waterShaderMat) three.waterShaderMat.uniforms.uTime.value = now * 0.001;
+          needsRender = true;
+          if (fadeP >= 1) {
+            three.puddleMesh.visible = false;
+            three.puddleState.active = false;
+          }
         }
-        for (var dpi = 0; dpi < three.rippleDrops.length; dpi++) {
-          var dd = three.rippleDrops[dpi];
-          if (!dd.active) continue;
-          anyRipActive = true;
-          var dt = Math.min(1, (now - dd.startTime) / dd.duration);
-          dd.mesh.position.set(dd.ox + dd.vx * dt, dd.oy + Math.sin(dt * Math.PI) * 0.16, dd.oz + dd.vz * dt);
-          dd.mat.opacity = 1 - dt;
-          if (dt >= 1) { dd.active = false; dd.mesh.visible = false; }
-        }
-        if (anyRipActive) needsRender = true;
       }
 
       // Animerade rörflöden (vittonade vattendrag med jämnt avstånd & korrekt flödesriktning, Zero-GC)
@@ -4834,7 +5994,7 @@
       html += '<ul class="aipool-tooltip-list">';
       for (var i = 0; i < bullets.length; i++) {
         if (!bullets[i]) continue;
-        html += '<li>' + escapeHtml(bullets[i]) + '</li>';
+        html += '<li>' + escapeHtml(bullets[i]).replace(/&lt;strong&gt;(.*?)&lt;\/strong&gt;/g, '<strong>$1</strong>') + '</li>';
       }
       html += '</ul>';
     }
@@ -5064,16 +6224,81 @@
     ], 'hatch', buildComponentDiagramSvg('hatch'), 'info');
   }
 
-  function formatPipeTooltip(label, actionType) {
+  function describePipeConnection(pipeId) {
+    if (!pipeId) return null;
+    var p = null;
+    for (var i = 0; i < pipes.length; i++) {
+      if (pipes[i].id === pipeId) { p = pipes[i]; break; }
+    }
+    if (!p) return null;
+    if (p.isBackwash || p.targetType === 'backwash') {
+      return 'Backspolningsslang ansluten från <strong>' + getPipeComponentLabel(p.sourceType).toLowerCase() + '</strong> (WASTE).';
+    }
+    var joiner = null;
+    for (var j = 0; j < pipes.length; j++) {
+      if (pipes[j].teeAt && pipes[j].teeAt.pipeId === p.id) { joiner = pipes[j]; break; }
+    }
+    var hasTee = Boolean(p.teeAt || joiner || p.sourceType === 'tee' || p.targetType === 'tee');
+    if (hasTee) {
+      var inletCount = 0;
+      var teeHostId = p.teeAt ? p.teeAt.pipeId : (joiner ? p.id : null);
+      if (!teeHostId) {
+        for (var k = 0; k < pipes.length; k++) {
+          if (pipes[k].teeAt) { teeHostId = pipes[k].teeAt.pipeId; break; }
+        }
+      }
+      if (teeHostId) {
+        for (var m = 0; m < pipes.length; m++) {
+          if (pipes[m].id === teeHostId || (pipes[m].teeAt && pipes[m].teeAt.pipeId === teeHostId)) {
+            if (pipes[m].sourceType === 'inlet' || pipes[m].targetType === 'inlet') inletCount++;
+          }
+        }
+      }
+      var upstreamType = null;
+      if (p.sourceType === 'tee' && p.targetType) upstreamType = p.targetType;
+      else if (p.targetType === 'tee' && p.sourceType) upstreamType = p.sourceType;
+      else {
+        for (var u = 0; u < pipes.length; u++) {
+          if (pipes[u].sourceType === 'tee' && pipes[u].targetType && pipes[u].targetType !== 'inlet') {
+            upstreamType = pipes[u].targetType; break;
+          }
+          if (pipes[u].targetType === 'tee' && pipes[u].sourceType && pipes[u].sourceType !== 'inlet') {
+            upstreamType = pipes[u].sourceType; break;
+          }
+        }
+      }
+      if (upstreamType && inletCount > 0) {
+        return 'Slang ansluten från <strong>' + getPipeComponentLabel(upstreamType).toLowerCase() + '</strong> till <strong>' + inletCount + ' st inlopp</strong>, via en t-koppling.';
+      }
+      if (inletCount >= 2) {
+        return 'Slang ansluten mellan <strong>' + inletCount + ' st inlopp</strong>, via en t-koppling.';
+      }
+      if (p.sourceType && p.targetType) {
+        return 'Slang ansluten mellan <strong>' + getPipeComponentLabel(p.sourceType).toLowerCase() + '</strong> och <strong>' + getPipeComponentLabel(p.targetType).toLowerCase() + '</strong>, via en t-koppling.';
+      }
+    }
+    if (p.sourceType && p.targetType) {
+      return 'Slang ansluten från <strong>' + getPipeComponentLabel(p.sourceType).toLowerCase() + '</strong> till <strong>' + getPipeComponentLabel(p.targetType).toLowerCase() + '</strong>.';
+    }
+    if (p.sourceType) {
+      return 'Slang ansluten från <strong>' + getPipeComponentLabel(p.sourceType).toLowerCase() + '</strong>.';
+    }
+    return null;
+  }
+
+  function formatPipeTooltip(label, actionType, pipeId) {
     var mode = actionType || 'info';
+    var connDesc = describePipeConnection(pipeId);
     if (mode !== 'info') {
       var actMsg = mode === 'delete' ? 'Klicka för att radera slangdragning' : mode === 'move' ? 'Dra hörn/knutpunkt för att flytta' : 'Klicka för att dra slang';
-      return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [actMsg], 'pipe', '', mode);
+      var lines = connDesc ? [connDesc, actMsg] : [actMsg];
+      return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', lines, 'pipe', '', mode);
     }
-    return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', [
+    var infoLines = connDesc ? [connDesc, 'Dimension: 50 mm flexibel poolslang'] : [
       'Montering: Schakt/mark mellan komponent och poolteknik',
       'Dimension: 50 mm flexibel poolslang'
-    ], 'pipe', buildComponentDiagramSvg('pipe'), 'info');
+    ];
+    return buildTooltipPayload('Slangdragning', label || '50 mm PEM-slang', infoLines, 'pipe', buildComponentDiagramSvg('pipe'), 'info');
   }
 
   function formatTeeTooltip(actionType) {
@@ -5127,21 +6352,18 @@
       return formatBlockRebarTooltip(pt, 'delete', 'Klicka för att radera block (Ctrl = enstaka cell)');
     }
     if (tool === 'measure') {
-      if (!showMeasures) return null;
       return buildTooltipPayload('Måttband', null, [measureDraft ? 'Klicka för att sätta slutpunkt' : 'Klicka för att mäta avstånd'], 'measure', '', 'place');
     }
     if (tool === 'pipe') {
-      if (!showComponents) return null;
-      return buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [pipeDraft ? 'Klicka ut nästa slangsväng (dubbelklick / Enter avslutar)' : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik'], 'pipe', '', 'place');
+      return buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [pipeDraft ? 'Klicka ut nästa slangsväng (dubbelklick / Enter avslutar)' : 'Klicka på Inlopp, Bräddavlopp, T-koppling eller Poolteknik'], 'pipe', '', 'info');
     }
-    if (tool === 'hatch') return showComponents ? buildTooltipPayload('Komponent', 'Inspektionslucka', ['Klicka för att placera inspektionslucka (4×4 celler)'], 'hatch', '', 'place') : null;
-    if (EQUIP_META[tool]) return showTechRoom ? buildTooltipPayload('Poolteknik', EQUIP_META[tool].label, ['Klicka för att placera på marken'], tool, '', 'place') : null;
+    if (tool === 'hatch') return buildTooltipPayload('Komponent', 'Inspektionslucka', ['Klicka för att placera inspektionslucka (4×4 celler)'], 'hatch', '', 'place');
+    if (EQUIP_META[tool]) return buildTooltipPayload('Poolteknik', EQUIP_META[tool].label, ['Klicka för att placera på marken'], tool, '', 'place');
     if (tool === 'block') {
       return buildTooltipPayload('Poolblock', orientation === 'h' ? '4×1 celler (1 000 × 250 mm)' : '1×4 celler (250 × 1 000 mm)', ['Klicka för att placera poolblock'], 'block', '', 'place');
     }
     if (tool === 'stairs') {
-      if (!showComponents) return null;
-      if (c && c.fixture === 'stairs') {
+      if (c && c.fixture === 'stairs' && showComponents) {
         var curH = (c.stairCourses || 1) * 250;
         return formatComponentTooltip('stairs', c, 'place', 'Klicka för +250 mm (nu ' + curH + ' mm)');
       }
@@ -5175,9 +6397,34 @@
     return buildTooltipPayload(targetLabel, null, ['Klicka för att placera ' + targetLabel + ' på block'], tool, '', 'place');
   }
 
+  var tooltipEraseTimer = null;
+  function dismissTooltipErase() {
+    var tip = document.getElementById('d2-tooltip');
+    if (!tip) return;
+    if (tooltipEraseTimer) {
+      clearTimeout(tooltipEraseTimer);
+      tooltipEraseTimer = null;
+    }
+    if (!tip.classList.contains('is-visible')) {
+      tip.classList.remove('is-erasing');
+      return;
+    }
+    tip.classList.remove('is-visible');
+    tip.classList.add('is-erasing');
+    tooltipEraseTimer = setTimeout(function () {
+      tip.classList.remove('is-erasing');
+      tooltipEraseTimer = null;
+    }, 190);
+  }
+
   function showTooltipText(evt, content) {
     var tip = document.getElementById('d2-tooltip');
     if (!tip) return;
+    if (tooltipEraseTimer) {
+      clearTimeout(tooltipEraseTimer);
+      tooltipEraseTimer = null;
+    }
+    tip.classList.remove('is-erasing');
     if (!content) { tip.classList.remove('is-visible'); return; }
     tip.classList.remove('aipool-tooltip--info', 'aipool-tooltip--place', 'aipool-tooltip--move', 'aipool-tooltip--delete', 'aipool-tooltip--warning');
     var mode = 'info';
@@ -5226,6 +6473,29 @@
     return 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '") ' + hotspotX + ' ' + hotspotY + ', ' + fallback;
   }
 
+  function setPipeFinishBtnVisible(vis) {
+    var fpBtn = document.getElementById('d2-finish-pipe');
+    if (fpBtn) fpBtn.classList.toggle('hidden', !vis);
+  }
+
+  function clearPipeDraft() {
+    pipeDraft = null;
+    setPipeFinishBtnVisible(false);
+  }
+
+  function setActiveTool(nextTool) {
+    if (tool === 'pipe' && nextTool !== 'pipe' && pipeDraft) clearPipeDraft();
+    tool = nextTool || 'info';
+    try { localStorage.setItem('aipool_last_tool', tool); } catch (eTool) {}
+    syncToolButtons();
+    saveToCookie(false);
+    if (tool !== 'info') {
+      var insp = document.getElementById('d2-inspector');
+      if (insp) insp.classList.remove('is-open');
+    }
+    rebuildPreviewGroup();
+  }
+
   function getCursorForTool(t) {
     if (t === 'pan') return 'grab';
     if (t === 'info' || t === null) {
@@ -5256,11 +6526,39 @@
         12, 12, 'move'
       );
     }
+    if (t === 'warning') {
+      return makeSvgCursor(
+        '<circle cx="12" cy="12" r="9.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>' +
+        '<path d="M12 7.5v5.5" stroke="#d97706" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="16.3" r="1.15" fill="#d97706"/>',
+        12, 12, 'not-allowed'
+      );
+    }
+    if (t === 'pipe') return 'default';
     return makeSvgCursor(
       '<circle cx="12" cy="12" r="9.5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.8"/>' +
       '<path d="M12 7.5v9M7.5 12h9" stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/>',
       12, 12, 'crosshair'
     );
+  }
+
+  function syncCanvasCursorForPayload(payload) {
+    if (!three.renderer) return;
+    if (payload && typeof payload === 'object' && payload.actionType) {
+      if (payload.actionType === 'warning') {
+        three.renderer.domElement.style.cursor = getCursorForTool('warning');
+        return;
+      }
+      if (payload.actionType === 'delete' && (tool === 'skimmer' || tool === 'inlet' || tool === 'light' || tool === 'jetstream')) {
+        three.renderer.domElement.style.cursor = getCursorForTool('erase');
+        return;
+      }
+      if (payload.actionType === 'place') {
+        three.renderer.domElement.style.cursor = getCursorForTool('block');
+        return;
+      }
+    }
+    three.renderer.domElement.style.cursor = getCursorForTool(tool);
   }
 
   function syncOrbitMouseButtons() {
@@ -5410,12 +6708,66 @@
     }
   }
 
+  function getToolDisableReason(tName) {
+    var blockCount = Object.keys(cells).length;
+    var hasPipeSource = false;
+    var cKeys = Object.keys(cells);
+    for (var ci = 0; ci < cKeys.length; ci++) {
+      var fx = cells[cKeys[ci]].fixture;
+      if (fx === 'inlet' || fx === 'skimmer') { hasPipeSource = true; break; }
+    }
+    if (!hasPipeSource) {
+      for (var ei = 0; ei < equip.length; ei++) {
+        var et = equip[ei].type;
+        if (et === 'pump' || et === 'filter' || et === 'heatpump') { hasPipeSource = true; break; }
+      }
+    }
+    var hasAnyItems = blockCount > 0 || equip.length > 0 || hatches.length > 0 || stairsItems.length > 0 || pipes.length > 0 || measurements.length > 0;
+    if (tName === 'stairs' || tName === 'skimmer' || tName === 'inlet' || tName === 'light' || tName === 'jetstream' || tName === 'measure') {
+      if (blockCount === 0) return 'Placera poolblock först';
+    }
+    if (tName === 'pipe') {
+      if (!hasPipeSource) return 'Placera inlopp, bräddavlopp eller poolteknik först';
+    }
+    if (tName === 'select' || tName === 'move' || tName === 'erase') {
+      if (!hasAnyItems) return 'Inget att redigera ännu';
+    }
+    return null;
+  }
+
   function syncToolButtons() {
+    if (getToolDisableReason(tool)) {
+      tool = 'info';
+    }
     var toolBtns = document.querySelectorAll('[data-tool]');
     for (var i = 0; i < toolBtns.length; i++) {
       var btn = toolBtns[i];
+      var tName = btn.getAttribute('data-tool');
+      if (!btn.dataset.baseTooltip) {
+        btn.dataset.baseTooltip = btn.getAttribute('data-tooltip') || '';
+      }
+      var reason = getToolDisableReason(tName);
+      if (reason) {
+        btn.setAttribute('aria-disabled', 'true');
+        btn.dataset.toolDisabled = 'true';
+        btn.setAttribute('data-tooltip', btn.dataset.baseTooltip + ' (' + reason + ')');
+      } else {
+        btn.removeAttribute('aria-disabled');
+        delete btn.dataset.toolDisabled;
+        btn.setAttribute('data-tooltip', btn.dataset.baseTooltip);
+      }
       var color = btn.getAttribute('data-active-color') || '#162e51';
-      applyBtnStyle(btn, btn.getAttribute('data-tool') === tool, color);
+      applyBtnStyle(btn, !reason && tName === tool, color);
+      if (reason) {
+        btn.style.backgroundColor = '#fffbeb';
+        btn.style.borderColor = '#f59e0b';
+        btn.style.borderTopColor = '#d97706';
+        btn.style.color = '#92400e';
+        btn.style.cursor = getCursorForTool('info');
+      } else {
+        btn.style.borderTopColor = '';
+        btn.style.cursor = '';
+      }
     }
     syncModelPicker();
     syncOrbitMouseButtons();
@@ -5495,6 +6847,7 @@
       cameraYawRad = sideIndex * (Math.PI / 2);
     }
     cameraMode = mode;
+    if (three.waterMesh) three.waterMesh.visible = (cameraMode !== 'side');
     syncCameraButtons();
     if (mode === 'side' && prevMode !== 'side') {
       rebuildWorldGroup(false);
@@ -5723,9 +7076,10 @@
             return;
           }
           var txt = el.getAttribute('data-tooltip');
+          var isDisabled = el.dataset.toolDisabled === 'true';
           var btnSvg = el.querySelector('svg');
-          var tIcon = btnSvg ? btnSvg.outerHTML.replace(/class="[^"]*"/, 'width="18" height="18" style="color:#162e51"') : (el.getAttribute('data-tool') || 'info');
-          showTooltipText(ev, buildTooltipPayload(txt, null, [], tIcon, '', 'info'));
+          var tIcon = btnSvg ? btnSvg.outerHTML.replace(/class="[^"]*"/, 'width="18" height="18" style="color:' + (isDisabled ? '#d97706' : '#162e51') + '"') : (el.getAttribute('data-tool') || 'info');
+          showTooltipText(ev, buildTooltipPayload(txt, null, [], tIcon, '', isDisabled ? 'warning' : 'info'));
         };
         el.addEventListener('pointerenter', showBtnTip);
         el.addEventListener('pointermove', showBtnTip);
@@ -5738,17 +7092,15 @@
     var toolBtns = document.querySelectorAll('[data-tool]');
     for (var i = 0; i < toolBtns.length; i++) {
       toolBtns[i].addEventListener('click', function (ev) {
+        if (this.dataset.toolDisabled === 'true') return;
         var clicked = this.getAttribute('data-tool');
         if (clicked === 'erase' && hasSelection()) {
           deleteSelectedCells();
           return;
         }
         if (clicked === 'block' && tool === 'block') { toggleRotate(); return; }
-        tool = (clicked === 'info') ? 'info' : (tool === clicked ? 'info' : clicked);
-        syncToolButtons();
+        setActiveTool((clicked === 'info') ? 'info' : (tool === clicked ? 'info' : clicked));
         if (this.classList.contains('is-tool-active')) showTooltipText(ev, null);
-        if (tool !== 'info') document.getElementById('d2-inspector').classList.remove('is-open');
-        rebuildPreviewGroup();
       });
     }
 
@@ -5784,25 +7136,11 @@
       }
       if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
         e.preventDefault();
-        if (pipeDraft.sourceType === 'filter') {
-          pipeDraft.isBackwash = true;
-          pipeDraft.targetType = 'backwash';
-          pipes.push(pipeDraft);
-          pipeDraft = null;
-          var fpEnter = document.getElementById('d2-finish-pipe');
-          if (fpEnter) fpEnter.classList.add('hidden');
-          saveToCookie();
-          renderAll(false);
-          showToast('Backspolningsslang (WASTE) tillagd');
-        } else {
-          showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
-        }
+        if (three.finishLoosePipeDraft) three.finishLoosePipeDraft();
         return;
       }
       if (e.key === 'Escape' && pipeDraft) {
-        pipeDraft = null;
-        var fpEsc = document.getElementById('d2-finish-pipe');
-        if (fpEsc) fpEsc.classList.add('hidden');
+        clearPipeDraft();
         rebuildPreviewGroup();
         return;
       }
@@ -5813,41 +7151,44 @@
         rebuildPreviewGroup();
       }
       if ((e.key === 'h' || e.key === 'H') && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
-        tool = (tool === 'pan') ? 'info' : 'pan';
-        syncToolButtons();
-        rebuildPreviewGroup();
+        setActiveTool((tool === 'pan') ? 'info' : 'pan');
+        return;
+      }
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+        if (tool === 'block') {
+          toggleRotate();
+        } else if (EQUIP_META[tool]) {
+          equipOrientation = (equipOrientation + Math.PI / 2) % (Math.PI * 2);
+          rebuildPreviewGroup();
+        } else if (hoverTarget && hoverTarget.kind === 'equip') {
+          for (var rqi = 0; rqi < equip.length; rqi++) {
+            if (equip[rqi].id === hoverTarget.id) {
+              pushHistory();
+              equip[rqi].rot = ((equip[rqi].rot || 0) + Math.PI / 2) % (Math.PI * 2);
+              saveToCookie();
+              rebuildWorldGroup(false);
+              break;
+            }
+          }
+        }
         return;
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
         var keyMap = { q: 'info', a: 'select', m: 'move', x: 'erase', d: 'measure' };
         var mapped = keyMap[String(e.key || '').toLowerCase()];
+        if (mapped && getToolDisableReason(mapped)) return;
         if (mapped === 'erase' && hasSelection()) {
           deleteSelectedCells();
           return;
         }
         if (mapped) {
-          tool = (tool === mapped && mapped !== 'info') ? 'info' : mapped;
-          syncToolButtons();
-          rebuildPreviewGroup();
+          setActiveTool((tool === mapped && mapped !== 'info') ? 'info' : mapped);
         }
       }
     });
 
     document.getElementById('d2-finish-pipe').addEventListener('click', function () {
-      if (pipeDraft && pipeDraft.pts.length >= 2) {
-        if (pipeDraft.sourceType === 'filter') {
-          pipeDraft.isBackwash = true;
-          pipeDraft.targetType = 'backwash';
-          pipes.push(pipeDraft);
-          pipeDraft = null;
-          this.classList.add('hidden');
-          saveToCookie();
-          renderAll(false);
-          showToast('Backspolningsslang (WASTE) tillagd');
-        } else {
-          showToast('Endast backspolning från Filter kan avslutas löst. Anslut till nästa komponent.', 'warn');
-        }
-      }
+      if (three.finishLoosePipeDraft) three.finishLoosePipeDraft();
     });
 
     function confirmLeaveTempIfNeeded(onProceed) {

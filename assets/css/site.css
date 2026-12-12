@@ -491,6 +491,12 @@ body.aipool-handbook .index-header {
   transform: translateY(0);
 }
 
+.aipool-tooltip.is-erasing {
+  opacity: 0;
+  transform: scale(0.76) translateY(4px);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease;
+}
+
 /* ---------- Animated Toolbar Buttons (Komponenter, Teknikrum, Verktyg) ---------- */
 .aipool-tool-btn {
   display: inline-flex;
@@ -661,6 +667,12 @@ body.aipool-handbook .index-header {
 .aipool-tooltip.is-visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+.aipool-tooltip.is-erasing {
+  opacity: 0;
+  transform: scale(0.76) translateY(4px);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease;
 }
 
 /* ---------- Unified Handbook Tokens, KPI Cards, Floating Module & Lightbox ---------- */
