@@ -66,10 +66,10 @@
     if (shortMid <= 5.40) {
       var shortCornerLongLegMm = Math.round(shortMid * 1000);
       var shortCornerReturnMm = 6000 - shortCornerLongLegMm;
-      // Korsande spår: yttre->inre bockar 50 mm tidigare, inre->yttre bockar 50 mm längre (100 mm spåravstånd)
+      // Crossing rebar slots: outer->inner bends 50 mm earlier, inner->outer bends 50 mm longer (100 mm slot spacing)
       var shortOuterToInnerMm = shortCornerLongLegMm - 50;
       var shortInnerToOuterMm = shortCornerLongLegMm + 50;
-      cornerCoverageOnShortM = shortMid + 0.60 - 0.05; // konservativ minsta täckning efter korsning
+      cornerCoverageOnShortM = shortMid + 0.60 - 0.05; // conservative minimum coverage past corner crossing
       cornerCoverageOnLongM = 5.40 + (shortCornerReturnMm / 1000) - 0.05;
       bendText = 'Långsida: 5 400+600 mm • Kortsida (korsande spår): ' +
         formatIntSv(shortOuterToInnerMm) + '+' + formatIntSv(6000 - shortOuterToInnerMm) + ' mm (yttre→inre) / ' +

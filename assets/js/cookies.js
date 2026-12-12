@@ -135,7 +135,7 @@
     return ok;
   }
 
-  /* ---------- Inställningar ---------- */
+  /* ---------- Settings ---------- */
   function getSettings() {
     var def = {
       installerName: '',
@@ -213,7 +213,7 @@
     });
   }
 
-  /* ---------- Handbok-specifika tillstånd (checklista, kalkylator) ---------- */
+  /* ---------- Handbook-specific states (checklist, calculator) ---------- */
   function getPoolState() {
     return readLocalJSON(KEYS.POOL_STATE, null);
   }
@@ -251,7 +251,7 @@
     });
   }
 
-  /* ---------- Samlad statistik & kunskapsnivåer ---------- */
+  /* ---------- Aggregated statistics & knowledge levels ---------- */
   function computeStats(questions) {
     var poolQuiz = getPoolQuiz();
     var tekQuiz = getTekQuiz();
@@ -328,7 +328,7 @@
     return { label: 'Behöver repetition', badgeClass: 'aipool-tag aipool-tag--red' };
   }
 
-  /* ---------- Historik över tid (lagras i localStorage: aipool_history) ---------- */
+  /* ---------- History over time (stored in localStorage: aipool_history) ---------- */
   function getHistory() {
     var list = readLocalJSON(KEYS.HISTORY, []);
     return Array.isArray(list) ? list : [];

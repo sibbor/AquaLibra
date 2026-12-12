@@ -1017,7 +1017,7 @@
                 <line x1="472" y1="350" x2="518" y2="350" stroke="var(--pipe-heated)" stroke-width="4" marker-end="url(#arrow-heated)"/>
                 <polyline points="566,386 566,422 126,422" fill="none" stroke="var(--pipe-heated)" stroke-width="4" marker-end="url(#arrow-heated)"/>
 
-                <!-- NODE 1: POOL INTAG (BRÄDDAVLOPP & BOTTENAVLOPP) -->
+                <!-- NODE 1: POOL INTAKE (SKIMMER & MAIN DRAIN) -->
                 <g class="svg-node is-active" id="node-intake" onclick="selectSchematicNode('intake')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('intake');}" tabindex="0" role="button" aria-label="1. Bräddavlopp och bottenavlopp">
                   <rect class="node-rect" x="16" y="54" width="110" height="96" fill="var(--background)" stroke="var(--pipe-suction)" stroke-width="2"/>
                   <text x="24" y="73" font-family="var(--font-label)" font-size="10" fill="var(--pipe-suction)" font-weight="700">1. SUGINTAG</text>
@@ -1055,7 +1055,7 @@
                   <text x="534" y="135" font-family="var(--font-label)" font-size="10" fill="var(--on-surface-variant)">MANOMETER + SIKTGLAS</text>
                 </g>
 
-                <!-- NODE 5: POOLVÄRMEPUMP + 3-VENTILERS BYPASS -->
+                <!-- NODE 5: POOL HEAT PUMP + 3-VALVE BYPASS -->
                 <g class="svg-node" id="node-heatpump" onclick="selectSchematicNode('heatpump')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('heatpump');}" tabindex="0" role="button" aria-label="5. Poolvärmepump med 3-ventilers bypass">
                   <rect class="node-rect" x="325" y="264" width="128" height="66" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
                   <text x="334" y="282" font-family="var(--font-label)" font-size="10" fill="var(--pipe-heated)" font-weight="700">5. VÄRMEPUMP</text>
@@ -1076,7 +1076,7 @@
                   <text x="296" y="393" font-family="var(--font-body)" font-size="10" fill="var(--on-surface-variant)">Skyddar växlare &amp; pump</text>
                 </g>
 
-                <!-- NODE 7: UTGÅENDE KULVENTIL -> POOLINLOPP -->
+                <!-- NODE 7: OUTLET BALL VALVE -> POOL INLET -->
                 <g class="svg-node" id="node-return" onclick="selectSchematicNode('return')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSchematicNode('return');}" tabindex="0" role="button" aria-label="7. Utgående kulventil och poolinlopp">
                   <rect class="node-rect" x="522" y="320" width="144" height="66" fill="var(--background)" stroke="var(--on-surface)" stroke-width="1.5"/>
                   <text x="532" y="338" font-family="var(--font-label)" font-size="10" fill="var(--pipe-heated)" font-weight="700">7. TRYCKSIDA RETUR</text>
@@ -1156,7 +1156,7 @@
             </div>
           </div>
 
-          <!-- SIMULATOR B: CENTRALVENTILENS 6 LÄGEN -->
+          <!-- SIMULATOR B: 6-WAY MULTI-PORT VALVE POSITIONS -->
           <div class="layer">
             <span class="mono-label">Interaktiv simulator · Sand- &amp; glasfilter</span>
             <h3 class="subhead" style="margin-top: var(--space-xs);">Centralventilens 6 lägen</h3>
@@ -1801,7 +1801,7 @@
     ];
 
     const QUIZ_QUESTIONS = [
-      /* 1. Slangar & Rör */
+      /* 1. Hoses & Pipes */
       {
         id: 1, cat: `slangar`, diff: `Grund`,
         q: `Varför är flexibel armerad PVC-slang förbjuden på cirkulationspumpens sugsida?`,
@@ -2001,7 +2001,7 @@
         exp: `Filtersand rundas av och försämras efter 5–8 år (filterglas håller längre och filtrerar bättre). Backspolning vid >3 ppm klor skadar avlopp/miljö och ska vänta tills kloret sänkts.`
       },
 
-      /* 5. Värmepumpar & Bypass */
+      /* 5. Heat Pumps & Bypass */
       {
         id: 17, cat: `varmepump`, diff: `Grund`,
         q: `Vilken exakt temperaturskillnad (ΔT) ska bypass-ventilerna ställas in för mellan in- och utgående vatten på en poolvärmepump?`,
@@ -2101,7 +2101,7 @@
         exp: `Om flytande klor och syra läcker och blandas sker en våldsam kemisk reaktion som bildar giftig klorgas. Separata invallningskärl och god ventilation är ett absolut säkerhetskrav.`
       },
 
-      /* 7. Service & Vinterstängning */
+      /* 7. Service & Winterizing */
       {
         id: 25, cat: `vinter`, diff: `Grund`,
         q: `När på hösten är det rätt tidpunkt att vinterstänga poolen?`,

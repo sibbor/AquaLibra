@@ -1,6 +1,6 @@
 /* ==========================================================================
-   AIPool — Enhetligt 3D WebGL Pool-ritverktyg (2D: Topp, 2D: Sida & 3D)
-   Samtliga kameralägen körs i samma 3D-scen med mjuka kameraanimationer.
+   AIPool — Unified 3D WebGL Pool Designer (2D Top, 2D Side & 3D Perspective)
+   All camera modes share the same 3D scene with smooth camera transitions.
    ========================================================================== */
 
 (function () {
@@ -591,6 +591,7 @@
     };
   }
 
+  /** Restores serialized pool geometry, pipes, equipment, visibility flags, and camera state. */
   function applyDrawingData(saved) {
     if (three.camSaveTimer) {
       clearTimeout(three.camSaveTimer);
@@ -857,7 +858,7 @@
     return applyDrawingData(saved);
   }
 
-  /* ---------- Segmentanalys & Stats ---------- */
+  /* ---------- Segment Analysis & Material Stats ---------- */
   function getBounds() {
     var keys = Object.keys(cells);
     if (keys.length === 0) return { minX: 0, maxX: 40, minY: 0, maxY: 24, empty: true };
@@ -926,7 +927,7 @@
         barsPerLine = 1;
         bendDesc = '1 okapad 6 000 mm rak (0 bockningar) + överlapp ≥ 600 mm från anslutande hörnjärn (0 kap, 0 spill)';
       } else {
-        // Längre än 6000 mm: okapade 6000 mm-järn + max 1-bocksjärn med 600 mm skarvöverlapp
+        // Longer than 6000 mm: uncut 6000 mm bars + max 1-bend bars with 600 mm splice overlap
         var remAfterFirst = straightMm - 5400; // första 6000 mm täcker 5400 mm + 600 mm skarvzon
         var extraFull = Math.floor(Math.max(0, remAfterFirst - 600) / 5400);
         var tailMm = straightMm - (1 + extraFull) * 5400;
@@ -987,10 +988,10 @@
       return res;
     }
 
-    // Bygg en eller flera sammanhängande kedjor av väggceller
+    // Build one or more contiguous chains of wall cells
     var visited = {};
     var chains = [];
-    // Sortera startkandidater: grad 1 (öppna ändar) först, annars överst till vänster
+    // Sort start candidates: degree 1 (open ends) first, otherwise top-left first
     var endpoints = [];
     var otherCells = [];
     for (var wi = 0; wi < wallKeys.length; wi++) {
@@ -1015,7 +1016,7 @@
       while (true) {
         var nbs = neighbors(curX, curY);
         var next = null;
-        // Föredra att fortsätta rakt fram
+        // Prefer continuing straight ahead
         for (var ni = 0; ni < nbs.length; ni++) {
           if (!visited[keyOf(nbs[ni].x, nbs[ni].y)] && nbs[ni].dx === prevDx && nbs[ni].dy === prevDy) {
             next = nbs[ni];
@@ -1056,7 +1057,7 @@
       }
       if (ch.closed) pts.push({ x: pts[0].x, y: pts[0].y });
 
-      // Förenkla till hörn/raka delsträckor (mm)
+      // Simplify into corner/straight leg segments (mm)
       var verts = [pts[0]];
       for (var vi = 1; vi < pts.length - 1; vi++) {
         var dx1 = pts[vi].x - pts[vi - 1].x, dy1 = pts[vi].y - pts[vi - 1].y;
@@ -1067,7 +1068,7 @@
       }
       verts.push(pts[pts.length - 1]);
 
-      // Förläng öppna ändar 0.4 cell (100 mm från cellcentrum, ca 25 mm betongtäckning från ytterkant)
+      // Extend open ends by 0.4 cells (100 mm from cell center, ~25 mm concrete cover from outer edge)
       if (!ch.closed && verts.length >= 2) {
         var d0x = verts[1].x - verts[0].x, d0y = verts[1].y - verts[0].y;
         var l0 = Math.hypot(d0x, d0y) || 1;
@@ -1091,7 +1092,7 @@
         });
       }
 
-      // Gå längs sträckorna och dela upp i 6 000 mm-järn med max 1 bockning & 600 mm överlapp
+      // Walk along legs and split into 6,000 mm bars with max 1 bend and 600 mm overlap
       var legIdx = 0;
       var offsetMm = 0;
       var isFirstInChain = true;
@@ -1112,7 +1113,7 @@
 
         var barStartSign = (legIdx % 2 === 0) ? 1 : -1;
         if (rem1 >= 6000) {
-          // Rak 6 000 mm-stång längs denna vägg
+          // Straight 6,000 mm bar along this wall
           var barEndOffset = offsetMm + 6000;
           var barEndPt = {
             x: curLeg.x1 + curLeg.ux * (barEndOffset / 250),
@@ -1129,12 +1130,12 @@
           offsetMm = barEndOffset - 600;
           isFirstInChain = false;
         } else if (legIdx + 1 < legs.length) {
-          // Når hörn vid rem1 mm -> max 1 bockning in i nästa sträcka
+          // Reaches corner at rem1 mm -> max 1 bend into the next leg
           var nextLeg = legs[legIdx + 1];
           var maxAllowed2 = 6000 - rem1;
           var hasLegAfter = (legIdx + 2 < legs.length) || ch.closed;
           var take2 = Math.min(maxAllowed2, nextLeg.lenMm);
-          // Om hela nästa sträcka får plats och väggen fortsätter vidare, avsluta vid nästa hörn (max 1 bock)
+          // If the full next leg fits and the wall continues, terminate at the next corner (max 1 bend)
           var cornerPt = { x: curLeg.x2, y: curLeg.y2 };
           var endPt2 = {
             x: nextLeg.x1 + nextLeg.ux * (take2 / 250),
@@ -1161,16 +1162,16 @@
             legIdx = legIdx + 1;
             offsetMm = Math.max(0, take2 - 600);
             if (take2 >= nextLeg.lenMm) {
-              // Hörnöverlappet ligger i slutet av nextLeg -> nästa järn startar 600 mm före hörnet
+              // Corner overlap sits at the end of nextLeg -> next bar starts 600 mm before the corner
               offsetMm = Math.max(0, nextLeg.lenMm - 600);
             }
           } else {
-            // Kort ben (< 600 mm): överlappa 600 mm tillbaka in i curLeg
+            // Short leg (< 600 mm): overlap 600 mm back into curLeg
             offsetMm = Math.max(0, curLeg.lenMm - (600 - take2));
             if (offsetMm >= curLeg.lenMm) { legIdx++; offsetMm = 0; }
           }
         } else {
-          // Sista raka sträckan (öppet slut)
+          // Final straight leg (open end)
           var endPtLast = { x: curLeg.x2, y: curLeg.y2 };
           bars.push({
             id: '#' + (bars.length + 1),
@@ -1184,11 +1185,11 @@
           break;
         }
       }
-      // Om sluten loop: kontrollera att sista järnet överlappar minst 600 mm på första järnet
+      // If closed loop: ensure the final bar overlaps at least 600 mm onto the first bar
       if (ch.closed && bars.length > 0 && legs.length > 0) {
         var lastB = bars[bars.length - 1];
         if (lastB.leg2Mm === 0 && lastB.pts.length === 2) {
-          // Förläng sista järnet med 600 mm om det slutar exakt vid start
+          // Extend the final bar by 600 mm if it ends exactly at the start
           var firstLeg = legs[0];
           var extra2 = Math.min(600, 6000 - lastB.totalMm);
           if (extra2 > 0) {
@@ -1223,7 +1224,7 @@
     var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" class="' + cls + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bockskiss ' + escapeHtml(bar.id) + '">';
     svg += '<rect width="' + w + '" height="' + h + '" rx="6" fill="#f8fafc"/>';
 
-    // 1. Helhetssiluett av poolväggarna (endast yttre/inre ram utan blockindelning)
+    // 1. Overall pool wall silhouette (outer/inner outline without block subdivisions)
     if (!b.empty) {
       var fillRects = '';
       var edgeLines = '';
@@ -1250,7 +1251,7 @@
       svg += '<g stroke="#162e51" stroke-width="' + (isLarge ? '1.8' : '2.4') + '" stroke-linecap="square">' + edgeLines + '</g>';
     }
 
-    // 2. Rita exakt de två armeringsjärnen för denna post (bar.pts)
+    // 2. Draw the two rebar tracks for this cutlist entry (bar.pts)
     var pts = bar.pts || [];
     var offPx = cellPx * 0.2;
     var strokeW = isLarge ? 3.5 : 4.5;
@@ -1272,7 +1273,7 @@
             var endSign = (pi % 2 === 1) ? baseSign : -baseSign;
             res.push({ x: pCur.x + (-dyL / lL) * offPx * endSign, y: pCur.y + (dxL / lL) * offPx * endSign });
           } else {
-            // Hörn: byt spår (ytter -> inner / inner -> ytter)
+            // Corner: switch slot (outer -> inner / inner -> outer)
             var pP = { x: cx2p(polyPts[pi - 1].x), y: cy2p(polyPts[pi - 1].y) };
             var pN = { x: cx2p(polyPts[pi + 1].x), y: cy2p(polyPts[pi + 1].y) };
             var d1x = pCur.x - pP.x, d1y = pCur.y - pP.y;
@@ -1303,7 +1304,7 @@
 
       if (isLarge) {
         var placedBoxes = [];
-        // Reservera armeringsjärnets egna linjer så måttbrickor aldrig täcker armeringen
+        // Reserve the rebar's own line segments so dimension badges never overlap rebar
         for (var rbi = 0; rbi < pts.length - 1; rbi++) {
           var rAx = cx2p(pts[rbi].x), rAy = cy2p(pts[rbi].y);
           var rBx = cx2p(pts[rbi + 1].x), rBy = cy2p(pts[rbi + 1].y);
@@ -1323,9 +1324,9 @@
           var bx = cx2p(pB.x), by = cy2p(pB.y);
           var lx = bx - ax, ly = by - ay;
           var lenPx = Math.hypot(lx, ly) || 1;
-          // Enhetsnormaler vinkelrätt mot sträckan
+          // Unit normals perpendicular to the segment
           var nx = -ly / lenPx, ny = lx / lenPx;
-          // Välj sida bort från eventuellt angränsande hörnben så måtten inte krockar
+          // Pick the side away from any adjacent corner leg so dimensions never collide
           if (pOther) {
             var ox2 = cx2p(pOther.x), oy2 = cy2p(pOther.y);
             var refX = (ax + bx) / 2, refY = (ay + by) / 2;
@@ -1368,19 +1369,19 @@
 
           var ex1 = ax + nx * dimOff, ey1 = ay + ny * dimOff;
           var ex2 = bx + nx * dimOff, ey2 = by + ny * dimOff;
-          // Start- & slutpunktsmarkeringar (som måttbandet)
+          // Start and end point markers (matching the measure tape style)
           svg += '<circle cx="' + ax.toFixed(1) + '" cy="' + ay.toFixed(1) + '" r="3" fill="' + bgCol + '"/>';
           svg += '<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="3" fill="' + bgCol + '"/>';
-          // Streckade hjälplinjer till måttlinjen
+          // Dashed extension lines to the dimension line
           svg += '<line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + ex1.toFixed(1) + '" y2="' + ey1.toFixed(1) + '" stroke="#334155" stroke-width="1.2" stroke-dasharray="4,3"/>';
           svg += '<line x1="' + bx.toFixed(1) + '" y1="' + by.toFixed(1) + '" x2="' + ex2.toFixed(1) + '" y2="' + ey2.toFixed(1) + '" stroke="#334155" stroke-width="1.2" stroke-dasharray="4,3"/>';
-          // Heldragen måttlinje
+          // Solid dimension line
           svg += '<line x1="' + ex1.toFixed(1) + '" y1="' + ey1.toFixed(1) + '" x2="' + ex2.toFixed(1) + '" y2="' + ey2.toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.5"/>';
-          // Ändstreck på måttlinjen
+          // End ticks on the dimension line
           var tx = lx / lenPx, ty = ly / lenPx;
           svg += '<line x1="' + (ex1 - nx * 4).toFixed(1) + '" y1="' + (ey1 - ny * 4).toFixed(1) + '" x2="' + (ex1 + nx * 4).toFixed(1) + '" y2="' + (ey1 + ny * 4).toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.6"/>';
           svg += '<line x1="' + (ex2 - nx * 4).toFixed(1) + '" y1="' + (ey2 - ny * 4).toFixed(1) + '" x2="' + (ex2 + nx * 4).toFixed(1) + '" y2="' + (ey2 + ny * 4).toFixed(1) + '" stroke="#0b0c0c" stroke-width="1.6"/>';
-          // Måttbricka
+          // Dimension badge
           svg += '<rect x="' + (pillX - pillW / 2).toFixed(1) + '" y="' + (pillY - pillH / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + pillH + '" rx="4" fill="' + bgCol + '"/>';
           svg += '<text x="' + pillX.toFixed(1) + '" y="' + (pillY + 4).toFixed(1) + '" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="#ffffff">' + txt + '</text>';
         }
@@ -1623,7 +1624,7 @@
       fixEl.innerHTML = fixHtml;
     }
 
-    // Slab concrete (C30/37 S4), wall concrete (S5, 150 mm kärna), and rebar mesh (+15% overlap)
+    // Slab concrete (C30/37 S4), wall concrete (S5, 150 mm core), and rebar mesh (+15% overlap)
     var slabEl = document.getElementById('d2-kpi-slab');
     if (slabEl) {
       var slabConcrete = 0;
@@ -1761,7 +1762,7 @@
     }
   }
 
-  /* ---------- 3D WebGL Scen (gemensam för 2D: Topp, 2D: Sida & 3D) ---------- */
+  /* ---------- 3D WebGL Scene (shared across 2D Top, 2D Side & 3D Perspective) ---------- */
   function isCellFrontOnSide(cell, sIdx) {
     var keys = Object.keys(cells);
     for (var i = 0; i < keys.length; i++) {
@@ -2113,6 +2114,7 @@
     requestRender();
   }
 
+  /** Rebuilds transient hover previews, active pipe draft, selection highlights, and handles. */
   function rebuildPreviewGroup() {
     if (!three.initialized) return;
     while (three.previewGroup.children.length > 0) {
@@ -2160,7 +2162,7 @@
     }
     var pvc = three.previewCache;
 
-    // Markerade celler & teknikrumskomponenter (städa alltid bort nycklar som inte längre finns)
+    // Selected cells & equipment (always prune keys that no longer exist)
     var selKeys = Object.keys(selectedKeys);
     for (var si = 0; si < selKeys.length; si++) {
       var sc = cells[selKeys[si]];
@@ -2193,7 +2195,7 @@
       three.previewGroup.add(boxMesh);
     }
 
-    // Slanghandtag & pågående slangritning
+    // Pipe handles & active pipe draft
     if (showComponents) {
       if (tool === 'pipe' || tool === 'move') {
         for (var pi = 0; pi < pipes.length; pi++) {
@@ -2230,7 +2232,7 @@
       }
     }
 
-    // Hover-förhandsvisning i rätt verktygsfärg
+    // Hover preview in the active tool color
     if (tool === 'measure' && hoverCorner) {
       var cw = cornerToWorld(hoverCorner.x, hoverCorner.y);
       var ring = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.09, 20), new THREE.MeshBasicMaterial({ color: 0x0b0c0c, side: THREE.DoubleSide }));
@@ -2272,7 +2274,7 @@
         eqPrevMesh.position.set(hoverWorld.x, em.h / 2, hoverWorld.z);
         three.previewGroup.add(eqPrevMesh);
       } else if (tool === 'stairs' && hoverWorld) {
-        // Redan renderad ovan i både Topp och 3D
+        // Already rendered above for all camera views
       } else if (tool === 'skimmer') {
         var sFp = getSkimmerFootprint(hoverPt.x, hoverPt.y);
         var tooClose = cells[keyOf(hoverPt.x, hoverPt.y)] ? isSkimmerFootprintTooClose(sFp) : false;
@@ -2407,6 +2409,7 @@
     requestRender();
   }
 
+  /** Flood-fills from outside the bounds to identify closed interior cells and inner wall segments. */
   function getInnerWallTopology() {
     var b = getBounds();
     if (b.empty) return { segments: [], corners: [] };
@@ -2437,7 +2440,7 @@
     }
 
     var segments = [];
-    // Horisontella innerväggar (wallDir 0: +Z inåt, wallDir 2: -Z inåt)
+    // Horizontal inner walls (wallDir 0: +Z inward, wallDir 2: -Z inward)
     for (var hy = b.minY; hy <= b.maxY; hy++) {
       var xRun0 = null, xRun2 = null;
       for (var hx = b.minX; hx <= b.maxX + 1; hx++) {
@@ -2466,7 +2469,7 @@
         }
       }
     }
-    // Vertikala innerväggar (wallDir 1: +X inåt, wallDir 3: -X inåt)
+    // Vertical inner walls (wallDir 1: +X inward, wallDir 3: -X inward)
     for (var vx = b.minX; vx <= b.maxX; vx++) {
       var yRun1 = null, yRun3 = null;
       for (var vy = b.minY; vy <= b.maxY + 1; vy++) {
@@ -2670,6 +2673,7 @@
     return grp;
   }
 
+  /** Rebuilds all 3D pool walls, rebar, equipment, hatches, stairs, water shader mesh, and raycast cache. */
   function rebuildWorldGroup(recenter) {
     if (!three.initialized) return;
     invalidateSegmentCache();
@@ -2830,7 +2834,7 @@
           } else {
             var fCourse = fc.fixture === 'skimmer' ? courses - 1 : fc.fixture === 'light' ? Math.floor(courses / 2) : courses - 2;
             if (course === fCourse) addBlockMesh(fc.x, fc.y, 1, 1, course, matMap[fc.fixture], fc.fixture);
-            // I 2D: Topp visas installationer i genomskärning ovanpå översta skiftet så de inte döljs
+            // In 2D Top view, fixtures are rendered in cross-section on top of the highest course so they stay visible
             if (course === courses - 1) {
               var fw = cellToWorld(fc.x, fc.y);
               var cutGroup = new THREE.Group();
@@ -2847,7 +2851,7 @@
         }
       }
 
-      // B-järn (1 eller 2 bruna stavar/prickar i varje väggcell, ej trappor, via InstancedMesh)
+      // Vertical B-irons (1 or 2 brown rods/dots per wall cell, excluding stairs, via InstancedMesh)
       if (showBIrons && keys.length > 0) {
         var bWallKeys = [];
         for (var bki = 0; bki < keys.length; bki++) {
@@ -2877,7 +2881,7 @@
         }
       }
 
-      // Skiftarmering ovanpå översta synliga skiftet (exakt samma plan som Kap- & bocklistan)
+      // Horizontal course rebar on top of the highest visible course (matching the cut & bend list)
       if (showRebarOverlay) {
         var planned3D = planRebarBars();
         var rY = renderCourses * CELL_M + 0.028;
@@ -2921,7 +2925,7 @@
     }
     rebuildPipesOnly(false);
 
-    // Poolteknik-komponenter (Cirkulationspump, Sandfilter, Värmepump med bypass, Klorinator)
+    // Pool equipment (Circulation pump, Sand filter, Heat pump with bypass, Chlorinator)
     three.equipMeshes = [];
     if (showTechRoom) {
       function addEqPart(grp, geo, mat, lx, ly, lz, rx, ry, rz, ud) {
@@ -2971,7 +2975,7 @@
           addEqPart(eqGrp, new THREE.BoxGeometry(0.88, 0.58, 0.36), eqHpBodyMat, 0, 0.29, 0, 0, 0, 0, eqUd);
           addEqPart(eqGrp, new THREE.BoxGeometry(0.90, 0.04, 0.38), eqBlackMat, 0, 0.59, 0, 0, 0, 0, eqUd);
           addEqPart(eqGrp, new THREE.CylinderGeometry(0.20, 0.20, 0.02, 24), eqDarkMat, -0.14, 0.30, 0.185, Math.PI / 2, 0, 0, eqUd);
-          // 3-ventils bypass på sidan
+          // 3-valve bypass on the side
           addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), eqPipeGreyMat, 0.55, 0.16, 0, 0, 0, Math.PI / 2, eqUd);
           addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), eqPipeGreyMat, 0.55, 0.40, 0, 0, 0, Math.PI / 2, eqUd);
           addEqPart(eqGrp, new THREE.CylinderGeometry(0.028, 0.028, 0.26, 10), eqPipeGreyMat, 0.64, 0.28, 0, 0, 0, 0, eqUd);
@@ -2989,7 +2993,7 @@
       }
     }
 
-    // Inspektionsluckor (4x4 celler = 1,00 x 1,00 m med rödstreckad kant)
+    // Inspection hatches (4x4 cells = 1.00 x 1.00 m with red dashed border)
     if (showComponents) {
       for (var hIdx = 0; hIdx < hatches.length; hIdx++) {
         var ht = hatches[hIdx];
@@ -3016,7 +3020,7 @@
       }
     }
 
-    // Färdiga pooltrappor & stegar (snappade mot poolvägg)
+    // Pre-built pool stairs & ladders (snapped to inner pool walls)
     if (showComponents && stairsItems.length > 0) {
       for (var stIdx = 0; stIdx < stairsItems.length; stIdx++) {
         var stGrp = buildStairGroup(stairsItems[stIdx], false);
@@ -3024,7 +3028,7 @@
       }
     }
 
-    // Vattenyta med WebGL GLSL-shader (när Vatten är aktivt; Zero-GC cachad shader)
+    // Water surface with WebGL GLSL shader (when Water is active; Zero-GC cached shader)
     if (three.waterGeo) {
       three.waterGeo.dispose();
       three.waterGeo = null;
@@ -3335,6 +3339,7 @@
     three.raycastTargetsWithRebar = three.raycastTargets.concat(three.rebarMeshes || []);
   }
 
+  /** Updates start/end points of all pipes connected to a moved equipment item. */
   function syncPipesForEquip(eq, oldX, oldZ) {
     if (!eq) return;
     var yPort = (EQUIP_META[eq.type] && typeof EQUIP_META[eq.type].yPort === 'number') ? EQUIP_META[eq.type].yPort : 0.25;
@@ -3407,6 +3412,7 @@
     }
   }
 
+  /** Removes a pipe by ID and dissolves any connected T-junction by merging the remaining inlet and supply pipe. */
   function removePipeById(pipeId) {
     var pDel = null;
     for (var i = 0; i < pipes.length; i++) {
@@ -3536,6 +3542,7 @@
     return null;
   }
 
+  /** Rebuilds pipe TubeGeometry meshes, T-junction collars, and flow curve metadata; refreshes raycast cache. */
   function rebuildPipesOnly(isDragging) {
     if (!three.initialized || !three.pipeGroup) return;
     while (three.pipeGroup.children.length > 0) {
@@ -3931,7 +3938,7 @@
     three.previewGroup = previewGroup;
     three.effectGroup = effectGroup;
 
-    // Capture-phase Ctrl (rotera runt poolen) eller Alt (panorera) i samtliga verktyg och kameralägen
+    // Capture-phase Ctrl (orbit around pool) or Alt (pan) across all tools and camera modes
     var ctrlOrbit = null;
     function startCtrlOrbit(e) {
       if (cameraMode !== '3d') enterFree3DFromCurrentView();
@@ -4065,6 +4072,7 @@
       return raycaster.ray.intersectPlane(_groundPlane, _groundHitVec) ? _groundHitVec : null;
     }
 
+    /** Projects pointer coordinates onto the active ground/wall plane or raycasts existing blocks for fixture tools. */
     function getHitOnGrid(evt) {
       var rect = renderer.domElement.getBoundingClientRect();
       mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
@@ -4833,6 +4841,7 @@
       }
     }
 
+    /** Triggers Zero-GC shader ripples/wakes and pooled 3D rings/droplets for hover, drag, click splash, or flow. */
     function spawnWaterRipple(wx, wz, mode, dirX, dirZ) {
       if (!showWater || cameraMode === 'side' || !three.waterSurfaceBounds) return;
       ensureRipplePool();
@@ -5252,7 +5261,7 @@
           return;
         }
 
-        // Avsluta mot befintlig poolteknik-komponent
+        // Terminate against an existing pool equipment component
         var eqEnd = findEquipNear(pipeGround, 0.65);
         if (eqEnd && eqEnd.id !== pipeDraft.sourceKey) {
           var eqConnBlk = getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, eqEnd.type, eqEnd.id, eqEnd);
@@ -5272,7 +5281,7 @@
           return;
         }
 
-        // Avsluta mot Inlopp, Bräddavlopp eller T-koppling
+        // Terminate against Inlet, Skimmer, or Tee junction
         var endKey = keyOf(pt.x, pt.y);
         var endCell = cells[endKey];
         if (endCell && (endCell.fixture === 'inlet' || endCell.fixture === 'skimmer') && endKey !== pipeDraft.sourceKey) {
@@ -5652,7 +5661,7 @@
       renderAll(false);
     });
 
-    // Klick/drag på måttbandsetiketter
+    // Click/drag on dimension tape labels
     document.getElementById('d2-measure-overlay').addEventListener('pointerdown', function (e) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.button === 0) {
         startCtrlOrbit(e);
@@ -5740,7 +5749,7 @@
         needsRender = true;
       }
 
-      // Vattenyta & shader: körs ENDAST när vatten visas och kameravyn inte är Sida (Zero-GC)
+      // Water surface & shader: runs ONLY when water is visible and camera is not in Side view (Zero-GC)
       var waterActive = Boolean(showWater && cameraMode !== 'side' && three.waterSurfaceBounds && three.waterMesh && three.waterMesh.visible);
       if (waterActive) {
         if (three.waterDrain) {
@@ -5868,7 +5877,7 @@
         }
       }
 
-      // Animerade rörflöden (vittonade vattendrag med jämnt avstånd & korrekt flödesriktning, Zero-GC)
+      // Animated pipe flow beads (white-tinted water pulses with even spacing & flow direction, Zero-GC)
       if (!three.flowBeadGroup) {
         three.flowBeadGroup = new THREE.Group();
         three.effectGroup.add(three.flowBeadGroup);
@@ -5933,7 +5942,7 @@
     renderStats();
   }
 
-  /* ---------- Tooltips & Inspektionspanel ---------- */
+  /* ---------- Tooltips & Inspector Panel ---------- */
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -6690,17 +6699,17 @@
 
     var isOpen = picker.classList.contains('is-open');
     if (isOpen && modelPickerTool === targetTool) {
-      // Samma kategori (modellbyte): uppdatera direkt utan att stänga
+      // Same category (model switch): update immediately without closing
       renderAndOpen(false);
     } else if (isOpen) {
-      // Byt kategori: låt gamla popupen slide:a upp först (och nya knappen vecklas ut klart)
+      // Switch category: let the previous popup slide up before opening the new one
       picker.classList.remove('is-open');
       modelPickerTimer = setTimeout(function () {
         modelPickerTimer = null;
         renderAndOpen(true);
       }, 240);
     } else {
-      // Stängd: vänta tills knappen vecklats ut så pilen hamnar exakt rätt direkt
+      // Closed: wait until button expands so the arrow aligns accurately
       modelPickerTimer = setTimeout(function () {
         modelPickerTimer = null;
         renderAndOpen(true);
@@ -6807,7 +6816,7 @@
     three.anim = null;
     syncCameraButtons();
     syncOrbitMouseButtons();
-    // Synka OrbitControls interna sfäriska koordinater direkt utan damping-ryck
+    // Sync OrbitControls internal spherical coordinates directly without damping jitter
     var prevDamp = three.controls.enableDamping;
     three.controls.enableDamping = false;
     three.controls.update();
@@ -6836,6 +6845,7 @@
     return true;
   }
 
+  /** Switches active camera view ('top' | 'side' | '3d'), toggles water visibility, and animates smoothly. */
   function setCameraMode(mode, instant) {
     var prevMode = cameraMode;
     if (three.initialized && three.camera && three.controls) {
