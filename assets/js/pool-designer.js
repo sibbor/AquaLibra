@@ -218,6 +218,154 @@
     return list;
   }
 
+  /** Lazily initializes and returns the shared Web Audio context & cached pink water noise buffer (Zero-GC). */
+  function getAudioEnv() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!three.audioCtx) three.audioCtx = new AC();
+    var ctx = three.audioCtx;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!three.splashNoiseBuf) {
+      var len = Math.floor(ctx.sampleRate * 0.85);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var ch = buf.getChannelData(0);
+      var b0 = 0, b1 = 0, b2 = 0;
+      for (var s = 0; s < len; s++) {
+        var white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        ch[s] = (b0 + b1 + b2 + white * 0.04) * 1.4;
+      }
+      three.splashNoiseBuf = buf;
+    }
+    return ctx;
+  }
+
+  /** Plays a soft, organic water splash with a rising bubble tone and filtered pink-noise shimmer. */
+  function playSplashSound(intensity) {
+    try {
+      var ctx = getAudioEnv();
+      if (!ctx) return;
+      var t0 = ctx.currentTime;
+      var vol = Math.min(0.18, 0.11 * (intensity || 1));
+
+      var src1 = ctx.createBufferSource();
+      src1.buffer = three.splashNoiseBuf;
+      var bp1 = ctx.createBiquadFilter();
+      bp1.type = 'bandpass';
+      bp1.frequency.setValueAtTime(780, t0);
+      bp1.frequency.exponentialRampToValueAtTime(1420, t0 + 0.07);
+      bp1.frequency.exponentialRampToValueAtTime(520, t0 + 0.28);
+      bp1.Q.value = 1.1;
+      var g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.001, t0);
+      g1.gain.linearRampToValueAtTime(vol, t0 + 0.032);
+      g1.gain.exponentialRampToValueAtTime(0.001, t0 + 0.29);
+      src1.connect(bp1); bp1.connect(g1); g1.connect(ctx.destination);
+      src1.start(t0, Math.random() * 0.35, 0.30);
+
+      var osc = ctx.createOscillator();
+      osc.type = 'sine';
+      var baseF = 310 + Math.random() * 90;
+      osc.frequency.setValueAtTime(baseF, t0 + 0.01);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 2.15, t0 + 0.085);
+      var og = ctx.createGain();
+      og.gain.setValueAtTime(0.001, t0 + 0.01);
+      og.gain.linearRampToValueAtTime(vol * 0.42, t0 + 0.024);
+      og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.095);
+      osc.connect(og); og.connect(ctx.destination);
+      osc.start(t0 + 0.01); osc.stop(t0 + 0.10);
+    } catch (eAud) { }
+  }
+
+  /** Plays a gentle babbling/trickling water sound for draining or filling. */
+  function playWaterBabble() {
+    try {
+      var nowMs = performance.now();
+      if (three.lastBabbleAt && nowMs - three.lastBabbleAt < 250) return;
+      three.lastBabbleAt = nowMs;
+      var ctx = getAudioEnv();
+      if (!ctx) return;
+      var t0 = ctx.currentTime;
+
+      var src = ctx.createBufferSource();
+      src.buffer = three.splashNoiseBuf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      var fCenter = 560 + Math.random() * 340;
+      bp.frequency.setValueAtTime(fCenter, t0);
+      bp.frequency.linearRampToValueAtTime(fCenter * (0.85 + Math.random() * 0.35), t0 + 0.26);
+      bp.Q.value = 0.9;
+      var gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.048, t0 + 0.085);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.31);
+      src.connect(bp); bp.connect(gain); gain.connect(ctx.destination);
+      src.start(t0, Math.random() * 0.45, 0.33);
+
+      var dropOsc = ctx.createOscillator();
+      dropOsc.type = 'sine';
+      var df = 520 + Math.random() * 480;
+      var dStart = t0 + 0.03 + Math.random() * 0.08;
+      dropOsc.frequency.setValueAtTime(df, dStart);
+      dropOsc.frequency.exponentialRampToValueAtTime(df * 1.45, dStart + 0.05);
+      var dg = ctx.createGain();
+      dg.gain.setValueAtTime(0.001, dStart);
+      dg.gain.linearRampToValueAtTime(0.020, dStart + 0.014);
+      dg.gain.exponentialRampToValueAtTime(0.001, dStart + 0.055);
+      dropOsc.connect(dg); dg.connect(ctx.destination);
+      dropOsc.start(dStart); dropOsc.stop(dStart + 0.06);
+    } catch (eBab) { }
+  }
+
+  /** Plays a cheerful two-note UI pop when placing a component or equipment. */
+  function playPlaceSound() {
+    try {
+      var nowMs = performance.now();
+      if (three.lastPlaceSoundAt && nowMs - three.lastPlaceSoundAt < 70) return;
+      three.lastPlaceSoundAt = nowMs;
+      var ctx = getAudioEnv();
+      if (!ctx) return;
+      var t0 = ctx.currentTime;
+      var notes = [523.25, 659.25];
+      for (var i = 0; i < 2; i++) {
+        var osc = ctx.createOscillator();
+        osc.type = 'sine';
+        var st = t0 + i * 0.042;
+        osc.frequency.setValueAtTime(notes[i], st);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, st);
+        g.gain.linearRampToValueAtTime(0.048, st + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.075);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(st); osc.stop(st + 0.08);
+      }
+    } catch (ePl) { }
+  }
+
+  /** Plays a soft descending blip when erasing an item. */
+  function playEraseSound() {
+    try {
+      var nowMs = performance.now();
+      if (three.lastEraseSoundAt && nowMs - three.lastEraseSoundAt < 75) return;
+      three.lastEraseSoundAt = nowMs;
+      var ctx = getAudioEnv();
+      if (!ctx) return;
+      var t0 = ctx.currentTime;
+      var osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, t0);
+      osc.frequency.exponentialRampToValueAtTime(250, t0 + 0.075);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.042, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + 0.085);
+    } catch (eEr) { }
+  }
+
   function spawnActionEffect(cellPts, colorHex, kind) {
     if (!three.initialized || !three.effectGroup || !window.THREE) return;
     var courses = Math.round(heightM / 0.25);
@@ -238,6 +386,8 @@
     }
     three.effectGroup.add(group);
     actionEffects.push({ group: group, mat: mat, kind: kind || 'place', startTime: performance.now(), duration: 320 });
+    if ((kind || 'place') === 'erase') playEraseSound();
+    else playPlaceSound();
     refreshRaycastTargets();
     requestRender();
   }
@@ -600,6 +750,7 @@
     if (!saved || !Array.isArray(saved.c)) return false;
     three.lastClosedWater = null;
     three.waterDrain = null;
+    three.waterLevelAnim = null;
     loadedPoolName = (typeof saved.n === 'string' && saved.n) ? saved.n : null;
     heightM = Number(saved.h) || 1.5;
     document.getElementById('d2-height').value = String(heightM);
@@ -614,7 +765,7 @@
       try {
         var storedTool = localStorage.getItem('aipool_last_tool');
         if (storedTool) tool = storedTool;
-      } catch (eTool) {}
+      } catch (eTool) { }
     }
     cells = {};
     invalidateSegmentCache();
@@ -2302,27 +2453,29 @@
       } else if (tool === 'move' && dragState && dragState.kind === 'block') {
         var dx = hoverPt.x - dragState.originPt.x;
         var dy = hoverPt.y - dragState.originPt.y;
-        var mGeo = new THREE.BoxGeometry(CELL_M * 0.96, 0.06, CELL_M * 0.96);
+        var mBlkH = Math.max(CELL_M, visibleCourses * CELL_M);
+        var mGeo = new THREE.BoxGeometry(CELL_M * 0.98, mBlkH, CELL_M * 0.98);
         var mMat = new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.42 });
         for (var di = 0; di < dragState.items.length; di++) {
           var mw = cellToWorld(dragState.items[di].x + dx, dragState.items[di].y + dy);
           var mm = new THREE.Mesh(mGeo, mMat);
           mm.userData.disposeGeo = true;
-          mm.position.set(mw.x, topY, mw.z);
+          mm.position.set(mw.x, mBlkH / 2, mw.z);
           three.previewGroup.add(mm);
         }
       } else if (tool === 'pan') {
-        // Ingen cell-highlight i handverktyget
+        // No cell highlight in pan tool
       } else if (hoverTarget && (tool === 'info' || tool === null || tool === 'move' || tool === 'erase')) {
         var hlColor = tool === 'erase' ? 0xdc2626 : 0x0f62fe;
         if (hoverTarget.kind === 'cells' && hoverTarget.pts) {
-          var hlGeo = new THREE.BoxGeometry(CELL_M * 0.98, 0.07, CELL_M * 0.98);
-          var hlMat = new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.48 });
+          var hlBlkH = Math.max(CELL_M, visibleCourses * CELL_M) + 0.02;
+          var hlGeo = new THREE.BoxGeometry(CELL_M * 1.02, hlBlkH, CELL_M * 1.02);
+          var hlMat = new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.36, depthWrite: false });
           for (var hci = 0; hci < hoverTarget.pts.length; hci++) {
             var hcw = cellToWorld(hoverTarget.pts[hci].x, hoverTarget.pts[hci].y);
             var hcm = new THREE.Mesh(hlGeo, hlMat);
             hcm.userData.disposeGeo = true;
-            hcm.position.set(hcw.x, topY, hcw.z);
+            hcm.position.set(hcw.x, hlBlkH / 2, hcw.z);
             three.previewGroup.add(hcm);
           }
         } else if (hoverTarget.kind === 'tee' && hoverTarget.pt) {
@@ -2373,6 +2526,16 @@
               heRing.rotation.x = -Math.PI / 2;
               heRing.position.set(equip[hei].x, 0.035, equip[hei].z);
               three.previewGroup.add(heRing);
+              if (heMeta) {
+                var heBox = new THREE.Mesh(
+                  new THREE.BoxGeometry(heMeta.w + 0.08, heMeta.h + 0.06, heMeta.d + 0.08),
+                  new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.28, depthWrite: false })
+                );
+                heBox.userData.disposeGeo = true;
+                heBox.rotation.y = equip[hei].rot || 0;
+                heBox.position.set(equip[hei].x, heMeta.h / 2 + 0.02, equip[hei].z);
+                three.previewGroup.add(heBox);
+              }
               break;
             }
           }
@@ -3028,6 +3191,42 @@
       }
     }
 
+    // White concrete slab floor inside closed pool (covers grey GridHelper)
+    if (three.slabGeo) {
+      three.slabGeo.dispose();
+      three.slabGeo = null;
+    }
+    var slabTopo = getInnerWallTopology();
+    var slabKeys = Object.keys(slabTopo.inside || {});
+    if (slabKeys.length > 0) {
+      var slabPos = new Float32Array(slabKeys.length * 18);
+      var sPtr = 0;
+      var sHalf = CELL_M * 0.5;
+      var slabY = 0.014;
+      for (var si = 0; si < slabKeys.length; si++) {
+        var spParts = slabKeys[si].split(',');
+        var sx0 = Number(spParts[0]) * CELL_M - three.centerOffset.x - sHalf;
+        var sz0 = Number(spParts[1]) * CELL_M - three.centerOffset.z - sHalf;
+        var sx1 = sx0 + CELL_M, sz1 = sz0 + CELL_M;
+        slabPos[sPtr++] = sx0; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz0;
+        slabPos[sPtr++] = sx0; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz1;
+        slabPos[sPtr++] = sx1; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz1;
+        slabPos[sPtr++] = sx0; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz0;
+        slabPos[sPtr++] = sx1; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz1;
+        slabPos[sPtr++] = sx1; slabPos[sPtr++] = slabY; slabPos[sPtr++] = sz0;
+      }
+      var slabGeo = new THREE.BufferGeometry();
+      slabGeo.setAttribute('position', new THREE.BufferAttribute(slabPos, 3));
+      slabGeo.computeVertexNormals();
+      if (!three.slabMat) {
+        three.slabMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
+      }
+      var slabMesh = new THREE.Mesh(slabGeo, three.slabMat);
+      slabMesh.userData = { disposeGeo: true, isPoolSlab: true };
+      three.worldGroup.add(slabMesh);
+      three.slabGeo = slabGeo;
+    }
+
     // Water surface with WebGL GLSL shader (when Water is active; Zero-GC cached shader)
     if (three.waterGeo) {
       three.waterGeo.dispose();
@@ -3037,7 +3236,8 @@
     three.waterSurfaceBounds = null;
     three.flowFixtures = [];
     three.waterWallEdges = [];
-    if (showWater) {
+    var isToggleDraining = Boolean(!showWater && three.waterLevelAnim && three.waterLevelAnim.dir === 'down');
+    if (showWater || isToggleDraining) {
       var wTopo = getInnerWallTopology();
       var wfKeys = Object.keys(cells);
       var cardDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -3081,8 +3281,9 @@
         three.waterDrain = null;
         if (three.puddleState) three.puddleState.active = false;
         if (three.puddleMesh) three.puddleMesh.visible = false;
+        if (three.spillMesh) three.spillMesh.visible = false;
         three.lastClosedWater = { keys: wKeys, inside: wTopo.inside, waterY: activeWaterY, courses: courses, edges: three.waterWallEdges.slice() };
-      } else if (three.lastClosedWater && three.lastClosedWater.keys.length > 0 && Object.keys(cells).length > 0) {
+      } else if (!isToggleDraining && three.lastClosedWater && three.lastClosedWater.keys.length > 0 && Object.keys(cells).length > 0) {
         isDrainingNow = true;
         activeWaterKeys = three.lastClosedWater.keys;
         activeWaterY = three.lastClosedWater.waterY;
@@ -3090,13 +3291,31 @@
         if (!three.waterDrain) {
           var breachPt = null;
           var prevEdges = three.lastClosedWater.edges || [];
+          var bSumX = 0, bSumZ = 0, bCount = 0, bNx = 0, bNz = 0;
           for (var bi = 0; bi < prevEdges.length; bi++) {
             var pe = prevEdges[bi];
             var outCellX = Math.round((pe.x - pe.nx * (CELL_M * 0.5) + three.centerOffset.x) / CELL_M);
             var outCellZ = Math.round((pe.z - pe.nz * (CELL_M * 0.5) + three.centerOffset.z) / CELL_M);
-            if (!cells[keyOf(outCellX, outCellZ)]) { breachPt = pe; break; }
+            if (!cells[keyOf(outCellX, outCellZ)]) {
+              if (bCount === 0) { bNx = pe.nx; bNz = pe.nz; }
+              if (pe.nx === bNx && pe.nz === bNz) {
+                bSumX += pe.x;
+                bSumZ += pe.z;
+                bCount++;
+              }
+            }
           }
-          if (!breachPt && prevEdges.length > 0) breachPt = prevEdges[0];
+          if (bCount > 0) {
+            breachPt = {
+              x: bSumX / bCount - bNx * (CELL_M * 0.5),
+              z: bSumZ / bCount - bNz * (CELL_M * 0.5),
+              nx: bNx,
+              nz: bNz,
+              width: bCount * CELL_M
+            };
+          } else if (prevEdges.length > 0) {
+            breachPt = prevEdges[0];
+          }
           three.waterDrain = {
             startTime: performance.now(),
             startY: activeWaterY,
@@ -3204,8 +3423,9 @@
               '    vec2 fv = p.xz - f.xy;',
               '    float fd = length(fv) + 0.0001;',
               '    float align = max(0.0, dot(fv / fd, f.zw));',
-              '    float ph = kind > 0.0 ? (fd * 17.0 - uTime * 7.5) : (fd * 15.0 + uTime * 5.2);',
-              '    h += sin(ph) * exp(-fd * 1.15) * (0.35 + 0.65 * align) * 0.005;',
+              '    float cone = smoothstep(0.12, 0.92, align);',
+              '    float ph = fd * 18.0 - kind * uTime * 7.2;',
+              '    h += sin(ph) * exp(-fd * 1.05) * cone * 0.006;',
               '  }',
               '  p.y += clamp(h, -0.025, 0.025);',
               '  vWaveH = h;',
@@ -3273,12 +3493,12 @@
               '    float fd = length(fVec) + 0.0001;',
               '    vec2 fDir = fVec / fd;',
               '    float align = max(0.0, dot(fDir, f.zw));',
-              '    float cone = kind > 0.0 ? smoothstep(0.15, 0.9, align) : (0.3 + 0.7 * align);',
-              '    float fEnv = exp(-fd * (kind > 0.0 ? 1.05 : 1.45)) * cone;',
-              '    float fPhase = kind > 0.0 ? (fd * 18.0 - uTime * 7.5) : (fd * 16.0 + uTime * 5.2);',
-              '    nx += fDir.x * cos(fPhase) * fEnv * 0.16;',
-              '    nz += fDir.y * cos(fPhase) * fEnv * 0.16;',
-              '    flowGlow += max(0.0, sin(fPhase)) * fEnv * (kind > 0.0 ? 0.28 : 0.16);',
+              '    float cone = smoothstep(0.12, 0.92, align);',
+              '    float fEnv = exp(-fd * 1.05) * cone;',
+              '    float fPhase = fd * 18.0 - kind * uTime * 7.2;',
+              '    nx += fDir.x * cos(fPhase) * fEnv * 0.18;',
+              '    nz += fDir.y * cos(fPhase) * fEnv * 0.18;',
+              '    flowGlow += max(0.0, sin(fPhase)) * fEnv * 0.28;',
               '  }',
               '  vec3 N = normalize(vec3(-nx, 1.0, -nz));',
               '  vec3 V = normalize(cameraPosition - vWorldPos);',
@@ -3315,8 +3535,17 @@
         three.worldGroup.add(wMesh);
         three.waterGeo = wGeo;
         three.waterMesh = wMesh;
-        three.waterSurfaceBounds = { inside: isDrainingNow ? three.lastClosedWater.inside : wTopo.inside, waterY: waterY };
+        var initWaterY = waterY;
+        if (three.waterLevelAnim) {
+          initWaterY = three.waterLevelAnim.fromY;
+          wMesh.position.y = initWaterY - waterY;
+        }
+        three.waterSurfaceBounds = { inside: isDrainingNow ? three.lastClosedWater.inside : wTopo.inside, waterY: initWaterY };
+      } else {
+        three.waterLevelAnim = null;
       }
+    } else {
+      three.waterLevelAnim = null;
     }
 
     refreshRaycastTargets();
@@ -3948,7 +4177,7 @@
       ctrlOrbit = { lastX: e.clientX, lastY: e.clientY, pointerId: e.pointerId };
       renderer.domElement.style.cursor = 'grabbing';
       if (renderer.domElement.setPointerCapture && e.pointerId !== undefined) {
-        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) {}
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) { }
       }
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -3992,7 +4221,7 @@
     function endCtrlOrbit() {
       if (!ctrlOrbit) return;
       if (renderer.domElement.releasePointerCapture && ctrlOrbit.pointerId !== undefined) {
-        try { renderer.domElement.releasePointerCapture(ctrlOrbit.pointerId); } catch (err) {}
+        try { renderer.domElement.releasePointerCapture(ctrlOrbit.pointerId); } catch (err) { }
       }
       ctrlOrbit = null;
       syncOrbitMouseButtons();
@@ -4095,11 +4324,12 @@
       if (tool === 'pan' || tool === 'select') return null;
       var actionMode = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : (tool === 'info' || tool === null ? 'info' : null));
       if (!actionMode) return null;
-      if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
+      if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.032;
       var targets = (showRebarOverlay && actionMode === 'info' && three.raycastTargetsWithRebar)
         ? three.raycastTargetsWithRebar
         : (three.raycastTargets || []);
       var hits = raycaster.intersectObjects(targets, false);
+      var sawBlockHit = false;
       for (var hi = 0; hi < hits.length; hi++) {
         var ud = hits[hi].object.userData || {};
         if (ud.rebarBarIdx !== undefined && showRebarOverlay && actionMode === 'info') {
@@ -4132,12 +4362,18 @@
           if (!showComponents) continue;
           return formatPipeTooltip(ud.pipeLabel, actionMode, ud.pipeId);
         }
-        if (ud.bIron && showBIrons && actionMode === 'info') {
-          return formatBIronTooltip();
+        if (ud.bIron && showBIrons && actionMode === 'info' && !sawBlockHit) {
+          var visTopY = Math.max(1, Math.min(Math.round(heightM / 0.25), visibleCourses)) * CELL_M;
+          if (hits[hi].point.y >= visTopY - 0.02) {
+            return formatBIronTooltip();
+          }
         }
-        if (ud.blockCell && actionMode === 'info') {
-          if (cameraMode === 'side') return formatThermoBlockTooltip();
-          return formatBlockRebarTooltip({ x: ud.blockCell.x, y: ud.blockCell.y }, 'info');
+        if (ud.blockCell) {
+          sawBlockHit = true;
+          if (actionMode === 'info') {
+            if (cameraMode === 'side') return formatThermoBlockTooltip();
+            return formatBlockRebarTooltip({ x: ud.blockCell.x, y: ud.blockCell.y }, 'info');
+          }
         }
       }
       return null;
@@ -4400,13 +4636,13 @@
       hoverTarget = null;
       if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
         if ((tool === 'info' || tool === null) && showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
-          if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.08;
+          if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.032;
           var rebarHits = raycaster.intersectObjects(three.rebarMeshes, false);
           if (rebarHits.length > 0 && rebarHits[0].object.userData && rebarHits[0].object.userData.rebarBarIdx !== undefined) {
             hoverTarget = { kind: 'rebar', barIdx: rebarHits[0].object.userData.rebarBarIdx };
           }
         }
-        var rTargets = three.fixtureMeshes.concat(three.stairMeshes || [], three.equipMeshes, three.pipeMeshes);
+        var rTargets = three.raycastTargets || [];
         var rHits = hoverTarget ? [] : raycaster.intersectObjects(rTargets, false);
         for (var rhi = 0; rhi < rHits.length; rhi++) {
           var rud = rHits[rhi].object.userData || {};
@@ -4420,6 +4656,33 @@
           if (rud.pipeId && showComponents) { hoverTarget = { kind: 'pipe', id: rud.pipeId }; break; }
           if (rud.hatchId && showComponents) { hoverTarget = { kind: 'hatch', id: rud.hatchId }; break; }
           if (rud.equipId && showTechRoom) { hoverTarget = { kind: 'equip', id: rud.equipId }; break; }
+          if (rud.blockCell) {
+            var rCell = cells[keyOf(rud.blockCell.x, rud.blockCell.y)];
+            if (rCell) {
+              if (rCell.fixture && showComponents) {
+                if (rCell.fixture === 'skimmer') {
+                  var rSkPts = [{ x: rCell.x, y: rCell.y }];
+                  var rDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                  for (var rdi = 0; rdi < rDirs.length; rdi++) {
+                    var rnb = cells[keyOf(rCell.x + rDirs[rdi][0], rCell.y + rDirs[rdi][1])];
+                    if (rnb && rnb.fixture === 'skimmer') { rSkPts.push({ x: rnb.x, y: rnb.y }); break; }
+                  }
+                  hoverTarget = { kind: 'cells', pts: rSkPts };
+                } else {
+                  hoverTarget = { kind: 'cells', pts: [{ x: rCell.x, y: rCell.y }] };
+                }
+              } else {
+                var rBlkPts = [];
+                var rAllK = Object.keys(cells);
+                for (var rbki = 0; rbki < rAllK.length; rbki++) {
+                  var rbc = cells[rAllK[rbki]];
+                  if (rbc.blockId === rCell.blockId) rBlkPts.push({ x: rbc.x, y: rbc.y });
+                }
+                hoverTarget = { kind: 'cells', pts: rBlkPts.length ? rBlkPts : [{ x: rCell.x, y: rCell.y }] };
+              }
+              break;
+            }
+          }
         }
         if (!hoverTarget && showTechRoom) {
           var eqNearH = findEquipNear(gHit.world, 0.5);
@@ -4777,7 +5040,7 @@
         three.effectGroup.add(rMesh);
         three.rippleRings.push({ active: false, mesh: rMesh, mat: rMat, startTime: 0, duration: 520, maxScale: 2.8 });
       }
-      for (var di = 0; di < 28; di++) {
+      for (var di = 0; di < 48; di++) {
         var dMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.95 });
         var dMesh = new THREE.Mesh(dropGeo, dMat);
         dMesh.visible = false;
@@ -4788,13 +5051,130 @@
 
     function ensurePuddleMesh() {
       if (three.puddleMesh) return;
-      var pGeo = new THREE.CircleGeometry(1, 28);
+      var pGeo = new THREE.CircleGeometry(1.0, 40);
       pGeo.rotateX(-Math.PI / 2);
-      var pMesh = new THREE.Mesh(pGeo, three.waterShaderMat || new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }));
+      pGeo.translate(0.55, 0, 0);
+      var baseUni = three.waterShaderMat ? three.waterShaderMat.uniforms : null;
+      three.puddleMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: baseUni ? baseUni.uTime : { value: 0 },
+          uRipples: baseUni ? baseUni.uRipples : { value: [] },
+          uSunDir: baseUni ? baseUni.uSunDir : { value: new THREE.Vector3(0.45, 0.82, 0.35).normalize() },
+          uPuddleFade: { value: 1.0 }
+        },
+        vertexShader: [
+          'varying vec3 vWorldPos;',
+          'varying vec2 vLocalPos;',
+          'void main() {',
+          '  vLocalPos = position.xz;',
+          '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+          '  vWorldPos = wp.xyz;',
+          '  gl_Position = projectionMatrix * viewMatrix * wp;',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform float uTime;',
+          'uniform vec4 uRipples[12];',
+          'uniform vec3 uSunDir;',
+          'uniform float uPuddleFade;',
+          'varying vec3 vWorldPos;',
+          'varying vec2 vLocalPos;',
+          'void main() {',
+          '  vec2 lp = vLocalPos;',
+          '  float xNorm = clamp(lp.x / 1.45, 0.0, 1.0);',
+          '  float halfW = mix(0.18, 0.82, pow(xNorm, 0.65));',
+          '  float ang = atan(lp.y, max(0.05, lp.x));',
+          '  float wob = sin(ang * 5.0 + uTime * 2.1) * 0.07 + cos(lp.x * 7.5 - uTime * 2.8) * 0.05;',
+          '  float dSide = abs(lp.y) / max(0.12, halfW);',
+          '  float dEnd = length(vec2((lp.x - 0.58) / 0.88, lp.y / 0.85));',
+          '  float shapeD = max(dSide * 0.88, dEnd) + wob;',
+          '  float edgeMask = smoothstep(0.98, 0.38, shapeD) * smoothstep(-0.04, 0.14, lp.x);',
+          '  if (edgeMask < 0.01) discard;',
+          '  vec2 p = vWorldPos.xz;',
+          '  float nx = cos(p.x * 3.8 + uTime * 2.4) * 0.07 + cos(lp.x * 12.0 - uTime * 4.5) * 0.04;',
+          '  float nz = sin(p.y * 3.5 - uTime * 2.0) * 0.07;',
+          '  float foam = 0.0;',
+          '  for (int i = 0; i < 12; i++) {',
+          '    vec4 r = uRipples[i];',
+          '    float age = uTime - r.z;',
+          '    if (r.w > 0.001 && age >= 0.0 && age < 2.4) {',
+          '      vec2 dVec = p - r.xy;',
+          '      float d = length(dVec) + 0.0001;',
+          '      float env = exp(-d * 0.9) * exp(-age * 1.35) * r.w;',
+          '      float phase = d * 20.0 - age * 10.0;',
+          '      vec2 dir = dVec / d;',
+          '      nx += dir.x * cos(phase) * env * 0.22;',
+          '      nz += dir.y * cos(phase) * env * 0.22;',
+          '      foam += max(0.0, sin(phase)) * env * 0.35;',
+          '    }',
+          '  }',
+          '  vec3 N = normalize(vec3(-nx, 1.0, -nz));',
+          '  vec3 V = normalize(cameraPosition - vWorldPos);',
+          '  vec3 H = normalize(uSunDir + V);',
+          '  float spec = pow(max(dot(N, H), 0.0), 48.0);',
+          '  vec3 col = mix(vec3(0.08, 0.60, 0.88), vec3(0.75, 0.94, 1.0), clamp(foam * 0.6 + spec * 0.5, 0.0, 0.85));',
+          '  float alpha = clamp(0.50 + foam * 0.26 + spec * 0.20, 0.36, 0.82) * edgeMask * clamp(uPuddleFade, 0.0, 1.0);',
+          '  gl_FragColor = vec4(col, alpha);',
+          '}'
+        ].join('\n')
+      });
+      var pMesh = new THREE.Mesh(pGeo, three.puddleMat);
       pMesh.visible = false;
       three.effectGroup.add(pMesh);
       three.puddleMesh = pMesh;
       three.puddleState = { active: false, x: 0, z: 0, outX: 0, outZ: 1, fadeStart: 0, lastSplashAt: 0 };
+
+      // Curved waterfall / spill sheet from current waterY down to ground puddle (Zero-GC)
+      var segW = 10, segH = 18;
+      var spGeo = new THREE.PlaneGeometry(1, 1, segW, segH);
+      var spPos = spGeo.attributes.position;
+      for (var vi = 0; vi < spPos.count; vi++) {
+        var ux = spPos.getX(vi); // -0.5..0.5 width
+        var vy = spPos.getY(vi); // -0.5..0.5 height -> t = 0.5 - vy (0 at top, 1 at bottom)
+        var tDown = 0.5 - vy;
+        var arcOut = Math.pow(tDown, 1.35) * 0.65;
+        var yNorm = 1.0 - tDown; // 1 at top (curWaterY), 0 at bottom (ground)
+        spPos.setXYZ(vi, arcOut, yNorm, ux);
+      }
+      spGeo.computeVertexNormals();
+      var spMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: baseUni ? baseUni.uTime : { value: 0 },
+          uSpillFade: { value: 1.0 }
+        },
+        vertexShader: [
+          'varying vec2 vUv;',
+          'void main() {',
+          '  vUv = uv;',
+          '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform float uTime;',
+          'uniform float uSpillFade;',
+          'varying vec2 vUv;',
+          'void main() {',
+          '  float edgeX = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);',
+          '  float streak1 = sin(vUv.x * 28.0 + sin(vUv.y * 8.0 + uTime * 5.0)) * 0.5 + 0.5;',
+          '  float streak2 = sin(vUv.y * 22.0 + uTime * 9.5 + vUv.x * 12.0) * 0.5 + 0.5;',
+          '  float foam = pow(streak1 * streak2, 1.8) * 0.75 + smoothstep(0.25, 0.0, vUv.y) * 0.45;',
+          '  vec3 col = mix(vec3(0.14, 0.68, 0.94), vec3(0.88, 0.97, 1.0), clamp(foam, 0.0, 0.9));',
+          '  float alpha = edgeX * (0.48 + foam * 0.36) * clamp(uSpillFade, 0.0, 1.0);',
+          '  gl_FragColor = vec4(col, alpha);',
+          '}'
+        ].join('\n')
+      });
+      var spMesh = new THREE.Mesh(spGeo, spMat);
+      spMesh.visible = false;
+      three.effectGroup.add(spMesh);
+      three.spillMesh = spMesh;
+      three.spillMat = spMat;
     }
 
     function spawnPuddleSplash(px, pz, outX, outZ, nowT) {
@@ -4816,6 +5196,21 @@
           break;
         }
       }
+      needsRender = true;
+    }
+
+    /** Spawns Zero-GC inlet water spray droplets and landing ripple during fill or drain above course 4. */
+    function spawnInletSpray(ff, waterY, coursesNow, isFilling, nowT) {
+      if (!ff || ff.kind !== 'inlet' || (!ff.dirX && !ff.dirZ)) return;
+      ensureRipplePool();
+      var nozzleY = Math.max(waterY + 0.03, (coursesNow - 1.5) * CELL_M);
+      var sx = ff.x + ff.dirX * 0.14;
+      var sz = ff.z + ff.dirZ * 0.14;
+      var ang = Math.atan2(ff.dirZ, ff.dirX);
+      spawnWaterDrops(sx, nozzleY, sz, isFilling ? 5 : 3, ang, 0.72, isFilling ? 0.55 : 0.34, isFilling ? 1.05 : 0.65, isFilling ? 0.10 : 0.06, isFilling ? 0.22 : 0.14, 340, nowT);
+      var lx = ff.x + ff.dirX * 0.52;
+      var lz = ff.z + ff.dirZ * 0.52;
+      if (isInsideWater(lx, lz)) pushWaterShaderRipple(lx, lz, isFilling ? 0.72 : 0.45);
       needsRender = true;
     }
 
@@ -4845,9 +5240,10 @@
     function spawnWaterRipple(wx, wz, mode, dirX, dirZ) {
       if (!showWater || cameraMode === 'side' || !three.waterSurfaceBounds) return;
       ensureRipplePool();
-      var isSplash = (mode === 'splash' || mode === true);
+      var isSplash = (mode === 'splash' || mode === 'drainSplash' || mode === true);
       var isDrag = (mode === 'drag');
-      var strength = isSplash ? (1.1 + Math.random() * 0.45) : isDrag ? 0.95 : (mode === 'flow' ? 0.34 : 0.38);
+      var strength = isSplash ? (1.45 + Math.random() * 0.45) : isDrag ? 0.95 : (mode === 'flow' ? 0.34 : 0.38);
+      if (mode === 'splash' || mode === true) playSplashSound(1.0);
       if (isDrag && (dirX || dirZ)) {
         pushWaterShaderWake(wx, wz, dirX, dirZ);
         pushWaterShaderRipple(wx, wz, 0.55);
@@ -4856,7 +5252,7 @@
       }
       var wy = three.waterSurfaceBounds.waterY + 0.008;
       var nowT = performance.now();
-      var count = isSplash ? (2 + Math.floor(Math.random() * 3)) : isDrag ? 2 : 1;
+      var count = isSplash ? (3 + Math.floor(Math.random() * 3)) : isDrag ? 2 : 1;
       for (var c = 0; c < count; c++) {
         for (var i = 0; i < three.rippleRings.length; i++) {
           var slot = three.rippleRings[i];
@@ -4874,8 +5270,8 @@
         }
       }
       if (isSplash) {
-        var dropTarget = 5 + Math.floor(Math.random() * 6);
-        spawnWaterDrops(wx, wy, wz, dropTarget, Math.random() * Math.PI * 2, Math.PI * 2, 0.30, 0.78, 0.11, 0.24, 340, nowT);
+        var dropTarget = 12 + Math.floor(Math.random() * 7);
+        spawnWaterDrops(wx, wy, wz, dropTarget, Math.random() * Math.PI * 2, Math.PI * 2, 0.35, 1.05, 0.14, 0.34, 410, nowT);
         var edgeInfo = measureDistToNearestPoolEdge(wx, wz);
         if (edgeInfo && edgeInfo.minDist < 1.15) {
           var closeness = 1 - edgeInfo.minDist / 1.15;
@@ -5157,6 +5553,7 @@
         pushHistory();
         ensureVisibility('components');
         hatches.push({ id: 'h' + (hatchSeq++), x: gHit.world.x, z: gHit.world.z });
+        playPlaceSound();
         saveToCookie();
         renderAll(false);
         return;
@@ -5167,6 +5564,7 @@
         ensureVisibility('techroom');
         var newEq = { id: 'eq' + (equipSeq++), type: tool, x: gHit.world.x, z: gHit.world.z, rot: equipOrientation };
         equip.push(newEq);
+        playPlaceSound();
         saveToCookie();
         renderAll(false);
         return;
@@ -5464,6 +5862,7 @@
         pushHistory();
         stNew.id = 'st' + (stairSeq++);
         stairsItems.push(stNew);
+        playPlaceSound();
         saveToCookie();
         renderAll(false);
         showToast('Placerade trappa längs innervägg (' + (stNew.spanM ? stNew.spanM.toFixed(2).replace('.', ',') + ' m' : '') + ')');
@@ -5749,9 +6148,41 @@
         needsRender = true;
       }
 
-      // Water surface & shader: runs ONLY when water is visible and camera is not in Side view (Zero-GC)
-      var waterActive = Boolean(showWater && cameraMode !== 'side' && three.waterSurfaceBounds && three.waterMesh && three.waterMesh.visible);
+      // Water surface & shader: runs ONLY when water is visible (or toggle-draining) and camera is not in Side view (Zero-GC)
+      var waterActive = Boolean((showWater || (three.waterLevelAnim && three.waterLevelAnim.dir === 'down')) && cameraMode !== 'side' && three.waterSurfaceBounds && three.waterMesh && three.waterMesh.visible);
       if (waterActive) {
+        if (three.waterLevelAnim) {
+          var la = three.waterLevelAnim;
+          var laCourses = Math.max(1, la.courses || 6);
+          var laTotalMs = laCourses * 340;
+          var laProg = Math.min(1, (now - la.startTime) / laTotalMs);
+          var laCurY = la.fromY + (la.toY - la.fromY) * laProg;
+          three.waterMesh.position.y = laCurY - la.baseY;
+          three.waterSurfaceBounds.waterY = laCurY;
+          if (three.flowFixtures && now - la.lastSplashAt > 160) {
+            var shouldSpray = (la.dir === 'up') || (la.dir === 'down' && laCurY >= (4 * CELL_M - 0.04));
+            if (shouldSpray) {
+              la.lastSplashAt = now;
+              playWaterBabble();
+              for (var lfi = 0; lfi < three.flowFixtures.length; lfi++) {
+                if (three.flowFixtures[lfi].kind === 'inlet') {
+                  spawnInletSpray(three.flowFixtures[lfi], laCurY, laCourses, la.dir === 'up', now);
+                }
+              }
+            }
+          }
+          if (laProg >= 1) {
+            if (la.dir === 'down') {
+              three.waterMesh.visible = false;
+              three.waterSurfaceBounds = null;
+            } else {
+              three.waterMesh.position.y = 0;
+              three.waterSurfaceBounds.waterY = la.baseY;
+            }
+            three.waterLevelAnim = null;
+          }
+          needsRender = true;
+        }
         if (three.waterDrain) {
           var dCourses = Math.max(1, three.waterDrain.courses);
           var msPerCourse = 380;
@@ -5765,30 +6196,46 @@
           if (remCourses < three.waterDrain.lastCourse && three.waterDrain.breach) {
             three.waterDrain.lastCourse = remCourses;
             var br = three.waterDrain.breach;
-            spawnWaterRipple(br.x + br.nx * 0.12, br.z + br.nz * 0.12, 'splash');
+            spawnWaterRipple(br.x + br.nx * 0.12, br.z + br.nz * 0.12, 'drainSplash');
           }
+          playWaterBabble();
           if (three.waterDrain.breach) {
             var brP = three.waterDrain.breach;
             ensurePuddleMesh();
-            var px = brP.x - brP.nx * 0.95;
-            var pz = brP.z - brP.nz * 0.95;
-            var pRad = 0.25 + Math.pow(prog, 0.7) * 1.45;
-            three.puddleMesh.position.set(px, 0.016, pz);
+            var pRad = 0.30 + Math.pow(prog, 0.7) * 1.95;
+            var sxSplash = brP.x - brP.nx * (0.45 + pRad * 0.42);
+            var szSplash = brP.z - brP.nz * (0.45 + pRad * 0.42);
+            var outRotY = Math.atan2(brP.nz, -brP.nx);
+            three.puddleMesh.position.set(brP.x, 0.016, brP.z);
+            three.puddleMesh.rotation.y = outRotY;
             three.puddleMesh.scale.set(pRad, 1, pRad);
+            if (three.puddleMat) three.puddleMat.uniforms.uPuddleFade.value = 1.0;
             three.puddleMesh.visible = true;
+            if (three.spillMesh) {
+              var spW = Math.min(1.15, Math.max(0.38, (brP.width || 0.75) * 0.78));
+              three.spillMesh.position.set(brP.x, 0.016, brP.z);
+              three.spillMesh.rotation.y = outRotY;
+              three.spillMesh.scale.set(1.0, Math.max(0.02, curWaterY), spW);
+              if (three.spillMat) {
+                three.spillMat.uniforms.uSpillFade.value = Math.min(1.0, (1 - prog) * 3.5);
+                three.spillMat.uniforms.uTime.value = now * 0.001;
+              }
+              three.spillMesh.visible = (curWaterY > 0.03);
+            }
             three.puddleState.active = true;
-            three.puddleState.x = px;
-            three.puddleState.z = pz;
+            three.puddleState.x = sxSplash;
+            three.puddleState.z = szSplash;
             three.puddleState.outX = -brP.nx;
             three.puddleState.outZ = -brP.nz;
             three.puddleState.fadeStart = 0;
             if (now - three.puddleState.lastSplashAt > 140) {
               three.puddleState.lastSplashAt = now;
-              spawnPuddleSplash(px, pz, -brP.nx, -brP.nz, now);
+              spawnPuddleSplash(sxSplash, szSplash, -brP.nx, -brP.nz, now);
             }
           }
           if (prog >= 1) {
             three.waterMesh.visible = false;
+            if (three.spillMesh) three.spillMesh.visible = false;
             three.waterDrain = null;
             three.lastClosedWater = null;
             three.waterSurfaceBounds = null;
@@ -5801,25 +6248,6 @@
         if (three.waterShaderMat) {
           three.waterShaderMat.uniforms.uTime.value = now * 0.001;
           needsRender = true;
-        }
-        if (!three.waterDrain && three.flowFixtures && now - lastFlowRippleAt > 680) {
-          lastFlowRippleAt = now;
-          for (var fki = 0; fki < three.flowFixtures.length; fki++) {
-            var ff = three.flowFixtures[fki];
-            if (ff.kind === 'inlet') continue;
-            if (ff.dirX || ff.dirZ) {
-              var fx = ff.x + ff.dirX * 0.55, fz = ff.z + ff.dirZ * 0.55;
-              if (isInsideWater(fx, fz)) spawnWaterRipple(fx, fz, 'flow');
-            } else {
-              for (var oi = 0; oi < 4; oi++) {
-                var tx = ff.x + FLOW_OFFS[oi][0], tz = ff.z + FLOW_OFFS[oi][1];
-                if (isInsideWater(tx, tz)) {
-                  spawnWaterRipple(tx, tz, 'flow');
-                  break;
-                }
-              }
-            }
-          }
         }
         if (three.ripplePoolReady) {
           var anyRipActive = false;
@@ -5866,8 +6294,12 @@
           three.puddleState.active = false;
         } else {
           var fadeP = Math.min(1, (now - three.puddleState.fadeStart) / 1600);
-          var pScale = Math.max(0.01, 1.70 * (1 - fadeP));
+          var pScale = Math.max(0.01, 2.25 * (1 - fadeP * 0.88));
           three.puddleMesh.scale.set(pScale, 1, pScale);
+          if (three.puddleMat) {
+            three.puddleMat.uniforms.uPuddleFade.value = 1.0 - fadeP;
+            three.puddleMat.uniforms.uTime.value = now * 0.001;
+          }
           if (three.waterShaderMat) three.waterShaderMat.uniforms.uTime.value = now * 0.001;
           needsRender = true;
           if (fadeP >= 1) {
@@ -6408,6 +6840,7 @@
 
   var tooltipEraseTimer = null;
   function dismissTooltipErase() {
+    playEraseSound();
     var tip = document.getElementById('d2-tooltip');
     if (!tip) return;
     if (tooltipEraseTimer) {
@@ -6495,7 +6928,7 @@
   function setActiveTool(nextTool) {
     if (tool === 'pipe' && nextTool !== 'pipe' && pipeDraft) clearPipeDraft();
     tool = nextTool || 'info';
-    try { localStorage.setItem('aipool_last_tool', tool); } catch (eTool) {}
+    try { localStorage.setItem('aipool_last_tool', tool); } catch (eTool) { }
     syncToolButtons();
     saveToCookie(false);
     if (tool !== 'info') {
@@ -6910,7 +7343,7 @@
     var arr = getRecentPoolOrder().filter(function (n) { return n !== name; });
     arr.unshift(name);
     if (arr.length > 12) arr.length = 12;
-    try { localStorage.setItem('aipool_recent_pools_v1', JSON.stringify(arr)); } catch (e) {}
+    try { localStorage.setItem('aipool_recent_pools_v1', JSON.stringify(arr)); } catch (e) { }
   }
 
   function refreshSavedPoolsDropdown() {
@@ -7261,7 +7694,7 @@
 
     function resetToStartScreen() {
       cells = {};
-    invalidateSegmentCache();
+      invalidateSegmentCache();
       pipes = [];
       equip = [];
       hatches = [];
@@ -7423,7 +7856,27 @@
     var waterToggle = document.getElementById('d2-toggle-water');
     if (waterToggle) {
       waterToggle.addEventListener('change', function () {
-        showWater = this.checked;
+        var nextShow = this.checked;
+        var curCourses = Math.max(1, Math.round(heightM / CELL_M));
+        var fullY = Math.max(0.15, curCourses * CELL_M - 0.14);
+        var curY = (three.waterSurfaceBounds && three.waterMesh && three.waterMesh.visible)
+          ? three.waterSurfaceBounds.waterY
+          : (nextShow ? 0.02 : fullY);
+        showWater = nextShow;
+        var hasClosedPool = Boolean((three.lastClosedWater && three.lastClosedWater.keys && three.lastClosedWater.keys.length > 0) || (nextShow && Object.keys(getInnerWallTopology().inside || {}).length > 0));
+        if (cameraMode !== 'side' && hasClosedPool) {
+          three.waterLevelAnim = {
+            dir: nextShow ? 'up' : 'down',
+            startTime: performance.now(),
+            fromY: nextShow ? Math.min(curY, fullY * 0.95) : curY,
+            toY: nextShow ? fullY : 0.01,
+            baseY: fullY,
+            courses: curCourses,
+            lastSplashAt: 0
+          };
+        } else {
+          three.waterLevelAnim = null;
+        }
         saveToCookie(false);
         rebuildWorldGroup(false);
       });

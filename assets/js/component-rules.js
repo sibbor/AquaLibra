@@ -50,7 +50,7 @@
       courseIndex: 5,
       models: {
         unik_std: {
-          name: 'Unik Thermopool (Art. 4752100)',
+          name: 'Unik (Thermopool, Art. 4752100)',
           poolTypes: ['thermopool'],
           heightFromTopMm: '200 mm under överkant (normal) / 150 mm (extra hög)',
           cutoutInside: '415 × 200 mm i block (snäpp-in list: 393 × 445 mm, R30)',
@@ -70,7 +70,7 @@
           note: '12 h torktid efter PVC-limning av huvuddel & front. Dubbla självhäftande packningar.'
         },
         infinity_stainless: {
-          name: 'Pahlén Skimmer Infinity (Rostfritt)',
+          name: 'Pahlén Skimmer Infinity (Rostfritt, Thermopool/Träpool)',
           poolTypes: ['thermopool', 'quadra'],
           heightFromTopMm: 'Vattenyta 30–40 mm under bräddavloppets överkant',
           cutoutInside: '435 × 85 mm öppning (ytterram 461 × 122 mm)',
@@ -80,7 +80,7 @@
           note: 'Kräver nivåvakt (art. 11251) & potentialutjämning. Minst 50 mm armeringsavstånd; inga sargskarvar ovanpå.'
         },
         slim_wide: {
-          name: 'Slimline Bredmodell',
+          name: 'Slimline Bredmodell (Thermopool)',
           poolTypes: ['thermopool'],
           heightFromTopMm: '120–150 mm under överkant',
           cutoutInside: 'Bred öppning i översta skiftet enligt mall',
@@ -99,7 +99,7 @@
       courseIndex: 4,
       models: {
         std_50: {
-          name: 'Standard Ø50 mm',
+          name: 'Standard Ø50 mm (Thermopool)',
           poolTypes: ['thermopool'],
           heightFromTopMm: '350 mm centrummått under poolens överkant',
           cutoutInside: 'Ø75–90 mm för fläns/ingjutningsrör (tätas med fogskum)',
@@ -129,7 +129,7 @@
           note: 'Fäst packningen med lim eller silikon före linerläggning. Piggen på kroppen uppåt.'
         },
         adjustable: {
-          name: 'Justerbart riktningsmunstycke',
+          name: 'Justerbart riktningsmunstycke (Thermopool)',
           poolTypes: ['thermopool'],
           heightFromTopMm: '350 mm centrummått under poolens överkant',
           cutoutInside: 'Ø75–90 mm för ingjutningsrör (tätas med fogskum)',
@@ -175,7 +175,7 @@
           note: '12 V AC (IP-68). Spara extra kabel så lampan når upp på poolkanten vid lampbyte.'
         },
         par56: {
-          name: 'Standard PAR56 Nisch',
+          name: 'Standard PAR56 Nisch (Thermopool)',
           poolTypes: ['thermopool'],
           heightFromTopMm: '650–750 mm centrummått under poolens överkant',
           cutoutInside: 'Ø260–280 mm nischurtag på insidan',
@@ -193,7 +193,7 @@
       courseIndex: 4,
       models: {
         pahlen_jet: {
-          name: 'Motströmsaggregat (Standard)',
+          name: 'Motströmsaggregat (Thermopool)',
           heightFromTopMm: '300–350 mm centrummått under poolens överkant',
           cutoutInside: 'Frontnisch enligt modellmall mellan B-järn',
           cutoutOutside: 'Ø63–75 mm sug-/tryckanslutning',
@@ -211,7 +211,7 @@
       courseIndex: 0,
       models: {
         gaveltrappa: {
-          name: 'Gaveltrappa Relax (Helgavel)',
+          name: 'Gaveltrappa Relax (Helgavel, Thermopool)',
           heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
           cutoutInside: 'Spänner över hela gaveln (2,5–6,0 m), 110 cm djup (40+40+30 cm)',
           cutoutOutside: 'Cellplastblock under liner (tål > 2 000 kg/m²), kläs med akrylskiva',
@@ -220,7 +220,7 @@
           note: 'Två översta stegen är 40 cm djupa. Hålrummen i de två nedre blocken fylls med ballast.'
         },
         horntrappa: {
-          name: 'Hörntrappa Relax (1,85 m)',
+          name: 'Hörntrappa Relax (1,85 m, Thermopool)',
           heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
           cutoutInside: 'Snedställd hörntrappa 1,85 × 1,85 m som snappar i innerhörn',
           cutoutOutside: 'Cellplastblock under liner med dräneringsspår på baksidan',
@@ -229,7 +229,7 @@
           note: 'Tar mindre av poolens simyta än en helgaveltrappa.'
         },
         horntrappa_bank: {
-          name: 'Hörntrappa med ansluten sittbänk',
+          name: 'Hörntrappa med ansluten sittbänk (Thermopool)',
           heightFromTopMm: 'Trappa 3 steg + sittbänk i översta stegets nivå (ca 27 cm djup)',
           cutoutInside: 'Hörntrappa 1,85 m + ansluten sittbänk (1,5 m × 40 cm)',
           cutoutOutside: 'Cellplastblock under liner med anslutningssteg',
@@ -238,7 +238,7 @@
           note: 'Kombinerar hörntrappa med en bekväm sittbänk längs väggen.'
         },
         trappa_1m: {
-          name: 'Trappa 1 meter (Relax)',
+          name: 'Trappa 1 meter (Relax, Thermopool)',
           heightFromTopMm: '3 steg: 27 cm, 59 cm, sista 54 cm från botten',
           cutoutInside: 'Rak modul 1,00 m bred × 1,10 m djup (40+40+30 cm)',
           cutoutOutside: 'Cellplastblock under liner',
@@ -247,7 +247,7 @@
           note: 'Smidig rak trappmodul som placeras längs valfri rak poolvägg.'
         },
         trappa_1m_bank: {
-          name: 'Trappa 1 meter med ansluten sittbänk',
+          name: 'Trappa 1 meter med ansluten sittbänk (Thermopool)',
           heightFromTopMm: '3 steg + ansluten sittbänk (ca 27 cm baddjup)',
           cutoutInside: '1,00 m trappa + 1,50 m sittbänk (totalt 2,50 m längs vägg)',
           cutoutOutside: 'Cellplastblock under liner',
@@ -256,7 +256,7 @@
           note: 'Rak 1-meters trappa kombinerad med Relax sittbänk.'
         },
         sittbank: {
-          name: 'Sittbänk Relax (1,5 m)',
+          name: 'Sittbänk Relax (1,5 m, Thermopool/Quadra)',
           heightFromTopMm: 'Baddjup ca 27 cm (Thermo) / 22 cm (Quadra)',
           cutoutInside: '1,50 m bred × 40 cm djup sittbänk under liner',
           cutoutOutside: 'Cellplastblock under liner',
@@ -265,7 +265,7 @@
           note: 'Avkopplingsbänk som byggs under linern längs poolväggen.'
         },
         pahangstrappa: {
-          name: 'Pooltrappa påhängsmodell (ej block)',
+          name: 'Pooltrappa påhängsmodell (Universell)',
           heightFromTopMm: 'Hängs över poolsargen — 4 formgjutna steg',
           cutoutInside: '75 cm bred × ca 115 cm ut i poolen',
           cutoutOutside: 'Fästs ovanpå sarg/poolkant utan ingrepp i liner',
@@ -274,7 +274,7 @@
           note: 'Färdig trappa som monteras i efterhand utan cellplastblock.'
         },
         poolstege: {
-          name: 'Poolstege rostfri (3-steg / 4-steg, A316L)',
+          name: 'Poolstege rostfri (3-steg / 4-steg, A316L, Universell)',
           heightFromTopMm: 'Syrafast rostfritt stål A316L — sargmontage',
           cutoutInside: '50 cm bred med 3–4 halkskyddade steg ner i poolen',
           cutoutOutside: 'Fällbar / sargmontage eller special för pooltak & ribcover',

@@ -21,7 +21,8 @@
     HISTORY: 'aipool_history',
     KC_FILTERS: 'aipool_kc_filters',
     DESIGNER_2D: 'aipool_designer2d',
-    SAVED_POOLS: 'aipool_saved_pools'
+    SAVED_POOLS: 'aipool_saved_pools',
+    POOL_ARMATURES: 'aipool_pool_armatures'
   };
 
   function setRawCookie(name, value, maxAgeSeconds) {
@@ -227,6 +228,25 @@
     });
   }
 
+  function getPoolArmatures() {
+    var saved = readLocalJSON(KEYS.POOL_ARMATURES, null);
+    if (!saved || typeof saved !== 'object') return null;
+    return {
+      activeCategory: typeof saved.activeCategory === 'string' ? saved.activeCategory : 'skimmer',
+      models: saved.models && typeof saved.models === 'object' ? saved.models : {},
+      markedComponents: Array.isArray(saved.markedComponents) ? saved.markedComponents : null
+    };
+  }
+
+  function savePoolArmatures(data) {
+    if (!data || typeof data !== 'object') return false;
+    return writeLocalJSON(KEYS.POOL_ARMATURES, {
+      activeCategory: typeof data.activeCategory === 'string' ? data.activeCategory : 'skimmer',
+      models: data.models && typeof data.models === 'object' ? data.models : {},
+      markedComponents: Array.isArray(data.markedComponents) ? data.markedComponents : ['skimmer']
+    });
+  }
+
   function getTekState() {
     return readLocalJSON(KEYS.TEK_STATE, null);
   }
@@ -405,6 +425,7 @@
     removeLocalKey(KEYS.KC_FILTERS);
     removeLocalKey(KEYS.DESIGNER_2D);
     removeLocalKey(KEYS.SAVED_POOLS);
+    removeLocalKey(KEYS.POOL_ARMATURES);
   }
 
   function getKnowledgeFilters() {
@@ -484,6 +505,8 @@
     savePooltakQuiz: savePooltakQuiz,
     getPoolState: getPoolState,
     savePoolState: savePoolState,
+    getPoolArmatures: getPoolArmatures,
+    savePoolArmatures: savePoolArmatures,
     getTekState: getTekState,
     saveTekState: saveTekState,
     computeStats: computeStats,

@@ -316,46 +316,6 @@
       color: var(--on-surface);
     }
 
-    /* Progress Bar Strip */
-    .progress-strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-md);
-      background: var(--surface-container-low);
-      padding: var(--space-sm) var(--space-md);
-      border-left: var(--inset-rule);
-    }
-
-    .progress-meter-track {
-      flex: 1 1 200px;
-      height: 10px;
-      background: var(--surface-container-high);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .progress-meter-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--positive);
-      transition: width var(--dur-short) var(--ease-out);
-    }
-
-    /* Section Headings */
-    .module-section {
-      display: grid;
-      gap: var(--space-lg);
-      padding-top: var(--space-lg);
-      border-top: var(--top-index-rule);
-    }
-
-    .module-header {
-      display: grid;
-      gap: var(--space-xs);
-    }
-
     .module-kicker {
       font-family: var(--font-label);
       font-weight: 700;
@@ -499,38 +459,6 @@
       font-weight: 800;
       font-size: 1rem;
       font-variant-numeric: tabular-nums;
-    }
-
-    /* Step checklist button */
-    .step-check-label {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-sm);
-      min-height: 44px;
-      padding: var(--space-xs) var(--space-sm);
-      background: var(--surface-container-low);
-      border: 2px solid var(--outline);
-      font-weight: 700;
-      font-size: var(--label-size);
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .step-check-label:hover {
-      background: var(--surface-container);
-    }
-
-    .step-check-input {
-      width: 22px;
-      height: 22px;
-      accent-color: var(--positive);
-      margin: 0;
-      cursor: pointer;
-    }
-
-    .step-check-label:focus-within {
-      outline: var(--focus-ring);
-      box-shadow: var(--focus-bar);
     }
 
     .fact-list {
@@ -829,6 +757,378 @@
       display: block;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
+    /* Module 4 (Handbook): Interactive Component & Armature Guide */
+    .armature-split-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+      margin: var(--space-md) 0 var(--space-lg);
+    }
+
+    .armature-guide {
+      display: grid;
+      gap: var(--space-md);
+      background: var(--surface-container-low);
+      border-left: var(--inset-rule);
+      padding: var(--space-lg);
+      margin: 0;
+    }
+
+    .armature-schematic-card {
+      position: sticky;
+      top: 88px;
+    }
+
+    .armature-svg-stage {
+      position: relative;
+      width: 100%;
+      border: 2px solid var(--on-surface);
+      background: var(--background);
+      overflow: hidden;
+    }
+
+    .armature-svg-stage svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    @keyframes armaturePulse {
+
+      0%,
+      100% {
+        opacity: 0.95;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.35;
+        transform: scale(1.045);
+      }
+    }
+
+    #armature-schematic-svg .armature-svg-item,
+    .lightbox-stage .armature-svg-item,
+    .aqualibra-lightbox-stage .armature-svg-item {
+      cursor: zoom-in;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, filter 180ms ease;
+    }
+
+    #armature-schematic-svg .armature-svg-item .armature-dim-tape,
+    .lightbox-stage .armature-svg-item .armature-dim-tape,
+    .aqualibra-lightbox-stage .armature-svg-item .armature-dim-tape {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease;
+    }
+
+    #armature-schematic-svg .armature-svg-item .armature-pulse-ring,
+    #armature-schematic-svg .armature-svg-item .armature-hover-ring,
+    .lightbox-stage .armature-svg-item .armature-pulse-ring,
+    .lightbox-stage .armature-svg-item .armature-hover-ring,
+    .aqualibra-lightbox-stage .armature-svg-item .armature-pulse-ring,
+    .aqualibra-lightbox-stage .armature-svg-item .armature-hover-ring {
+      opacity: 0;
+      pointer-events: none;
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: opacity 160ms ease;
+    }
+
+    #armature-schematic-svg .armature-svg-item.is-marked,
+    .lightbox-stage .armature-svg-item.is-marked,
+    .aqualibra-lightbox-stage .armature-svg-item.is-marked {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #armature-schematic-svg .armature-svg-item.is-marked .armature-dim-tape,
+    .lightbox-stage .armature-svg-item.is-marked .armature-dim-tape,
+    .aqualibra-lightbox-stage .armature-svg-item.is-marked .armature-dim-tape {
+      opacity: 1;
+    }
+
+    #armature-schematic-svg .armature-svg-item.is-marked .armature-pulse-ring,
+    .lightbox-stage .armature-svg-item.is-marked .armature-pulse-ring,
+    .aqualibra-lightbox-stage .armature-svg-item.is-marked .armature-pulse-ring {
+      opacity: 1;
+      animation: armaturePulse 1.8s ease-in-out infinite;
+    }
+
+    #armature-schematic-svg .armature-svg-item.is-hovered {
+      opacity: 1;
+      filter: drop-shadow(0 0 6px rgba(15, 98, 254, 0.45));
+    }
+
+    #armature-schematic-svg .armature-svg-item.is-hovered .armature-hover-ring {
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #armature-schematic-svg .armature-svg-item.is-marked .armature-pulse-ring {
+        animation: none !important;
+      }
+    }
+
+    .armature-selected-summary {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-xs);
+      margin-top: var(--space-xs);
+    }
+
+    @media (max-width: 520px) {
+      .armature-selected-summary {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .armature-summary-chip {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+      padding: 6px 10px;
+      background: var(--background);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      cursor: pointer;
+      opacity: 0.72;
+      transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+    }
+
+    .armature-summary-chip:hover,
+    .armature-summary-chip.is-hovered {
+      opacity: 1;
+      border-color: #0f62fe;
+      background: #e5effd;
+    }
+
+    .armature-summary-chip.is-marked {
+      opacity: 1;
+      border-color: var(--primary);
+      border-left: 4px solid #0f62fe;
+      background: var(--primary-container);
+    }
+
+    .armature-summary-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .armature-summary-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 2px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+    }
+
+    .armature-summary-chip.is-marked .armature-summary-badge {
+      background: #0f62fe;
+      color: #ffffff;
+    }
+
+    .armature-summary-cat {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--on-surface-variant);
+    }
+
+    .armature-summary-val {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--on-surface);
+      line-height: 1.25;
+    }
+
+    @media (max-width: 960px) {
+      .armature-split-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .armature-schematic-card {
+        position: static;
+      }
+    }
+
+    .armature-guide-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-md);
+      padding-bottom: var(--space-sm);
+      border-bottom: 1px solid var(--outline-variant);
+    }
+
+    .armature-guide-controls {
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    .armature-heading-select-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      max-width: 100%;
+    }
+
+    .armature-heading-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid #0f62fe;
+      border-radius: 0;
+      padding: 4px 34px 6px 2px;
+      font-family: inherit;
+      font-size: clamp(1.06rem, 0.96rem + 0.35vw, 1.24rem);
+      font-weight: 800;
+      line-height: 1.25;
+      color: var(--primary);
+      cursor: pointer;
+      max-width: 100%;
+      text-overflow: ellipsis;
+      transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+
+    .armature-heading-select.is-placeholder {
+      color: var(--on-surface-variant);
+    }
+
+    .armature-heading-select:hover {
+      background: rgba(15, 98, 254, 0.06);
+      border-bottom-color: #0353e9;
+    }
+
+    .armature-heading-select:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .armature-heading-chevron {
+      position: absolute;
+      right: 6px;
+      pointer-events: none;
+      color: #0f62fe;
+      width: 18px;
+      height: 18px;
+    }
+
+    .armature-manual-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    body.aipool-handbook #armature-manual-btn.is-disabled {
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+      border: 1px solid var(--outline-variant);
+      box-shadow: none;
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    body.aipool-handbook #armature-manual-btn.is-disabled:hover {
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+    }
+
+    .armature-spec-placeholder {
+      margin: 0;
+      padding: var(--space-md);
+      background: var(--surface-container-low);
+      border-left: 3px solid var(--outline-variant);
+      color: var(--on-surface-variant);
+      font-size: 0.95rem;
+    }
+
+    body.aipool-handbook #armature-category-btns .armature-cat-btn {
+      background: var(--background);
+      color: var(--on-surface);
+      border: 1px solid var(--outline-variant);
+      box-shadow: none;
+    }
+
+    body.aipool-handbook #armature-category-btns .armature-cat-btn:hover {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      border-color: var(--primary);
+    }
+
+    body.aipool-handbook #armature-category-btns .armature-cat-btn.is-active {
+      background: #0f62fe;
+      color: #ffffff;
+      border-color: #0f62fe;
+      box-shadow: var(--button-ground);
+    }
+
+    body.aipool-handbook #armature-category-btns .armature-cat-btn.is-active:hover {
+      background: #0353e9;
+      color: #ffffff;
+    }
+
+    .armature-spec-card {
+      background: var(--background);
+      border: 1px solid var(--outline-variant);
+      padding: var(--space-md);
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    .armature-spec-card .kpi-value {
+      font-size: clamp(1.05rem, 0.95rem + 0.35vw, 1.3rem);
+    }
+
+    .armature-spec-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+
+    .armature-spec-top h4 {
+      margin: 0;
+      color: var(--primary);
+    }
+
+    .armature-note-box {
+      background: var(--surface-container-low);
+      border-left: 3px solid var(--primary);
+      padding: var(--space-sm) var(--space-md);
+      display: grid;
+      gap: var(--space-xs);
+    }
+
+    .armature-note-box p {
+      margin: 0;
+    }
+
+    @media (max-width: 640px) {
+      .armature-model-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
     /* Module 4: Quiz */
     .quiz-shell {
       display: grid;
@@ -1101,7 +1401,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261201b">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261218a">
 </head>
 
 <body class="aipool-handbook">
@@ -1111,7 +1411,7 @@
     <header class="site-header">
       <div class="aqualibra-header-top-row">
         <div>
-          <div class="aipool-page-kicker">Handbok · Stomme, Armering &amp; Gjutning</div>
+          <div class="aipool-page-kicker">Handbok · Stomme, armering &amp; gjutning</div>
           <h1 class="aipool-page-title">Handbok: Pool</h1>
         </div>
         <a class="aqualibra-header-quiz" href="../knowledge-check.html?handbook=pool" data-handbook="pool"
@@ -1130,66 +1430,50 @@
         och armering till väggjutning, slangdragning, el och återfyllnad.
       </p>
 
-      <nav class="aipool-module-nav" aria-label="Hoppa till modul">
-        <a class="aipool-module-link" href="#modul-1">
-          <span class="aipool-module-kicker">Modul 1</span>
-          <span class="aipool-module-title">Schakt, Form &amp; Plattarmering</span>
+      <nav class="aipool-module-nav" aria-label="Hoppa till steg">
+        <a class="aipool-module-link" href="#steg-1">
+          <span class="aipool-module-kicker">Steg 1</span>
+          <span class="aipool-module-title">Schakt, form &amp; plattarmering</span>
         </a>
-        <a class="aipool-module-link" href="#modul-2">
-          <span class="aipool-module-kicker">Modul 2</span>
+        <a class="aipool-module-link" href="#steg-2">
+          <span class="aipool-module-kicker">Steg 2</span>
           <span class="aipool-module-title">Gjutning av bottenplatta</span>
         </a>
-        <a class="aipool-module-link" href="#modul-3">
-          <span class="aipool-module-kicker">Modul 3</span>
-          <span class="aipool-module-title">Väggar &amp; Skiftarmering</span>
+        <a class="aipool-module-link" href="#steg-3">
+          <span class="aipool-module-kicker">Steg 3</span>
+          <span class="aipool-module-title">Väggar &amp; skiftarmering</span>
         </a>
-        <a class="aipool-module-link" href="#modul-4">
-          <span class="aipool-module-kicker">Modul 4</span>
+        <a class="aipool-module-link" href="#steg-4">
+          <span class="aipool-module-kicker">Steg 4</span>
           <span class="aipool-module-title">Vägginstallationer</span>
         </a>
-        <a class="aipool-module-link" href="#modul-5">
-          <span class="aipool-module-kicker">Modul 5</span>
-          <span class="aipool-module-title">Väggjutning &amp; Stämpning</span>
+        <a class="aipool-module-link" href="#steg-5">
+          <span class="aipool-module-kicker">Steg 5</span>
+          <span class="aipool-module-title">Väggjutning &amp; stämpning</span>
         </a>
-        <a class="aipool-module-link" href="#modul-6">
-          <span class="aipool-module-kicker">Modul 6</span>
-          <span class="aipool-module-title">Slangdragning, El &amp; Återfyllnad</span>
+        <a class="aipool-module-link" href="#steg-6">
+          <span class="aipool-module-kicker">Steg 6</span>
+          <span class="aipool-module-title">Slangdragning, el &amp; återfyllnad</span>
         </a>
       </nav>
-
-      <div class="progress-strip" aria-live="polite">
-        <div>
-          <strong>Arbetsframsteg på bygget:</strong> <span id="build-progress-text" class="tabular">0 av 6 steg
-            klarmarkerade</span>
-        </div>
-        <div class="progress-meter-track" aria-hidden="true">
-          <div class="progress-meter-fill" id="build-progress-fill"></div>
-        </div>
-        <button type="button" class="button button--secondary" id="reset-steps-btn"
-          onclick="resetBuildSteps(this)">Nollställ steg</button>
-      </div>
     </header>
 
-    <!-- MODUL 1 -->
-    <section id="modul-1" class="module-section" aria-labelledby="modul-1-heading">
+    <!-- STEG 1 -->
+    <section id="steg-1" class="module-section" aria-labelledby="steg-1-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 1 • Steg 01</span>
-        <h2 id="modul-1-heading">Schakt, dränering, formsättning &amp; plattans armering</h2>
+        <span class="module-kicker">Steg 1</span>
+        <h2 id="steg-1-heading">Schakt, form &amp; plattarmering</h2>
         <p>Grundläggning med makadam 8–16 mm, dräneringsbrunn, exakt gjutform (+500 mm) och Ø12 mm B-järn på 125 mm från
           ytterkant.</p>
       </div>
       <div class="step-list">
-        <!-- STEG 01 -->
+        <!-- STEG 1.1 -->
         <article class="step-block" id="step-01">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">01</span>
+              <span class="step-badge">1.1</span>
               <h3>Formsättning, dränering &amp; bottenplattans armering</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="1" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 01</span>
-            </label>
           </div>
 
           <div class="split-grid">
@@ -1230,7 +1514,7 @@
 
             <div class="schematic-card">
               <button type="button" class="schematic-zoom-trigger"
-                data-lb-title="Skiss 1A: Bottenplatta, Gjutform &amp; B-järn"
+                data-lb-title="Skiss 1A: Bottenplatta, gjutform &amp; B-järn"
                 data-lb-caption="Tvärsnitt av schakt, dränering, formregel (min 120 mm), armeringsnät på distanser och Ø12 mm B-järn exakt 125 mm från plattans ytterkant."
                 onclick="openLightbox('svg-step-1', this)"
                 aria-label="Förstora skiss 1A: Bottenplatta, Gjutform och B-järn">
@@ -1309,26 +1593,22 @@
       </div>
     </section>
 
-    <!-- MODUL 2 -->
-    <section id="modul-2" class="module-section" aria-labelledby="modul-2-heading">
+    <!-- STEG 2 -->
+    <section id="steg-2" class="module-section" aria-labelledby="steg-2-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 2 • Steg 02</span>
-        <h2 id="modul-2-heading">Gjutning av bottenplatta &amp; dräneringshål</h2>
+        <span class="module-kicker">Steg 2</span>
+        <h2 id="steg-2-heading">Gjutning av bottenplatta &amp; dräneringshål</h2>
         <p>Gjutning med betong C30/37 S4 (minst 120 mm), slodning till plan botten, 72 timmars härdning samt Ø15 mm
           dräneringshål inför liner.</p>
       </div>
       <div class="step-list">
-        <!-- STEG 02 -->
+        <!-- STEG 2.1 -->
         <article class="step-block" id="step-02">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">02</span>
+              <span class="step-badge">2.1</span>
               <h3>Gjutning av betongplatta &amp; plattpunktering</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="2" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 02</span>
-            </label>
           </div>
 
           <ul class="fact-list">
@@ -1350,26 +1630,22 @@
       </div>
     </section>
 
-    <!-- MODUL 3 -->
-    <section id="modul-3" class="module-section" aria-labelledby="modul-3-heading">
+    <!-- STEG 3 -->
+    <section id="steg-3" class="module-section" aria-labelledby="steg-3-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 3 • Steg 03</span>
-        <h2 id="modul-3-heading">Väggbyggnation i förband &amp; skiftarmering</h2>
+        <span class="module-kicker">Steg 3</span>
+        <h2 id="steg-3-heading">Väggbyggnation i förband &amp; skiftarmering</h2>
         <p>Uppbyggnad av Thermoblock i förband med Ø10 mm väggarmering, 600 mm skarvöverlapp och korsande hörnjärn utan
           separata hörnbockar.</p>
       </div>
       <div class="step-list">
-        <!-- STEG 03 -->
+        <!-- STEG 3.1 -->
         <article class="step-block" id="step-03">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">03</span>
+              <span class="step-badge">3.1</span>
               <h3>Väggbyggnation, förband &amp; korsande hörnarmering</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="3" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 03</span>
-            </label>
           </div>
 
           <div class="split-grid">
@@ -1453,177 +1729,158 @@
               </div>
             </div>
           </div>
+          <div class="inset" style="margin-top: var(--space-sm);">
+            <strong>Planerar du lamelltak / pooltak?</strong>
+            <span>Om ett nedsänkt eller väggmonterat lamelltak ska installeras kan konsoler eller nisch behöva gjutas in i
+              poolväggen redan nu. Se <a href="pool-cover.html"><strong>Handbok: Pooltak &amp; Övertäckning
+                  →</strong></a></span>
+          </div>
         </article>
-
-
-      </div>
-      <div class="inset" style="margin-top: var(--space-md);">
-        <strong>Planerar du lamelltak / pooltak?</strong>
-        <span>Om ett nedsänkt eller väggmonterat lamelltak ska installeras kan konsoler eller nisch behöva gjutas in i
-          poolväggen redan nu. Se <a href="pool-cover.html"><strong>Handbok: Pooltak &amp; Övertäckning
-              →</strong></a></span>
       </div>
     </section>
 
-    <!-- MODUL 4 -->
-    <section id="modul-4" class="module-section" aria-labelledby="modul-4-heading">
+    <!-- STEG 4 -->
+    <section id="steg-4" class="module-section" aria-labelledby="steg-4-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 4 • Steg 04</span>
-        <h2 id="modul-4-heading">Vägginstallationer — Bräddavlopp, inlopp &amp; belysning</h2>
+        <span class="module-kicker">Steg 4</span>
+        <h2 id="steg-4-heading">Vägginstallationer — bräddavlopp, inlopp &amp; belysning</h2>
         <p>Exakta höjdmått från ovankant poolvägg samt minst 50 mm säkerhetsavstånd mellan rostfritt stål och
           armeringsjärn.</p>
       </div>
       <div class="step-list">
-        <!-- STEG 04 -->
+        <!-- STEG 4.1 -->
         <article class="step-block" id="step-04">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">04</span>
+              <span class="step-badge">4.1</span>
               <h3>Vägginstallationer, inbyggnadsarmaturer &amp; trappor</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="4" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 04</span>
-            </label>
           </div>
 
           <p>Montera armaturerna löpande i blockvarven när du når rätt höjd. <strong>Fixera och täta alltid med
               fogskum</strong> runt alla genomföringar och eventuella skador i cellplasten så att betongen inte läcker
             ut under gjutning.</p>
 
-          <div class="split-grid">
-            <div style="display: grid; gap: var(--space-md);">
-              <div class="inset">
-                <h4>Bräddavlopp Unik Thermopool (Art. 4752100)</h4>
-                <ul class="fact-list">
-                  <li><strong>Limning (12h torktid):</strong> Huvuddel och front limmas ihop med medföljande PVC-lim
-                    ("klick-passning"). Kräver <strong>12 timmars torktid</strong> innan belastning eller röranslutning!
-                  </li>
-                  <li><strong>Placering &amp; infästning:</strong> Förskjuts minst <strong>20 mm</strong> från poolens
-                    centrumlinje och minst <strong>600 mm</strong> från hörn. Skruvas i poolväggen med <strong>14
-                      st</strong> försänkta A4-skruvar (4,8×19).</li>
-                  <li><strong>Normal vattennivå (200 mm under kant):</strong> Håltagning i block <strong>415 mm bred ×
-                      200 mm hög</strong>. Snäpp-in listen ovanför kräver ett urtag (<strong>393 mm × 445 mm /
-                      R30</strong>).</li>
-                  <li><strong>Extra hög vattennivå (150 mm under kant):</strong> Placeras 50 mm högre. Snäpp-in listen
-                    delas upp och monteras på var sida om bräddavloppet (ingen list över). <em>Obs:</em> kräver
-                    specialkonsoler om lamellskydd <strong>Neptun</strong> används!</li>
-                  <li><strong>Packningar &amp; anslutning:</strong> <strong>2 st självhäftande packningar</strong>
-                    monteras (en på framkanten före gjutning/väggmatta och en på motflänsen som dras med <strong>22 st
-                      M6×12 A4-skruvar</strong> efter linerläggning). <strong>2"</strong> anslutning i botten.</li>
-                </ul>
+          <!-- Interactive Armature & Model Guide + Dynamic Wall Illustration -->
+          <div class="armature-split-grid">
+            <section class="armature-guide" id="armature-guide"
+              aria-label="Interaktiv monteringsguide för väggarmaturer och trappor">
+              <div class="armature-guide-header">
+                <div>
+                  <div class="module-kicker">Interaktiv monteringsguide</div>
+                  <h4 style="margin: 0;">Välj komponent &amp; modell</h4>
+                </div>
               </div>
 
-              <div class="inset">
-                <h4>Poolbelysning FlexiPure i Thermopool</h4>
-                <ul class="fact-list">
-                  <li><strong>Bländfri placering:</strong> Montera så ljuset riktas bort från hus och uteplats.
-                    Centrummått ca <strong>700–800 mm</strong> under poolens överkant.</li>
-                  <li><strong>Håltagning:</strong> Skär ett <strong>Ø247 mm hål (djup 150 mm)</strong> på insidan mellan
-                    de vertikala B-järnen (slipa av kanterna). Borra/skär ett <strong>Ø30 mm hål</strong> på utsidan
-                    (<strong>450 mm</strong> under ovankant) för kabelröret.</li>
-                  <li><strong>TOP-markering &amp; tätning:</strong> Märkningen <strong>"TOP" i nischen SKA peka
-                      uppåt</strong>! Täta kabelröret med gängsnöre/silikon i kabeluttaget.</li>
-                  <li><strong>Fogskum &amp; invändig stöttning:</strong> Fixera med fogskum. <strong>VIKTIGT:</strong>
-                    Stötta lampnischen från poolens insida under väggjutningen så att betongtrycket inte trycker in
-                    eller deformerar den!</li>
-                  <li><strong>El &amp; moment:</strong> Montera kopplingsbox ovanför vattenytan i nära anslutning. Spara
-                    tillräcklig kabellängd i nischen så att lampan kan lyftas upp på poolsargen vid framtida byte utan
-                    att sänka vattennivån. Dra kabelförskruvning med <strong>6 Nm</strong>, kabelns fästskruvar med
-                    <strong>1,8 Nm</strong>. Drivs via <strong>12 V</strong> transformator.
-                  </li>
-                </ul>
+              <div class="armature-guide-controls">
+                <div>
+                  <span class="filter-group-label">Komponentkategori</span>
+                  <div class="filter-btn-row" id="armature-category-btns" role="tablist" aria-label="Välj komponenttyp">
+                    <button type="button" class="button armature-cat-btn is-active" data-armature-cat="skimmer"
+                      role="tab" aria-selected="true">Bräddavlopp</button>
+                    <button type="button" class="button armature-cat-btn" data-armature-cat="inlet" role="tab"
+                      aria-selected="false">Inlopp</button>
+                    <button type="button" class="button armature-cat-btn" data-armature-cat="light" role="tab"
+                      aria-selected="false">Poolbelysning</button>
+                    <button type="button" class="button armature-cat-btn" data-armature-cat="jetstream" role="tab"
+                      aria-selected="false">Jetstream</button>
+                    <button type="button" class="button armature-cat-btn" data-armature-cat="stairs" role="tab"
+                      aria-selected="false">Trappor &amp; stegar</button>
+                  </div>
+                </div>
               </div>
 
-              <div class="inset">
-                <h4>Inlopp, trappblock &amp; rostfria armaturer</h4>
-                <ul class="fact-list">
-                  <li><strong>Inlopp (350 mm under överkant):</strong> Placeras 350 mm under poolens överkant. Vid
-                    gaveltrappa sätts inloppen mittemot varandra på långsidorna (ett riktat mot trappan, det andra snett
-                    mot bräddavloppet). Passa in ingjutningsrör och täta med fogskum.</li>
-                  <li><strong>Galvanisk korrosion (min 50 mm):</strong> Armeringsjärn får aldrig komma i kontakt med
-                    rostfria inbyggnadsarmaturer — håll alltid minst <strong>50 mm (5 cm)</strong> avstånd.</li>
-                  <li><strong>Trappblock:</strong> Passas in i förband, armeras och förbereds för samtidig gjutning med
-                    poolväggarna.</li>
-                </ul>
-              </div>
-            </div>
+              <div class="armature-spec-card" id="armature-spec-output" aria-live="polite">
+                <div class="armature-heading-select-wrap">
+                  <select class="armature-heading-select" id="armature-model-select" aria-label="Välj modell"></select>
+                  <i data-lucide="chevron-down" class="armature-heading-chevron" aria-hidden="true"></i>
+                </div>
 
-            <div class="schematic-card">
-              <button type="button" class="schematic-zoom-trigger"
-                data-lb-title="Skiss 1C: Placering &amp; mått för väggarmaturer i Thermopool"
-                data-lb-caption="Inbyggnadshöjder från poolens överkant: Normal vattennivå bräddavlopp (415x200 mm hål), inlopp (350 mm), FlexiPure kabeluttag (450 mm, Ø30 mm) och lampnisch (700 mm, Ø247 mm, TOP uppåt)."
-                onclick="openLightbox('svg-step-4', this)"
-                aria-label="Förstora skiss 1C: Inbyggnadsarmaturer i Thermopool">
+                <div class="armature-manual-actions" id="armature-manual-actions" hidden>
+                  <a class="button is-disabled" id="armature-manual-btn" aria-disabled="true" tabindex="-1" hidden>
+                    <i data-lucide="book-open" aria-hidden="true"></i>
+                    <span>Manual</span>
+                  </a>
+                  <a class="button button--secondary" id="armature-manual-extra-btn"
+                    href="../assets/manuals/pooltrappor-01-konstruktion.png" target="_blank" rel="noopener noreferrer"
+                    hidden>
+                    <i data-lucide="ruler" aria-hidden="true"></i>
+                    <span>Konstruktionsskiss</span>
+                  </a>
+                </div>
+
+                <p class="armature-spec-placeholder" id="armature-spec-placeholder" hidden>Välj en modell i rubriken
+                  ovan för att visa monteringsmått, instruktioner och manual.</p>
+
+                <div id="armature-spec-details" style="display: grid; gap: var(--space-md);">
+                  <div class="kpi-grid">
+                    <div class="kpi-tile">
+                      <span class="kpi-label">Höjd från överkant</span>
+                      <span class="kpi-value" id="armature-spec-height">—</span>
+                      <span class="kpi-sub" id="armature-spec-height-sub">Centrumlinje / placering</span>
+                    </div>
+                    <div class="kpi-tile">
+                      <span class="kpi-label">Håltagning insida</span>
+                      <span class="kpi-value" id="armature-spec-cutin">—</span>
+                      <span class="kpi-sub">Poolens insida</span>
+                    </div>
+                    <div class="kpi-tile">
+                      <span class="kpi-label">Håltagning utsida</span>
+                      <span class="kpi-value" id="armature-spec-cutout">—</span>
+                      <span class="kpi-sub">Blockets utsida</span>
+                    </div>
+                    <div class="kpi-tile">
+                      <span class="kpi-label">Minsta hörnavstånd</span>
+                      <span class="kpi-value" id="armature-spec-corner">—</span>
+                      <span class="kpi-sub">Till invändigt poolhörn</span>
+                    </div>
+                  </div>
+                  <div class="armature-note-box">
+                    <span class="filter-group-label" style="margin-bottom: 0;">Monteringsanvisning</span>
+                    <p id="armature-spec-note"></p>
+                    <ul class="fact-list" id="armature-spec-steps"></ul>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div class="schematic-card armature-schematic-card">
+              <button type="button" class="schematic-zoom-trigger" id="armature-svg-trigger"
+                data-lb-title="Skiss 1C: Placering &amp; mått för valda väggarmaturer"
+                data-lb-caption="Inbyggnadshöjder från poolens överkant för markerade modeller."
+                onclick="openLightbox('svg-step-4', this)" aria-label="Förstora skiss 1C: Valda väggarmaturer">
                 <span class="schematic-svg-wrap" id="svg-step-4">
-                  <svg viewBox="0 0 640 500" xmlns="http://www.w3.org/2000/svg" role="img"
-                    aria-label="Måttskiss för väggarmaturer i Thermopool">
-                    <rect x="0" y="0" width="640" height="500" fill="var(--background)" />
-                    <!-- Top edge of pool wall -->
-                    <line x1="40" y1="60" x2="600" y2="60" stroke="var(--on-surface)" stroke-width="4" />
-                    <text x="45" y="46" font-family="Public Sans, sans-serif" font-size="14" font-weight="800"
-                      fill="var(--on-surface)">POOLENS ÖVERKANT (0 mm)</text>
-                    <!-- Normal water level -->
-                    <line x1="40" y1="125" x2="600" y2="125" stroke="var(--tertiary)" stroke-width="2"
-                      stroke-dasharray="6 4" />
-                    <text x="430" y="116" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--tertiary)">Normal vattennivå (-200 mm)</text>
-                    <!-- Unik skimmer -->
-                    <rect x="110" y="88" width="160" height="78" fill="var(--primary-container)" stroke="var(--primary)"
-                      stroke-width="3" />
-                    <text x="190" y="122" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="13"
-                      font-weight="800" fill="var(--primary)">BRÄDDAVLOPP UNIK</text>
-                    <text x="190" y="140" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12"
-                      font-weight="700" fill="var(--on-primary-container)">Hål: 415 × 200 mm</text>
-                    <text x="190" y="156" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="11"
-                      fill="var(--on-primary-container)">≥600 mm från hörn | ≥20 mm från CL</text>
-                    <!-- Inlopp -->
-                    <circle cx="480" cy="195" r="24" fill="var(--svg-water)" stroke="var(--primary)" stroke-width="3" />
-                    <circle cx="480" cy="195" r="10" fill="var(--primary)" />
-                    <line x1="480" y1="60" x2="480" y2="171" stroke="var(--on-surface)" stroke-width="1.5"
-                      stroke-dasharray="3 3" />
-                    <rect x="492" y="135" width="108" height="22" fill="var(--primary)" />
-                    <text x="546" y="150" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12"
-                      font-weight="800" fill="var(--on-primary)">Inlopp: 350 mm</text>
-                    <!-- FlexiPure Lampnisch -->
-                    <circle cx="290" cy="340" r="54" fill="var(--warning-container)" stroke="var(--warning)"
-                      stroke-width="3" />
-                    <text x="290" y="302" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12"
-                      font-weight="800" fill="var(--on-warning-container)">↑ TOP</text>
-                    <text x="290" y="336" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="13"
-                      font-weight="800" fill="var(--on-warning-container)">FLEXIPURE</text>
-                    <text x="290" y="354" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12"
-                      font-weight="700" fill="var(--on-warning-container)">Ø247 mm (djup 150)</text>
-                    <!-- Cable conduit outside 450 mm -->
-                    <circle cx="290" cy="235" r="14" fill="var(--surface-container-high)" stroke="var(--on-surface)"
-                      stroke-width="2" />
-                    <text x="314" y="239" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--on-surface)">Utsida kabelrör: Ø30 mm vid 450 mm</text>
-                    <!-- Dimension line 700 mm -->
-                    <line x1="160" y1="60" x2="160" y2="340" stroke="var(--on-surface)" stroke-width="2" />
-                    <line x1="150" y1="340" x2="236" y2="340" stroke="var(--on-surface)" stroke-width="1.5"
-                      stroke-dasharray="3 3" />
-                    <rect x="64" y="218" width="90" height="36" fill="var(--on-surface)" />
-                    <text x="109" y="234" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="12"
-                      font-weight="800" fill="var(--background)">700–800 mm</text>
-                    <text x="109" y="248" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10"
-                      fill="var(--background)">centrum lampa</text>
-                    <!-- Viktig varningsruta -->
-                    <rect x="40" y="422" width="560" height="58" fill="var(--error-container)" stroke="var(--error)"
-                      stroke-width="2" />
-                    <text x="58" y="446" font-family="Public Sans, sans-serif" font-size="13" font-weight="800"
-                      fill="var(--on-error-container)">STÖTTA LAMPNISCHEN INVÄNDIGT VID GJUTNING! (Annars deformeras
-                      den)</text>
-                    <text x="58" y="466" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--on-error-container)">Håll armering minst 50 mm från rostfria armaturer • Limma
-                      Bräddavlopp 12 h före belastning</text>
+                  <svg id="armature-schematic-svg" viewBox="0 0 640 490" xmlns="http://www.w3.org/2000/svg" role="img"
+                    aria-label="Interaktiv måttskiss för valda väggarmaturer">
                   </svg>
                 </span>
               </button>
               <div class="schematic-caption-bar">
-                <span class="schematic-title">Skiss 1C: Väggarmaturer (Unik, FlexiPure, Inlopp)</span>
+                <span class="schematic-title" id="armature-svg-caption">Skiss 1C: Väggarmaturer (valda modeller)</span>
+              </div>
+              <div>
+                <span class="filter-group-label" style="margin-bottom: 4px;">Valda modeller i illustrationen — klicka
+                  för att visa/dölja i skissen</span>
+                <div class="armature-selected-summary" id="armature-selected-summary"></div>
               </div>
             </div>
+          </div>
+
+          <div class="inset">
+            <h4>Allmänna monteringsregler: Snäpp-in list, lamellskydd &amp; korrosion</h4>
+            <ul class="fact-list">
+              <li><strong>Snäpp-in list vid bräddavlopp:</strong> Normal nivå (-200 mm) kräver urtag <strong>393 × 445
+                  mm (R30)</strong>. Vid extra hög vattennivå (-150 mm) delas listen upp på var sida om bräddavloppet
+                och kräver specialkonsoler om lamellskydd <strong>Neptun</strong> används.</li>
+              <li><strong>Packningar &amp; anslutning:</strong> Vid Unik bräddavlopp används <strong>2 st självhäftande
+                  packningar</strong>, motfläns med <strong>22 st M6×12 A4-skruvar</strong> efter linerläggning samt
+                <strong>2"</strong> bottenanslutning. Låt PVC-lim härda minst <strong>12 timmar</strong>.
+              </li>
+              <li><strong>Cirkulation vid gaveltrappa:</strong> Placera inloppen mittemot varandra på långsidorna (ett
+                riktat mot trappan, ett snett mot bräddavloppen).</li>
+              <li><strong>Galvanisk korrosion (min 50 mm):</strong> Armeringsjärn får aldrig vidröra rostfria armaturer
+                — håll alltid minst <strong>50 mm</strong> fritt avstånd.</li>
+            </ul>
           </div>
 
           <div class="table-scroll" style="margin-top: var(--space-md);">
@@ -1673,7 +1930,7 @@
           </div>
 
           <div class="schematic-card" style="margin-top: var(--space-md);">
-            <img src="../assets/2000x2000%20px%20-%20Poolstommar%20och%20delar%20-%20Luxe%20Dura_3.webp"
+            <img src="../assets/manuals/2000x2000%20px%20-%20Poolstommar%20och%20delar%20-%20Luxe%20Dura_3.webp"
               alt="Thermopool Luxe (S400) och Dura (S600) — uppbyggnad, armeringsspår och dräneringsspår"
               style="width:100%;max-width:720px;height:auto;display:block;margin:0 auto;border-radius:6px;">
           </div>
@@ -1683,26 +1940,22 @@
       </div>
     </section>
 
-    <!-- MODUL 5 -->
-    <section id="modul-5" class="module-section" aria-labelledby="modul-5-heading">
+    <!-- STEG 5 -->
+    <section id="steg-5" class="module-section" aria-labelledby="steg-5-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 5 • Steg 05–06</span>
-        <h2 id="modul-5-heading">Förberedelser, väggjutning (S5) &amp; stämpning</h2>
+        <span class="module-kicker">Steg 5</span>
+        <h2 id="steg-5-heading">Förberedelser, väggjutning &amp; stämpning</h2>
         <p>Kryssmätning, murarsnöre, stämpning in- och utvändigt, etappgjutning med S5-betong utan stavvibrator samt 28
           dagars härdning.</p>
       </div>
       <div class="step-list">
-        <!-- STEG 05 -->
+        <!-- STEG 5.1 -->
         <article class="step-block" id="step-05">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">05</span>
+              <span class="step-badge">5.1</span>
               <h3>Förberedelser inför väggjutning</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="5" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 05</span>
-            </label>
           </div>
 
           <ul class="fact-list">
@@ -1717,17 +1970,13 @@
         </article>
 
 
-        <!-- STEG 06 -->
+        <!-- STEG 5.2 -->
         <article class="step-block" id="step-06">
           <div class="step-heading-row">
             <div class="step-title-group">
-              <span class="step-badge">06</span>
+              <span class="step-badge">5.2</span>
               <h3>Gjutning av väggar &amp; trappor</h3>
             </div>
-            <label class="step-check-label">
-              <input type="checkbox" class="step-check-input" data-step="6" onchange="toggleBuildStep(this)">
-              <span>Klarmarkera steg 06</span>
-            </label>
           </div>
 
           <ul class="fact-list">
@@ -1755,19 +2004,20 @@
       </div>
     </section>
 
-    <!-- MODUL 6 -->
-    <section id="modul-6" class="module-section" aria-labelledby="modul-6-heading">
+    <!-- STEG 6 -->
+    <section id="steg-6" class="module-section" aria-labelledby="steg-6-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 6 • Markförlagd VVS &amp; El</span>
-        <h2 id="modul-6-heading">Slangdragning, elrör &amp; återfyllnad</h2>
+        <span class="module-kicker">Steg 6</span>
+        <h2 id="steg-6-heading">Slangdragning, elrör &amp; återfyllnad</h2>
         <p>Komplett vägledning för Ø50 mm PEM-slang, gängtråd, T-koppling mellan inlopp, slanghållare, höjdskillnad mot
           värmepump samt el-slangdragning.</p>
       </div>
 
-      <div class="step-block" style="margin-top: var(--space-lg);">
+      <div class="step-list">
+        <article class="step-block">
         <div class="step-heading-row">
           <div class="step-title-group">
-            <span class="step-badge">VVS</span>
+            <span class="step-badge">6.1</span>
             <h3>Slangdragning (Ø50 mm PEM), el &amp; förberedelse före återfyllnad</h3>
           </div>
         </div>
@@ -1809,40 +2059,41 @@
           <span>Fortsätt med inkoppling av pump, sandfilter, 3-ventils bypass och desinficering i teknikrummet.</span>
           <a class="button" href="technical-room.html">Öppna Handbok: Teknikrum &amp; VVS →</a>
         </div>
+        </article>
       </div>
     </section>
 
-    <!-- MODUL 7 -->
-    <section id="modul-7" class="module-section" aria-labelledby="modul-7-heading">
+    <!-- STEG 7 -->
+    <section id="steg-7" class="module-section" aria-labelledby="steg-7-heading">
       <div class="module-header">
-        <span class="module-kicker">Modul 7 • Nästa steg &amp; verktyg</span>
-        <h2 id="modul-7-heading">Teknikrum, Liner, Pooltak &amp; Ritverktyg</h2>
+        <span class="module-kicker">Steg 7 • Nästa steg &amp; verktyg</span>
+        <h2 id="steg-7-heading">Teknikrum, liner, pooltak &amp; ritverktyg</h2>
         <p>Fortsätt till nästa handbok eller beräkna exakt materialåtgång i ritverktyget.</p>
       </div>
       <div class="aqualibra-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
         <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Handbok: Teknikrum</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">VVS, Pump &amp; Bypass</div>
+          <span class="aqualibra-kpi-label">Handbok: Poolteknik</span>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">VVS, pump &amp; bypass</div>
           <div class="aqualibra-kpi-desc">Flödesschema, PVC-limning, ΔT 2 °C och vinterkonservering.</div>
-          <div style="margin-top:0.85rem;"><a class="button" href="technical-room.html">Öppna Teknikrum →</a></div>
+          <div style="margin-top:0.85rem;"><a class="button" href="technical-room.html">Öppna Poolteknik →</a></div>
         </div>
         <div class="aqualibra-kpi-card">
           <span class="aqualibra-kpi-label">Handbok: Liner</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Förberedelser &amp; Svetsning</div>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Förberedelser &amp; svetsning</div>
           <div class="aqualibra-kpi-desc">Dräneringshål, bottenfilt, snäpp-in-list, påsliner &amp; platssvetsad duk.
           </div>
           <div style="margin-top:0.85rem;"><a class="button" href="liner.html">Öppna Liner →</a></div>
         </div>
         <div class="aqualibra-kpi-card">
           <span class="aqualibra-kpi-label">Handbok: Pooltak</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Tak, Skenor &amp; Lamelltak</div>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Tak, skenor &amp; lamelltak</div>
           <div class="aqualibra-kpi-desc">Skjutbara pooltak, konsoler, diagonalmått och snölastregler.</div>
           <div style="margin-top:0.85rem;"><a class="button" href="pool-cover.html">Öppna Pooltak →</a></div>
         </div>
         <div class="aqualibra-kpi-card">
           <span class="aqualibra-kpi-label">Verktyg: Poolbyggare</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">3D, Betong &amp; Armering</div>
-          <div class="aqualibra-kpi-desc">Rita poolen och räkna ut platta (C30/37), vägg (S5) och B-järn.</div>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">3D, betong &amp; armering</div>
+          <div class="aqualibra-kpi-desc">Rita poolen och räkna ut platta (C30/37), vägg och B-järn.</div>
           <div style="margin-top:0.85rem;"><a class="button" href="../tools/pool-designer.html">Öppna Poolbyggare →</a>
           </div>
         </div>
@@ -1879,7 +2130,6 @@
        STATE & PERSISTENCE (notebookAppApi)
        ========================================================================= */
     var appState = {
-      completedSteps: [],
       calc: {
         length: 8,
         width: 4,
@@ -1909,60 +2159,6 @@
           /* Ignore transient host write errors */
         }
       }
-    }
-
-    /* =========================================================================
-       MODUL 1: BYGGSTEG CHECKLISTA
-       ========================================================================= */
-    function renderBuildProgress() {
-      var checkboxes = document.querySelectorAll('.step-check-input');
-      var completedSet = {};
-      for (var i = 0; i < appState.completedSteps.length; i++) {
-        completedSet[String(appState.completedSteps[i])] = true;
-      }
-      var count = 0;
-      for (var j = 0; j < checkboxes.length; j++) {
-        var stepId = checkboxes[j].getAttribute('data-step');
-        var checked = Boolean(completedSet[stepId]);
-        checkboxes[j].checked = checked;
-        if (checked) count++;
-      }
-      var pct = Math.round((count / 6) * 100);
-      var textEl = document.getElementById('build-progress-text');
-      var fillEl = document.getElementById('build-progress-fill');
-      if (textEl) textEl.textContent = count + ` av 6 steg klarmarkerade (` + pct + ` %)`;
-      if (fillEl) fillEl.style.width = pct + '%';
-    }
-
-    function toggleBuildStep(checkbox) {
-      if (!checkbox) return;
-      var stepId = checkbox.getAttribute('data-step');
-      var next = [];
-      for (var i = 0; i < appState.completedSteps.length; i++) {
-        if (String(appState.completedSteps[i]) !== stepId) {
-          next.push(appState.completedSteps[i]);
-        }
-      }
-      if (checkbox.checked) {
-        next.push(stepId);
-      }
-      appState.completedSteps = next;
-      renderBuildProgress();
-      persistState();
-    }
-
-    function resetBuildSteps(btn) {
-      if (!btn) return;
-      if (btn.dataset.armed !== 'true') {
-        btn.dataset.armed = 'true';
-        btn.textContent = `Klicka igen för att nollställa`;
-        return;
-      }
-      btn.dataset.armed = 'false';
-      btn.textContent = `Nollställ steg`;
-      appState.completedSteps = [];
-      renderBuildProgress();
-      persistState();
     }
 
     /* =========================================================================
@@ -2678,9 +2874,6 @@
         var cookieState = window.AIPoolCookies.getPoolState();
         var cookieQuiz = window.AIPoolCookies.getPoolQuiz();
         if (cookieState && typeof cookieState === 'object') {
-          if (Array.isArray(cookieState.completedSteps)) {
-            appState.completedSteps = cookieState.completedSteps;
-          }
           if (cookieState.calc && typeof cookieState.calc === 'object') {
             appState.calc.length = Number(cookieState.calc.length) || 8;
             appState.calc.width = Number(cookieState.calc.width) || 4;
@@ -2701,9 +2894,6 @@
         try {
           var saved = await window.notebookAppApi.getAppState();
           if (saved && typeof saved === 'object') {
-            if (Array.isArray(saved.completedSteps)) {
-              appState.completedSteps = saved.completedSteps;
-            }
             if (saved.calc && typeof saved.calc === 'object') {
               appState.calc.length = Number(saved.calc.length) || 8;
               appState.calc.width = Number(saved.calc.width) || 4;
@@ -2736,7 +2926,9 @@
       if (slWid) slWid.value = Math.min(8, Math.max(2, appState.calc.width));
       if (selH) selH.value = String(appState.calc.height);
 
-      renderBuildProgress();
+      if (typeof initArmatureGuide === 'function') {
+        initArmatureGuide();
+      }
       if (document.getElementById('input-length')) {
         updateCalculator();
       }
@@ -2753,8 +2945,786 @@
       }
     }
 
+    /**
+     * Initializes the interactive component & model selector in Modul 4
+     * using window.AIPoolRules and links each model to its corresponding manual.
+     */
+    function initArmatureGuide() {
+      var guideEl = document.getElementById('armature-guide');
+      if (!guideEl || !window.AIPoolRules || !window.AIPoolRules.DATABASE) {
+        return;
+      }
+
+      var db = window.AIPoolRules.DATABASE;
+      var catBtns = guideEl.querySelectorAll('[data-armature-cat]');
+      var modelSelect = document.getElementById('armature-model-select');
+      var manualActions = document.getElementById('armature-manual-actions');
+      var manualBtn = document.getElementById('armature-manual-btn');
+      var manualExtraBtn = document.getElementById('armature-manual-extra-btn');
+
+      var specPlaceholder = document.getElementById('armature-spec-placeholder');
+      var specDetails = document.getElementById('armature-spec-details');
+      var specHeight = document.getElementById('armature-spec-height');
+      var specHeightSub = document.getElementById('armature-spec-height-sub');
+      var specCutIn = document.getElementById('armature-spec-cutin');
+      var specCutOut = document.getElementById('armature-spec-cutout');
+      var specCorner = document.getElementById('armature-spec-corner');
+      var specNote = document.getElementById('armature-spec-note');
+      var specSteps = document.getElementById('armature-spec-steps');
+
+      /* Map category and model keys to official manual paths in assets/manuals/ */
+      var MANUAL_MAP = {
+        skimmer: {
+          unik_std: {
+            url: '../assets/manuals/manual%20br%C3%A4ddavlopp%20unik%20thermopool.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Såga upp hål 415 × 200 mm förskjutet minst 20 mm från poolens centrumlinje och minst 60 cm från hörn.',
+              'Skruva huvuddel mot insidans platta med 14 st 4,8×19 mm A4-skruvar (200 mm under överkant för normal vattennivå / 150 mm för extra hög).',
+              'Limma huvuddel och front med PVC-lim och låt härda minst 12 timmar före vattenfyllning.',
+              'Fixera bakom blocken med reglar och täta noggrant runt genomföringen med fogskum före gjutning.'
+            ]
+          },
+          unik_trapool: {
+            url: '../assets/manuals/manual%20br%C3%A4ddavlopp%20unik%20tr%C3%A4pool.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Såga upp håltagning i trävägg enligt mall (415 × 158/160 mm), minst 600 mm från invändigt hörn.',
+              'Montera packning och skruva fast bräddavloppet plant mot stommen samt stöd med H-stöd på utsidan.',
+              'Låt limmade PVC-kopplingar härda minst 12 timmar innan tryck- eller vattenbelastning.'
+            ]
+          },
+          infinity_stainless: {
+            url: '../assets/manuals/manual%20braddavlopp%20rostfritt%20infinity.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Kapa ur blocköverdel enligt insidans och utsidans mått (öppning 435 × 85 mm, ytterram 461 × 122 mm).',
+              'Säkerställ minst 50 mm avstånd mellan rostfritt gods och närmaste armeringsjärn för att förhindra korrosion.',
+              'Kontrollera exakt våg (vattenyta 30–40 mm under bräddavloppets överkant), fixera stadigt och täta runt bräddavloppet med fogskum före gjutning.'
+            ]
+          },
+          slim_wide: {
+            url: null,
+            label: 'Manual',
+            steps: [
+              'Kapa ut bred öppning i översta skiftet enligt mall (120–150 mm under överkant) och lämna minst 600 mm till närmaste hörn.',
+              'Fixera bräddavloppet stadigt och täta runt hela halsen och genomföringen med fogskum så ingen betong läcker ut vid gjutning.'
+            ]
+          }
+        },
+        inlet: {
+          std_50: {
+            url: null,
+            label: 'Manual',
+            steps: [
+              'Borra Ø75–90 mm håltagning 350 mm under poolens överkant mitt emot bräddavloppen (minst 50 cm från hörn).',
+              'Skruva/gänga samman genomföringen från utsidan med anslutningsmuff tätad med gängsnöre.',
+              'Ställ in inloppet i liv med poolens insida och täta noggrant runt genomföringen i blocket med fogskum före gjutning.'
+            ]
+          },
+          hayward_thermopool: {
+            url: '../assets/manuals/manual%20inlopp%20hayward.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Borra Ø73 mm håltagning på insidan och Ø105 mm på utsidan, 350 mm under poolens överkant (minst 50 cm från hörn).',
+              'Förmontera ingjutningsröret utifrån med 2" muff och bussning tätat med gängsnöre, för in utifrån och gänga samman med kroppen inifrån (piggen uppåt; mutter används ej på Thermopool).',
+              'Skjut in kroppen i liv med poolväggen, fixera ingjutningsröret utifrån och täta ordentligt runt genomföringen med fogskum före gjutning.'
+            ]
+          },
+          hayward_trapool: {
+            url: '../assets/manuals/manual%20inlopp%20hayward.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Borra Ø78 mm håltagning i trästommen ca 300 mm under poolkanten (minst 50 cm från hörn).',
+              'Trä inloppskroppen genom väggen inifrån (piggen uppåt) och skruva fast den från utsidan med 2"-muttern.',
+              'Fäst den självhäftande packningen mellan stomme och liner med lim eller silikon före linerläggning.'
+            ]
+          },
+          adjustable: {
+            url: null,
+            label: 'Manual',
+            steps: [
+              'Borra Ø75–90 mm ca 350 mm under överkant och minst 50 cm från hörn.',
+              'Skruva samman genomföringens rördel/muff utifrån (tätad med gängsnöre) och rikta munstycket snett nedåt bort från bräddavloppen.',
+              'Fixera genomföringen i liv med poolväggen och täta noggrant med fogskum före gjutning.'
+            ]
+          }
+        },
+        light: {
+          flexipure: {
+            url: '../assets/manuals/manual%20poolbelysning%20flexipure%20i%20thermopool.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Såga Ø247 mm hål (djup 150 mm) med centrum 700–800 mm under blocköverkanter mellan B-järnen, samt Ø30 mm kabelrör på utsidan (450 mm under överkant).',
+              'Montera tomrör upp till anslutningsbox ovan vattenytan med "TOP" pekande uppåt; dra kabelförskruvning med 6 Nm och frontplattans skruvar med max 1,8 Nm.',
+              'Stötta lampnischen från poolens insida med en träregel (sträva) under gjutningen så att betongtrycket inte trycker ut eller deformerar nischen.',
+              'Täta noggrant runt hela lampnischen och kabelröret med fogskum (samt gängsnöre/silikon i kabeluttaget) före gjutning.'
+            ]
+          },
+          led_noria_thermopool: {
+            url: '../assets/manuals/manual%20poolbelysning%20led%20noria.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Borra Ø73 mm hål insida (12 mm försänkning Ø120 mm vid infält montage) och Ø105 mm utsida på 800 mm djup från överkant.',
+              'Montera ingjutningsröret med gängsnöre och 90° klämkoppling upp till PEL 50 kabelrör till kopplingsbox ovan vattenytan.',
+              'Täta noggrant runt genomföringen och röret i blocket med fogskum före gjutning.'
+            ]
+          },
+          led_noria_trapool: {
+            url: '../assets/manuals/manual%20poolbelysning%20led%20noria.pdf',
+            label: 'Manual (PDF)',
+            steps: [
+              'Borra Ø60 mm hål i trästommen (ca 870 mm Quadra / ca 680 mm Garden under överkant).',
+              'Skruva fast genomföringen från utsidan med 2"-muttern och koppla 90° rör till PEL 50 kabelrör.'
+            ]
+          },
+          par56: {
+            url: null,
+            label: 'Manual',
+            steps: [
+              'Såga Ø260–280 mm hål på 650–750 mm djup under överkant och minst 60 cm från hörn, samt Ø32 mm kabelrör på utsidan.',
+              'Montera kabelskyddsrör upp till kopplingsdosa ovanför högsta vattennivå och håll minst 50 mm till armering.',
+              'Stötta lampnischen från poolens insida med en träregel under gjutningen så att betongtrycket inte trycker ut den.',
+              'Täta runt hela lampnischen och kabeluttaget med fogskum före gjutning.'
+            ]
+          }
+        },
+        jetstream: {
+          pahlen_jet: {
+            url: null,
+            label: 'Manual',
+            steps: [
+              'Kräver frontnisch enligt modellmall mellan B-järn på 300–350 mm djup, minst 1 000 mm rak vägg och minst 75 cm från hörn.',
+              'Lägg in extra vertikal armering runt urtaget, stötta frontnischen invändigt och använd stämpar på utsidan före gjutning.',
+              'Täta runt nisch och anslutningar med fogskum så att betong inte tränger ut.'
+            ]
+          }
+        },
+        stairs: {
+          _block: {
+            url: '../assets/manuals/pooltrappor-01.png',
+            label: 'Manual (Bild)',
+            extraUrl: '../assets/manuals/pooltrappor-01-konstruktion.png',
+            extraLabel: 'Konstruktionsskiss',
+            steps: [
+              'Platsgjuts i poolen med Thermoblock efter att ytterväggarna ställts upp.',
+              'Skär ut sidospår i angränsande block och borra in armeringsjärn så trappan gjuts samman med stommen.',
+              'Öppna konstruktionsskissen för exakta stegmått och lutningar före kapning.'
+            ]
+          },
+          _hanging: {
+            url: '../assets/manuals/pooltrappor-02.png',
+            label: 'Manual (Bild)',
+            steps: [
+              'Monteras efter att linern har hängt klart och vatten börjat fylla poolen.',
+              'Fästs mot poolkant eller sarg utan ingrepp i Thermoblocken.'
+            ]
+          }
+        }
+      };
+
+      var CATEGORY_SHORT_LABELS = {
+        skimmer: 'Bräddavlopp',
+        inlet: 'Inlopp',
+        light: 'Belysning',
+        jetstream: 'Jetstream',
+        stairs: 'Trappa / stege'
+      };
+
+      var CATEGORY_ORDER = ['skimmer', 'inlet', 'light', 'jetstream', 'stairs'];
+      var WALL_CATEGORIES = ['skimmer', 'inlet', 'light', 'jetstream'];
+
+      var selectedModels = {};
+      var markedComponents = [];
+      var hoveredComponent = null;
+      var currentCategory = 'skimmer';
+      var LOCAL_STORAGE_FALLBACK_KEY = 'aipool_pool_armatures';
+
+      function isMarked(catKey) {
+        return markedComponents.indexOf(catKey) !== -1;
+      }
+
+      function escapeSvgText(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function shortModelLabel(name, maxLen) {
+        var clean = String(name || '').replace(/\s*\([^)]*\)/g, '').trim();
+        if (clean.length <= maxLen) return clean;
+        return clean.slice(0, maxLen - 1) + '…';
+      }
+
+      function compactDim(str) {
+        var s = String(str || '').trim();
+        if (!s) return '—';
+        var rectMatch = s.match(/(\d+\s*[×x]\s*\d+\s*mm)/i);
+        if (rectMatch) return rectMatch[1];
+        var diaMatch = s.match(/(Ø\s*\d+\s*mm)/i);
+        if (diaMatch) return diaMatch[1];
+        if (s.toLowerCase().indexOf('enligt modellmall') !== -1) return 'Enligt modellmall';
+        return shortModelLabel(s, 22);
+      }
+
+      function parseHeightMm(val, fallbackMm) {
+        if (typeof val === 'number' && val > 0) return val;
+        var s = String(val || '');
+        if (s.indexOf('30–40 mm under bräddavloppets överkant') !== -1) return 55;
+        var m = s.match(/(\d{2,4})/);
+        return m ? parseInt(m[1], 10) : fallbackMm;
+      }
+
+      function compactHeightLabel(val, model) {
+        if (typeof val === 'number' && val > 0) return val + ' mm';
+        var s = String(val || '').trim();
+        if (!s) return 'Enligt skiss';
+        if (s.indexOf('200 mm') !== -1 && s.indexOf('150 mm') !== -1) return '200 / 150 mm';
+        if (s.indexOf('870 mm') !== -1 && s.indexOf('680 mm') !== -1) return '870 / 680 mm';
+        if (s.indexOf('30–40 mm under') !== -1) return '30–40 mm under';
+        var mmMatch = s.match(/(\d+(?:[–-]\d+)?\s*mm)/i);
+        if (mmMatch) return mmMatch[1];
+        if (model && typeof model.isBlockStair === 'boolean') {
+          return model.isBlockStair ? '3 steg (block)' : 'Sargmontage';
+        }
+        return shortModelLabel(s, 18);
+      }
+
+      function loadSavedArmatures() {
+        var saved = null;
+        if (window.AIPoolCookies && typeof window.AIPoolCookies.getPoolArmatures === 'function') {
+          saved = window.AIPoolCookies.getPoolArmatures();
+        } else {
+          try {
+            var raw = window.localStorage && window.localStorage.getItem(LOCAL_STORAGE_FALLBACK_KEY);
+            if (raw) saved = JSON.parse(raw);
+          } catch (e) {
+            saved = null;
+          }
+        }
+
+        for (var i = 0; i < CATEGORY_ORDER.length; i++) {
+          var catKey = CATEGORY_ORDER[i];
+          var cat = db[catKey];
+          var modelsMap = cat && cat.models ? cat.models : {};
+          var savedKey = saved && saved.models ? saved.models[catKey] : '';
+          selectedModels[catKey] = (savedKey && modelsMap[savedKey]) ? savedKey : '';
+        }
+
+        if (saved && saved.activeCategory && db[saved.activeCategory]) {
+          currentCategory = saved.activeCategory;
+        }
+
+        if (saved && Array.isArray(saved.markedComponents)) {
+          markedComponents = saved.markedComponents.filter(function (c) {
+            return WALL_CATEGORIES.indexOf(c) !== -1 && Boolean(selectedModels[c]);
+          });
+        } else {
+          markedComponents = [];
+        }
+      }
+
+      function persistArmatures() {
+        var payload = {
+          activeCategory: currentCategory,
+          models: selectedModels,
+          markedComponents: markedComponents
+        };
+        if (window.AIPoolCookies && typeof window.AIPoolCookies.savePoolArmatures === 'function') {
+          window.AIPoolCookies.savePoolArmatures(payload);
+        } else {
+          try {
+            if (window.localStorage) {
+              window.localStorage.setItem(LOCAL_STORAGE_FALLBACK_KEY, JSON.stringify(payload));
+            }
+          } catch (e) {
+            /* Ignore storage errors */
+          }
+        }
+      }
+
+      /**
+       * Updates hover highlight classes in-place across SVG items and summary chips
+       * without recreating DOM nodes (Zero-GC).
+       */
+      function syncHoverState(catKey) {
+        hoveredComponent = catKey || null;
+        var svgEl = document.getElementById('armature-schematic-svg');
+        if (svgEl) {
+          var items = svgEl.querySelectorAll('[data-svg-comp]');
+          for (var i = 0; i < items.length; i++) {
+            var comp = items[i].getAttribute('data-svg-comp');
+            items[i].classList.toggle('is-hovered', comp === hoveredComponent);
+          }
+        }
+        var summaryEl = document.getElementById('armature-selected-summary');
+        if (summaryEl) {
+          var chips = summaryEl.querySelectorAll('[data-summary-cat]');
+          for (var j = 0; j < chips.length; j++) {
+            var chipCat = chips[j].getAttribute('data-summary-cat');
+            chips[j].classList.toggle('is-hovered', chipCat === hoveredComponent);
+          }
+        }
+      }
+
+      function getManualMeta(catKey, modelKey, model) {
+        if (catKey === 'stairs') {
+          return model && model.isBlockStair ? MANUAL_MAP.stairs._block : MANUAL_MAP.stairs._hanging;
+        }
+        return (MANUAL_MAP[catKey] && MANUAL_MAP[catKey][modelKey]) || { url: null, label: 'Manual', steps: [] };
+      }
+
+      function setActiveCategoryButton(chosen) {
+        for (var j = 0; j < catBtns.length; j++) {
+          var isActive = catBtns[j].getAttribute('data-armature-cat') === chosen;
+          catBtns[j].classList.toggle('is-active', isActive);
+          catBtns[j].setAttribute('aria-selected', isActive ? 'true' : 'false');
+        }
+      }
+
+      function populateModels(catKey) {
+        var cat = db[catKey];
+        if (!cat || !cat.models) {
+          return;
+        }
+        modelSelect.innerHTML = '';
+
+        var placeholderOpt = document.createElement('option');
+        placeholderOpt.value = '';
+        placeholderOpt.textContent = 'Välj modell';
+        modelSelect.appendChild(placeholderOpt);
+
+        var keys = Object.keys(cat.models);
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i];
+          var opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = cat.models[key].name;
+          modelSelect.appendChild(opt);
+        }
+
+        var chosenModel = selectedModels[catKey];
+        if (chosenModel && cat.models[chosenModel]) {
+          modelSelect.value = chosenModel;
+          modelSelect.classList.remove('is-placeholder');
+        } else {
+          modelSelect.value = '';
+          selectedModels[catKey] = '';
+          modelSelect.classList.add('is-placeholder');
+        }
+      }
+
+      /**
+       * Renders the uncluttered 4-column wall-cutout SVG schematic where only
+       * marked components are shown and pulse with dimension tapes (unselected items stay hidden).
+       */
+      function renderSchematic() {
+        var svgEl = document.getElementById('armature-schematic-svg');
+        var captionEl = document.getElementById('armature-svg-caption');
+        var triggerEl = document.getElementById('armature-svg-trigger');
+        var summaryEl = document.getElementById('armature-selected-summary');
+        if (!svgEl) return;
+
+        var skimmerKey = selectedModels.skimmer;
+        var inletKey = selectedModels.inlet;
+        var lightKey = selectedModels.light;
+        var jetKey = selectedModels.jetstream;
+
+        var skimmer = db.skimmer.models[skimmerKey];
+        var inlet = db.inlet.models[inletKey];
+        var light = db.light.models[lightKey];
+        var jet = db.jetstream.models[jetKey];
+
+        /* True-scale vertical coordinates: 0 mm at y=52, 0.36 px/mm down to 1000 mm (y=412) */
+        var topY = 52;
+        function mmToY(mm) {
+          return Math.round(topY + Math.min(1000, Math.max(0, mm)) * 0.36);
+        }
+
+        var waterMm = skimmerKey === 'infinity_stainless' ? 55 : 200;
+        var waterY = mmToY(waterMm);
+
+        var skimmerMm = parseHeightMm(skimmer && skimmer.heightFromTopMm, 200);
+        var skimmerH = skimmerKey === 'slim_wide' ? 54 : (skimmerKey === 'infinity_stainless' ? 60 : 66);
+        var skimmerW = 162;
+        var skimmerX = 76;
+        var skimmerY = skimmerKey === 'infinity_stainless' ? 66 : 78;
+
+        var inletMm = parseHeightMm(inlet && inlet.heightFromTopMm, 350);
+        var inletY = mmToY(inletMm);
+        var inletX = 306;
+
+        var lightMm = parseHeightMm(light && light.heightFromTopMm, 700);
+        var lightY = mmToY(Math.min(780, lightMm));
+        var lightX = 420;
+        var isCompactLight = lightKey === 'led_noria_thermopool' || lightKey === 'led_noria_trapool';
+        var lightRadius = isCompactLight ? 24 : 46;
+
+        var jetMm = parseHeightMm(jet && jet.heightFromTopMm, 300);
+        var jetY = mmToY(jetMm);
+        var jetX = 548;
+
+        function itemClasses(catKey, modelObj) {
+          var cls = 'armature-svg-item';
+          if (modelObj && isMarked(catKey)) cls += ' is-marked';
+          if (modelObj && hoveredComponent === catKey) cls += ' is-hovered';
+          return cls;
+        }
+
+        var parts = [];
+        parts.push('<rect x="0" y="0" width="640" height="490" fill="var(--background)" />');
+
+        /* Thermopool block course guide lines (each course 250 mm) */
+        for (var c = 1; c <= 4; c++) {
+          var cy = mmToY(c * 250);
+          parts.push('<line x1="48" y1="' + cy + '" x2="614" y2="' + cy + '" stroke="var(--outline-variant)" stroke-width="1" stroke-dasharray="2 6" opacity="0.55" />');
+          parts.push('<text x="44" y="' + (cy + 3) + '" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="var(--on-surface-variant)">' + (c * 250) + '</text>');
+        }
+        parts.push('<text x="44" y="55" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="var(--on-surface)">0 mm</text>');
+
+        /* Pool top edge (0 mm) */
+        parts.push('<line x1="48" y1="' + topY + '" x2="614" y2="' + topY + '" stroke="var(--on-surface)" stroke-width="4" />');
+        parts.push('<text x="52" y="37" font-family="Public Sans, sans-serif" font-size="13.5" font-weight="800" fill="var(--on-surface)">POOLENS ÖVERKANT (0 mm) — HÅLTAGNINGSBILD</text>');
+
+        /* Water level dashed line */
+        parts.push('<line x1="48" y1="' + waterY + '" x2="614" y2="' + waterY + '" stroke="var(--tertiary)" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.8" />');
+        parts.push('<text x="438" y="' + (waterY - 6) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="700" fill="var(--tertiary)">Vattennivå (-' + waterMm + ' mm)</text>');
+
+        /* 1. SKIMMER (Column 1: x=76..238) */
+        var skPulseStroke = isMarked('skimmer') ? '#0f62fe' : 'var(--tertiary)';
+        parts.push('<g class="' + itemClasses('skimmer', skimmer) + '" data-svg-comp="skimmer">');
+        parts.push('<rect x="' + (skimmerX - 18) + '" y="' + topY + '" width="' + (skimmerW + 26) + '" height="' + (skimmerY + skimmerH - topY + 52) + '" fill="transparent" />');
+        parts.push('<rect class="armature-pulse-ring" x="' + (skimmerX - 5) + '" y="' + (skimmerY - 5) + '" width="' + (skimmerW + 10) + '" height="' + (skimmerH + 10) + '" rx="4" fill="none" stroke="#0f62fe" stroke-width="3" />');
+        parts.push('<rect class="armature-hover-ring" x="' + (skimmerX - 5) + '" y="' + (skimmerY - 5) + '" width="' + (skimmerW + 10) + '" height="' + (skimmerH + 10) + '" rx="4" fill="none" stroke="#0f62fe" stroke-width="2.5" stroke-dasharray="5 3" />');
+        parts.push('<rect x="' + skimmerX + '" y="' + skimmerY + '" width="' + skimmerW + '" height="' + skimmerH + '" fill="var(--primary-container)" stroke="' + skPulseStroke + '" stroke-width="2.5" />');
+        /* Inner skimmer mouth visual */
+        parts.push('<rect x="' + (skimmerX + 18) + '" y="' + (skimmerY + 28) + '" width="' + (skimmerW - 36) + '" height="' + (skimmerH - 38) + '" rx="2" fill="var(--background)" stroke="var(--primary)" stroke-width="1.5" />');
+        parts.push('<text x="' + (skimmerX + skimmerW / 2) + '" y="' + (skimmerY + 20) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="800" fill="var(--primary)">' + escapeSvgText(shortModelLabel(skimmer ? skimmer.name : 'Bräddavlopp', 24).toUpperCase()) + '</text>');
+        /* Dimension tape (visible only when marked) */
+        parts.push('<g class="armature-dim-tape">');
+        parts.push('<line x1="62" y1="' + topY + '" x2="62" y2="' + (skimmerY + skimmerH / 2) + '" stroke="var(--on-surface)" stroke-width="1.8" />');
+        parts.push('<line x1="57" y1="' + (skimmerY + skimmerH / 2) + '" x2="' + skimmerX + '" y2="' + (skimmerY + skimmerH / 2) + '" stroke="var(--on-surface)" stroke-width="1.5" stroke-dasharray="3 2" />');
+        parts.push('<rect x="' + skimmerX + '" y="' + (skimmerY + skimmerH + 8) + '" width="' + skimmerW + '" height="38" rx="3" fill="var(--on-surface)" />');
+        parts.push('<text x="' + (skimmerX + skimmerW / 2) + '" y="' + (skimmerY + skimmerH + 23) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--background)">Höjd: ' + skimmerMm + ' mm • ≥' + (skimmer && skimmer.minCornerCm ? skimmer.minCornerCm : 60) + ' cm</text>');
+        parts.push('<text x="' + (skimmerX + skimmerW / 2) + '" y="' + (skimmerY + skimmerH + 38) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" fill="var(--background)">Hål: ' + escapeSvgText(compactDim(skimmer ? skimmer.cutoutInside : '')) + '</text>');
+        parts.push('</g>');
+        parts.push('</g>');
+
+        /* 2. INLET (Column 2: cx=306, cy=178 at 350 mm) */
+        parts.push('<g class="' + itemClasses('inlet', inlet) + '" data-svg-comp="inlet">');
+        parts.push('<rect x="' + (inletX - 48) + '" y="' + topY + '" width="96" height="196" fill="transparent" />');
+        parts.push('<circle class="armature-pulse-ring" cx="' + inletX + '" cy="' + inletY + '" r="30" fill="none" stroke="#0f62fe" stroke-width="3" />');
+        parts.push('<circle class="armature-hover-ring" cx="' + inletX + '" cy="' + inletY + '" r="30" fill="none" stroke="#0f62fe" stroke-width="2.5" stroke-dasharray="5 3" />');
+        parts.push('<circle cx="' + inletX + '" cy="' + inletY + '" r="24" fill="var(--svg-water)" stroke="var(--primary)" stroke-width="2.5" />');
+        parts.push('<circle cx="' + inletX + '" cy="' + inletY + '" r="9" fill="var(--primary)" />');
+        parts.push('<text x="' + inletX + '" y="' + (inletY + 38) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--primary)">' + escapeSvgText(shortModelLabel(inlet ? inlet.name : 'Inlopp', 18)) + '</text>');
+        /* Dimension tape (visible only when marked) */
+        parts.push('<g class="armature-dim-tape">');
+        parts.push('<line x1="' + inletX + '" y1="' + topY + '" x2="' + inletX + '" y2="' + (inletY - 24) + '" stroke="var(--on-surface)" stroke-width="1.8" />');
+        parts.push('<rect x="' + (inletX - 48) + '" y="82" width="96" height="28" rx="3" fill="var(--primary)" />');
+        parts.push('<text x="' + inletX + '" y="95" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--on-primary)">Inlopp: ' + inletMm + ' mm</text>');
+        parts.push('<text x="' + inletX + '" y="106" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="9" fill="var(--on-primary)">centrummått</text>');
+        parts.push('<text x="' + inletX + '" y="' + (inletY + 51) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="700" fill="var(--on-surface)">Hål: ' + escapeSvgText(compactDim(inlet ? inlet.cutoutInside : 'Ø60 mm')) + ' • ≥' + (inlet && inlet.minCornerCm ? inlet.minCornerCm : 30) + ' cm</text>');
+        parts.push('</g>');
+        parts.push('</g>');
+
+        /* 3. LIGHTING (Column 3: cx=420, cy=304 at 700 mm) */
+        parts.push('<g class="' + itemClasses('light', light) + '" data-svg-comp="light">');
+        parts.push('<rect x="322" y="' + topY + '" width="150" height="338" fill="transparent" />');
+        parts.push('<circle class="armature-pulse-ring" cx="' + lightX + '" cy="' + lightY + '" r="' + (lightRadius + 7) + '" fill="none" stroke="var(--warning)" stroke-width="3" />');
+        parts.push('<circle class="armature-hover-ring" cx="' + lightX + '" cy="' + lightY + '" r="' + (lightRadius + 7) + '" fill="none" stroke="#0f62fe" stroke-width="2.5" stroke-dasharray="5 3" />');
+        parts.push('<circle cx="' + lightX + '" cy="' + lightY + '" r="' + lightRadius + '" fill="var(--warning-container)" stroke="var(--warning)" stroke-width="2.5" />');
+        if (!isCompactLight) {
+          if (lightKey === 'flexipure') {
+            parts.push('<text x="' + lightX + '" y="' + (lightY - 22) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="800" fill="var(--on-warning-container)">↑ TOP</text>');
+          }
+          parts.push('<text x="' + lightX + '" y="' + (lightY + 2) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="11" font-weight="800" fill="var(--on-warning-container)">' + escapeSvgText(shortModelLabel(light ? light.name : 'Lampa', 14).toUpperCase()) + '</text>');
+          parts.push('<text x="' + lightX + '" y="' + (lightY + 18) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="700" fill="var(--on-warning-container)">' + escapeSvgText(compactDim(light ? light.cutoutInside : '')) + '</text>');
+          /* Outer cable conduit at 450 mm */
+          parts.push('<circle cx="' + lightX + '" cy="214" r="9" fill="var(--surface-container-high)" stroke="var(--on-surface)" stroke-width="2" />');
+        } else {
+          parts.push('<circle cx="' + lightX + '" cy="' + lightY + '" r="8" fill="var(--warning)" />');
+          parts.push('<text x="' + lightX + '" y="' + (lightY + 38) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--on-warning-container)">' + escapeSvgText(shortModelLabel(light ? light.name : 'LED Noria', 18)) + '</text>');
+        }
+        /* Dimension tape (visible only when marked) */
+        parts.push('<g class="armature-dim-tape">');
+        parts.push('<line x1="364" y1="' + topY + '" x2="364" y2="' + lightY + '" stroke="var(--on-surface)" stroke-width="1.8" />');
+        parts.push('<line x1="358" y1="' + lightY + '" x2="' + (lightX - lightRadius) + '" y2="' + lightY + '" stroke="var(--on-surface)" stroke-width="1.5" stroke-dasharray="3 2" />');
+        parts.push('<rect x="276" y="254" width="84" height="30" rx="3" fill="var(--on-surface)" />');
+        parts.push('<text x="318" y="267" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--background)">' + lightMm + ' mm</text>');
+        parts.push('<text x="318" y="279" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="9" fill="var(--background)">centrum lampa</text>');
+        if (!isCompactLight) {
+          parts.push('<text x="' + lightX + '" y="198" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="9.5" font-weight="700" fill="var(--on-surface)">Kabelrör ' + escapeSvgText(compactDim(light ? light.cutoutOutside : 'Ø30 mm')) + ' (450 mm)</text>');
+        }
+        parts.push('<text x="' + lightX + '" y="' + (lightY + lightRadius + 24) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="700" fill="var(--on-surface)">Hål: ' + escapeSvgText(compactDim(light ? light.cutoutInside : 'Ø73 mm')) + ' • ≥' + (light && light.minCornerCm ? light.minCornerCm : 50) + ' cm</text>');
+        parts.push('</g>');
+        parts.push('</g>');
+
+        /* 4. JETSTREAM (Column 4: cx=548, cy=160 at 300 mm) */
+        parts.push('<g class="' + itemClasses('jetstream', jet) + '" data-svg-comp="jetstream">');
+        parts.push('<rect x="494" y="' + topY + '" width="112" height="184" fill="transparent" />');
+        parts.push('<circle class="armature-pulse-ring" cx="' + jetX + '" cy="' + jetY + '" r="38" fill="none" stroke="#0f62fe" stroke-width="3" />');
+        parts.push('<circle class="armature-hover-ring" cx="' + jetX + '" cy="' + jetY + '" r="38" fill="none" stroke="#0f62fe" stroke-width="2.5" stroke-dasharray="5 3" />');
+        parts.push('<circle cx="' + jetX + '" cy="' + jetY + '" r="32" fill="var(--surface-container-low)" stroke="var(--primary)" stroke-width="2.5" />');
+        parts.push('<circle cx="' + jetX + '" cy="' + jetY + '" r="12" fill="var(--primary-container)" stroke="var(--primary)" stroke-width="2" />');
+        parts.push('<text x="' + jetX + '" y="' + (jetY + 46) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--on-surface)">' + escapeSvgText(shortModelLabel(jet ? jet.name : 'Jetstream', 18)) + '</text>');
+        /* Dimension tape (visible only when marked) */
+        parts.push('<g class="armature-dim-tape">');
+        parts.push('<line x1="' + jetX + '" y1="' + topY + '" x2="' + jetX + '" y2="' + (jetY - 32) + '" stroke="var(--on-surface)" stroke-width="1.8" />');
+        parts.push('<rect x="' + (jetX - 46) + '" y="76" width="92" height="28" rx="3" fill="var(--primary)" />');
+        parts.push('<text x="' + jetX + '" y="89" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10.5" font-weight="800" fill="var(--on-primary)">Jet: ' + jetMm + ' mm</text>');
+        parts.push('<text x="' + jetX + '" y="100" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="9" fill="var(--on-primary)">centrummått</text>');
+        parts.push('<text x="' + jetX + '" y="' + (jetY + 60) + '" text-anchor="middle" font-family="Public Sans, sans-serif" font-size="10" font-weight="700" fill="var(--on-surface)">Hål: ' + escapeSvgText(compactDim(jet ? jet.cutoutInside : 'Ø280 mm')) + ' • ≥' + (jet && jet.minCornerCm ? jet.minCornerCm : 60) + ' cm</text>');
+        parts.push('</g>');
+        parts.push('</g>');
+
+        /* Bottom warning banner cleanly below 1000 mm depth line */
+        parts.push('<rect x="48" y="424" width="566" height="52" fill="var(--error-container)" stroke="var(--error)" stroke-width="2" />');
+        parts.push('<text x="64" y="446" font-family="Public Sans, sans-serif" font-size="12" font-weight="800" fill="var(--on-error-container)">STÖTTA LAMPNISCH INVÄNDIGT VID GJUTNING! (Gäller nischmodeller)</text>');
+        parts.push('<text x="64" y="464" font-family="Public Sans, sans-serif" font-size="11" font-weight="700" fill="var(--on-error-container)">≥50 mm mellan armering &amp; rostfritt • Limma PVC-delar 12 h före belastning</text>');
+
+        svgEl.innerHTML = parts.join('');
+
+        var markedNames = markedComponents.map(function (c) {
+          var mKey = selectedModels[c];
+          var mObj = db[c] && db[c].models ? db[c].models[mKey] : null;
+          return shortModelLabel(mObj ? mObj.name : c, 18);
+        });
+        var captionTitle = markedNames.length > 0
+          ? 'Skiss 1C: ' + markedNames.join(', ')
+          : 'Skiss 1C: Markera en komponent nedan för att visa i skissen';
+        if (captionEl) captionEl.textContent = captionTitle;
+
+        if (triggerEl) {
+          triggerEl.setAttribute('data-lb-title', captionTitle);
+          triggerEl.setAttribute('data-lb-caption',
+            'Bräddavlopp: ' + (skimmer ? skimmer.name : '-') +
+            ' | Inlopp: ' + (inlet ? inlet.name : '-') +
+            ' | Belysning: ' + (light ? light.name : '-') +
+            ' | Jetstream: ' + (jet ? jet.name : '-')
+          );
+        }
+
+        /* Render clickable/hoverable summary strip for the 4 wall cutout components */
+        if (summaryEl) {
+          summaryEl.innerHTML = '';
+          for (var sIdx = 0; sIdx < WALL_CATEGORIES.length; sIdx++) {
+            var sCat = WALL_CATEGORIES[sIdx];
+            var sModelKey = selectedModels[sCat];
+            var sModel = db[sCat] && db[sCat].models ? db[sCat].models[sModelKey] : null;
+            var activeMark = Boolean(sModel) && isMarked(sCat);
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'armature-summary-chip' +
+              (activeMark ? ' is-marked' : '') +
+              (hoveredComponent === sCat ? ' is-hovered' : '');
+            chip.setAttribute('data-summary-cat', sCat);
+            chip.setAttribute('aria-pressed', activeMark ? 'true' : 'false');
+            chip.innerHTML =
+              '<span class="armature-summary-top">' +
+              '<span class="armature-summary-cat">' + escapeSvgText(CATEGORY_SHORT_LABELS[sCat] || sCat) + '</span>' +
+              '<span class="armature-summary-badge">' + (sModel ? (activeMark ? 'Visas' : 'Dold') : 'Ej vald') + '</span>' +
+              '</span>' +
+              '<span class="armature-summary-val">' + escapeSvgText(sModel ? shortModelLabel(sModel.name, 26) : 'Välj modell') + '</span>';
+            summaryEl.appendChild(chip);
+          }
+        }
+      }
+
+      function selectCategory(chosen) {
+        if (!chosen || !db[chosen]) return;
+        currentCategory = chosen;
+        if (WALL_CATEGORIES.indexOf(chosen) !== -1 && selectedModels[chosen] && !isMarked(chosen)) {
+          markedComponents.push(chosen);
+        }
+        setActiveCategoryButton(chosen);
+        populateModels(chosen);
+        renderDetails();
+        persistArmatures();
+      }
+
+      function toggleMarkedComponent(compKey) {
+        if (WALL_CATEGORIES.indexOf(compKey) === -1) return;
+        if (!selectedModels[compKey]) {
+          selectCategory(compKey);
+          if (modelSelect && typeof modelSelect.focus === 'function') {
+            modelSelect.focus();
+          }
+          return;
+        }
+        var idx = markedComponents.indexOf(compKey);
+        if (idx === -1) {
+          markedComponents.push(compKey);
+          currentCategory = compKey;
+          setActiveCategoryButton(compKey);
+          populateModels(compKey);
+          renderDetails();
+        } else {
+          markedComponents.splice(idx, 1);
+          renderSchematic();
+        }
+        persistArmatures();
+      }
+
+      function setManualButtonState(url, labelText) {
+        var btnSpan = manualBtn.querySelector('span');
+        if (btnSpan) {
+          btnSpan.textContent = labelText || 'Manual';
+        }
+        if (url) {
+          manualBtn.href = url;
+          manualBtn.target = '_blank';
+          manualBtn.rel = 'noopener noreferrer';
+          manualBtn.classList.remove('is-disabled');
+          manualBtn.removeAttribute('aria-disabled');
+          manualBtn.removeAttribute('tabindex');
+          manualBtn.removeAttribute('title');
+        } else {
+          manualBtn.removeAttribute('href');
+          manualBtn.removeAttribute('target');
+          manualBtn.removeAttribute('rel');
+          manualBtn.classList.add('is-disabled');
+          manualBtn.setAttribute('aria-disabled', 'true');
+          manualBtn.setAttribute('tabindex', '-1');
+          manualBtn.title = 'Ingen separat manual tillgänglig';
+        }
+      }
+
+      function renderDetails() {
+        var cat = db[currentCategory];
+        var modelKey = modelSelect.value;
+        modelSelect.classList.toggle('is-placeholder', !modelKey);
+
+        if (!cat || !cat.models || !modelKey || !cat.models[modelKey]) {
+          selectedModels[currentCategory] = '';
+          if (specPlaceholder) specPlaceholder.hidden = false;
+          if (specDetails) specDetails.hidden = true;
+          if (manualActions) manualActions.hidden = true;
+          manualBtn.hidden = true;
+          manualExtraBtn.hidden = true;
+          renderSchematic();
+          if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+          }
+          return;
+        }
+
+        selectedModels[currentCategory] = modelKey;
+        if (specPlaceholder) specPlaceholder.hidden = true;
+        if (specDetails) specDetails.hidden = false;
+        if (manualActions) manualActions.hidden = false;
+        manualBtn.hidden = false;
+
+        var model = cat.models[modelKey];
+        var meta = getManualMeta(currentCategory, modelKey, model);
+
+        specHeight.textContent = compactHeightLabel(model.heightFromTopMm, model);
+        specHeightSub.textContent = model.heightFromTopMm ? String(model.heightFromTopMm) : 'Mätt från överkant stomme';
+
+        specCutIn.textContent = model.cutoutInside || 'Ej aktuell';
+        specCutOut.textContent = model.cutoutOutside || 'Ej aktuell';
+        specCorner.textContent = (typeof model.minCornerCm === 'number' && model.minCornerCm > 0)
+          ? model.minCornerCm + ' cm'
+          : 'Fritt / hörnplacering';
+
+        specNote.textContent = model.note || '';
+
+        specSteps.innerHTML = '';
+        if (Array.isArray(meta.steps)) {
+          for (var i = 0; i < meta.steps.length; i++) {
+            var li = document.createElement('li');
+            li.textContent = meta.steps[i];
+            specSteps.appendChild(li);
+          }
+        }
+
+        setManualButtonState(meta.url, meta.label || 'Manual');
+
+        if (meta.extraUrl) {
+          manualExtraBtn.href = meta.extraUrl;
+          var extraSpan = manualExtraBtn.querySelector('span');
+          if (extraSpan) {
+            extraSpan.textContent = meta.extraLabel || 'Konstruktionsskiss';
+          }
+          manualExtraBtn.hidden = false;
+        } else {
+          manualExtraBtn.hidden = true;
+        }
+
+        renderSchematic();
+
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      for (var i = 0; i < catBtns.length; i++) {
+        catBtns[i].addEventListener('click', function () {
+          selectCategory(this.getAttribute('data-armature-cat'));
+        });
+      }
+
+      var summaryContainer = document.getElementById('armature-selected-summary');
+      if (summaryContainer) {
+        summaryContainer.addEventListener('click', function (evt) {
+          var btn = evt.target && evt.target.closest ? evt.target.closest('[data-summary-cat]') : null;
+          if (btn) {
+            toggleMarkedComponent(btn.getAttribute('data-summary-cat'));
+          }
+        });
+        summaryContainer.addEventListener('pointerover', function (evt) {
+          var btn = evt.target && evt.target.closest ? evt.target.closest('[data-summary-cat]') : null;
+          syncHoverState(btn ? btn.getAttribute('data-summary-cat') : null);
+        });
+        summaryContainer.addEventListener('pointerleave', function () {
+          syncHoverState(null);
+        });
+      }
+
+      var schematicSvg = document.getElementById('armature-schematic-svg');
+      if (schematicSvg) {
+        schematicSvg.addEventListener('pointerover', function (evt) {
+          var grp = evt.target && evt.target.closest ? evt.target.closest('[data-svg-comp]') : null;
+          syncHoverState(grp ? grp.getAttribute('data-svg-comp') : null);
+        });
+        schematicSvg.addEventListener('pointerleave', function () {
+          syncHoverState(null);
+        });
+      }
+
+      manualBtn.addEventListener('click', function (evt) {
+        if (manualBtn.classList.contains('is-disabled')) {
+          evt.preventDefault();
+        }
+      });
+
+      modelSelect.addEventListener('change', function () {
+        var val = modelSelect.value;
+        selectedModels[currentCategory] = val;
+        if (WALL_CATEGORIES.indexOf(currentCategory) !== -1) {
+          var mIdx = markedComponents.indexOf(currentCategory);
+          if (val && mIdx === -1) {
+            markedComponents.push(currentCategory);
+          } else if (!val && mIdx !== -1) {
+            markedComponents.splice(mIdx, 1);
+          }
+        }
+        renderDetails();
+        persistArmatures();
+      });
+
+      loadSavedArmatures();
+      setActiveCategoryButton(currentCategory);
+      populateModels(currentCategory);
+      renderDetails();
+    }
+
     document.addEventListener('DOMContentLoaded', initApp);
   </script>
+  <script src="../assets/js/component-rules.js"></script>
   <script src="../assets/js/cookies.js"></script>
   <script src="../assets/js/calculator.js"></script>
   <script src="../assets/js/knowledge-data.js"></script>

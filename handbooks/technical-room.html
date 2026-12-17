@@ -879,7 +879,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261201b">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261218a">
 </head>
 <body class="aipool-handbook">
   <div class="page-grid">
@@ -888,7 +888,7 @@
     <header class="masthead">
       <div class="aqualibra-header-top-row">
         <div>
-          <div class="aipool-page-kicker">Handbok · Pump, Filter, Bypass &amp; Drift</div>
+          <div class="aipool-page-kicker">Handbok · Pump, filter, bypass &amp; drift</div>
           <h1 class="aipool-page-title">Handbok: Teknikrum &amp; VVS</h1>
         </div>
         <a class="aqualibra-header-quiz" href="../knowledge-check.html?handbook=teknikrum" data-handbook="teknikrum" aria-label="Öppna Quiz för Poolteknik">
@@ -905,22 +905,22 @@
         En praktisk uppslagsbok och arbetsguide för projektering, rördragning, PVC-limning, driftsättning, felsökning och frostsäker vinterkonservering av poolens maskinpark.
       </p>
 
-      <nav class="aipool-module-nav" aria-label="Hoppa till modul">
-        <a class="aipool-module-link" href="#modul-1">
-          <span class="aipool-module-kicker">Modul 1</span>
-          <span class="aipool-module-title">System &amp; Flödesschema</span>
+      <nav class="aipool-module-nav" aria-label="Hoppa till steg">
+        <a class="aipool-module-link" href="#steg-1">
+          <span class="aipool-module-kicker">Steg 1</span>
+          <span class="aipool-module-title">System &amp; flödesschema</span>
         </a>
-        <a class="aipool-module-link" href="#modul-2">
-          <span class="aipool-module-kicker">Modul 2</span>
-          <span class="aipool-module-title">Rör, Slangar &amp; Limning</span>
+        <a class="aipool-module-link" href="#steg-2">
+          <span class="aipool-module-kicker">Steg 2</span>
+          <span class="aipool-module-title">Rör, slangar &amp; limning</span>
         </a>
-        <a class="aipool-module-link" href="#modul-3">
-          <span class="aipool-module-kicker">Modul 3</span>
-          <span class="aipool-module-title">Maskinpark &amp; Felsökning</span>
+        <a class="aipool-module-link" href="#steg-3">
+          <span class="aipool-module-kicker">Steg 3</span>
+          <span class="aipool-module-title">Maskinpark &amp; felsökning</span>
         </a>
-        <a class="aipool-module-link" href="#modul-4">
-          <span class="aipool-module-kicker">Modul 4</span>
-          <span class="aipool-module-title">Service &amp; Vinterstängning</span>
+        <a class="aipool-module-link" href="#steg-4">
+          <span class="aipool-module-kicker">Steg 4</span>
+          <span class="aipool-module-title">Service &amp; vinterstängning</span>
         </a>
       </nav>
     </header>
@@ -932,7 +932,7 @@
         <div class="aqualibra-kpi-desc">Rekommenderat dimensioneringskrav för rent vatten. Minsta branschnorm är 3× per dygn med 24/7-drift.</div>
       </div>
       <div class="aqualibra-kpi-card">
-        <span class="aqualibra-kpi-label">Värmepump Bypass</span>
+        <span class="aqualibra-kpi-label">Värmepump bypass</span>
         <div class="aqualibra-kpi-value">ΔT 2,0 °C</div>
         <div class="aqualibra-kpi-desc">Målvärde mellan in- och utgående vatten. För högt flöde ger isbildning på förångaren.</div>
       </div>
@@ -942,7 +942,7 @@
         <div class="aqualibra-kpi-desc">Ca 4 PSI tryckökning över rent utgångsvärde — eller var 7–14:e dag. Ej vid klor &gt; 3 ppm.</div>
       </div>
       <div class="aqualibra-kpi-card">
-        <span class="aqualibra-kpi-label">Vattenbalans (Drift)</span>
+        <span class="aqualibra-kpi-label">Vattenbalans (drift)</span>
         <div class="aqualibra-kpi-value">pH 7,2–7,6</div>
         <div class="aqualibra-kpi-desc">Fritt klor 1–3 ppm (ca 1 ppm vid saltklorinator). Vinterstäng först under +10 °C.</div>
       </div>
@@ -952,17 +952,26 @@
     <main class="main-flow">
 
       <!-- =========================================================
-           MODUL 1: SYSTEMÖVERSIKT & FLÖDESSCHEMA
+           STEG 1: SYSTEMÖVERSIKT & FLÖDESSCHEMA
            ========================================================= -->
-      <section id="modul-1" class="module-section">
-        <span class="mono-label">Modul 1 · Hydraulisk ordning &amp; dimensionering</span>
-        <h2 class="section-title">Systemöversikt &amp; flödesschema — <strong>rätt ordning i teknikrummet</strong></h2>
+      <section id="steg-1" class="module-section">
+        <div class="module-header">
+          <span class="module-kicker">Steg 1 · Hydraulisk ordning &amp; dimensionering</span>
+          <h2 class="section-title">Systemöversikt &amp; flödesschema — <strong>rätt ordning i teknikrummet</strong></h2>
+          <p>
+            Pumpen är poolens hjärta, men hela cirkulationssystemet bygger på en strikt hydraulisk ordningsföljd. Varje komponent måste skydda nästa steg i kedjan. Klicka på valfri komponent i schemat nedan för att inspektera kulventiler, tryckzoner och monteringskrav.
+          </p>
+        </div>
 
-        <p>
-          Pumpen är poolens hjärta, men hela cirkulationssystemet bygger på en strikt hydraulisk ordningsföljd. Varje komponent måste skydda nästa steg i kedjan. Klicka på valfri komponent i schemat nedan för att inspektera kulventiler, tryckzoner och monteringskrav.
-        </p>
-
-        <div class="card-wrapper" style="margin-top: var(--space-lg);">
+        <div class="step-list">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">1.1</span>
+                <h3>Interaktivt VVS-schema &amp; tryckzoner</h3>
+              </div>
+            </div>
+            <div class="card-wrapper">
           <div class="schematic-layout">
             <!-- INTERACTIVE PIPING SCHEMATIC SVG -->
             <div class="schematic-box">
@@ -1120,13 +1129,21 @@
             </p>
           </div>
         </div>
+          </article>
 
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">1.2</span>
+                <h3>Bypass-shunt &amp; centralventil</h3>
+              </div>
+            </div>
         <!-- TWO EMBEDDED SIMULATORS: BYPASS 2°C & CENTRAL VALVE -->
-        <div class="split-grid" style="margin-top: var(--space-xl);">
+        <div class="split-grid">
           <!-- SIMULATOR A: 3-VENTILERS BYPASS -->
           <div class="layer">
             <span class="mono-label">Interaktiv simulator · Värmepumpens shunt</span>
-            <h3 class="subhead" style="margin-top: var(--space-xs);">3-ventilers Bypass &amp; ΔT = 2,0 °C</h3>
+            <h3 class="subhead" style="margin-top: var(--space-xs);">3-ventilers bypass &amp; ΔT = 2,0 °C</h3>
             <p style="font-size: 0.9375rem;">
               Testa hur bypass-ventilens öppningsgrad styr flödet genom värmepumpen. För högt flöde ger isbildning på förångaren på våren; för lågt flöde löser ut flödesvakten.
             </p>
@@ -1198,16 +1215,24 @@
                 <g id="valve-svg-paths"></g>
               </svg>
               <span class="mono-label" id="valve-route">PUMP → TOPP AV FILTERBÄDD → BOTTEN → POOL</span>
-              <h4 style="font-size: 1.0625rem; margin: var(--space-xs) 0;" id="valve-name">Filter (Normalläge)</h4>
+              <h4 style="font-size: 1.0625rem; margin: var(--space-xs) 0;" id="valve-name">Filter (normalläge)</h4>
               <p style="font-size: 0.9375rem; margin: 0;" id="valve-desc">
                 Normal filtreringsdrift. Vattnet pressas uppifrån och ner genom sand- eller glasbädden så partiklar fångas upp innan rent vatten går vidare till värmepump och pool.
               </p>
             </div>
           </div>
         </div>
+          </article>
 
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">1.3</span>
+                <h3>Beräkna omsättningsflöde för villapool</h3>
+              </div>
+            </div>
         <!-- POOL VOLUME & PUMP FLOW CALCULATOR -->
-        <div class="layer--white" style="margin-top: var(--space-xl);">
+        <div class="layer--white">
           <span class="mono-label">Dimensioneringsverktyg · Pumpkapacitet &amp; dosering</span>
           <h3 class="subhead" style="margin-top: var(--space-xs);">Beräkna omsättningsflöde för villapool</h3>
           <p style="font-size: 0.9375rem;">
@@ -1257,21 +1282,32 @@
             </div>
           </div>
         </div>
+          </article>
+        </div>
       </section>
 
       <!-- =========================================================
-           MODUL 2: RÖR, SLANGAR & KOPPLINGAR
+           STEG 2: RÖR, SLANGAR & KOPPLINGAR
            ========================================================= -->
-      <section id="modul-2" class="module-section">
-        <span class="mono-label">Modul 2 · Byggregler &amp; monteringsstandard</span>
-        <h2 class="section-title">Rör, slangar &amp; kopplingar — <strong>rätt material på rätt plats</strong></h2>
+      <section id="steg-2" class="module-section">
+        <div class="module-header">
+          <span class="module-kicker">Steg 2 · Byggregler &amp; monteringsstandard</span>
+          <h2 class="section-title">Rör, slangar &amp; kopplingar — <strong>rätt material på rätt plats</strong></h2>
+          <p>
+            Ett tekniskt felfritt teknikrum kräver mekanisk stabilitet och absolut täthet mot både övertryck och vakuum. Fel slang på sugsidan eller slarv vid PVC-limning är de två vanligaste orsakerna till återbesök och garantiärenden.
+          </p>
+        </div>
 
-        <p>
-          Ett tekniskt felfritt teknikrum kräver mekanisk stabilitet och absolut täthet mot både övertryck och vakuum. Fel slang på sugsidan eller slarv vid PVC-limning är de två vanligaste orsakerna till återbesök och garantiärenden.
-        </p>
-
+        <div class="step-list">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">2.1</span>
+                <h3>Rörtyper &amp; monteringsstandard</h3>
+              </div>
+            </div>
         <!-- PIPE & HOSE STANDARD TABLE -->
-        <div class="table-wrap" style="margin: var(--space-lg) 0;">
+        <div class="table-wrap">
           <table class="tech-table">
             <thead>
               <tr>
@@ -1309,8 +1345,16 @@
             </tbody>
           </table>
         </div>
+          </article>
 
-        <div class="asymmetric-grid" style="margin-top: var(--space-xl);">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">2.2</span>
+                <h3>PVC-limning, gängtejp &amp; silikonfett</h3>
+              </div>
+            </div>
+        <div class="asymmetric-grid">
           <!-- INTERACTIVE PVC GLUING PROTOCOL -->
           <div class="layer--white">
             <span class="mono-label">Arbetsmoment · Trycktät skarv</span>
@@ -1403,37 +1447,56 @@
             </div>
           </div>
         </div>
+          </article>
+        </div>
       </section>
 
       <!-- =========================================================
-           MODUL 3: UTRUSTNING & MASKINPARK
+           STEG 3: UTRUSTNING & MASKINPARK
            ========================================================= -->
-      <section id="modul-3" class="module-section">
-        <span class="mono-label">Modul 3 · Tekniska specifikationer &amp; felsökning</span>
-        <h2 class="section-title">Utrustning &amp; maskinpark — <strong>detaljer och felsökning</strong></h2>
+      <section id="steg-3" class="module-section">
+        <div class="module-header">
+          <span class="module-kicker">Steg 3 · Tekniska specifikationer &amp; felsökning</span>
+          <h2 class="section-title">Utrustning &amp; maskinpark — <strong>detaljer och felsökning</strong></h2>
+          <p>
+            Välj maskinkategori i inspektorn nedan för att granska installationskrav, gränsvärden och typiska symtom ute hos kund.
+          </p>
+        </div>
 
-        <p>
-          Välj maskinkategori i inspektorn nedan för att granska installationskrav, gränsvärden och typiska symtom ute hos kund.
-        </p>
-
+        <div class="step-list">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">3.1</span>
+                <h3>Utrustningsinspektor</h3>
+              </div>
+            </div>
         <!-- COMPONENT INSPECTOR TABS -->
-        <div class="layer--white" style="margin-top: var(--space-lg);">
+        <div class="layer--white">
           <div class="tab-strip" role="tablist" aria-label="Välj utrustningskategori">
             <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" onclick="selectEquipTab('pump', this)">Poolpumpar</button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('filter', this)">Filter &amp; Media</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('filter', this)">Filter &amp; media</button>
             <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('heatpump', this)">Värmepump</button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('dosing', this)">Kemi &amp; Dosering</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" onclick="selectEquipTab('dosing', this)">Kemi &amp; dosering</button>
           </div>
 
           <div id="equip-inspector-content" aria-live="polite">
             <!-- Populated by JS on load and tab switch -->
           </div>
         </div>
+          </article>
 
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">3.2</span>
+                <h3>Felsökningsmatris för montörer</h3>
+              </div>
+            </div>
         <!-- TROUBLESHOOTING MATRIX -->
-        <div style="margin-top: var(--space-xl);">
+        <div>
           <span class="mono-label">Snabbreferens vid servicebesök</span>
-          <h3 class="subhead" style="margin-top: var(--space-xs); margin-bottom: var(--space-md);">Felsökningsmatris för montörer</h3>
+          <h3 class="subhead" style="margin-top: var(--space-xs); margin-bottom: var(--space-md);">Symtom, orsak &amp; åtgärd på plats</h3>
           <div class="table-wrap">
             <table class="tech-table">
               <thead>
@@ -1478,19 +1541,30 @@
             </table>
           </div>
         </div>
+          </article>
+        </div>
       </section>
 
       <!-- =========================================================
-           MODUL 4: SERVICE & VINTERSTÄNGNING
+           STEG 4: SERVICE & VINTERSTÄNGNING
            ========================================================= -->
-      <section id="modul-4" class="module-section">
-        <span class="mono-label">Modul 4 · Säsongsavslutning &amp; frostskydd</span>
-        <h2 class="section-title">Service &amp; vinterstängning — <strong>installatörens protokoll</strong></h2>
+      <section id="steg-4" class="module-section">
+        <div class="module-header">
+          <span class="module-kicker">Steg 4 · Säsongsavslutning &amp; frostskydd</span>
+          <h2 class="section-title">Service &amp; vinterstängning — <strong>installatörens protokoll</strong></h2>
+          <p>
+            En slarvig vinterstängning leder till sprängda värmeväxlare, spruckna centralventiler och frostskadade markrör. Bocka av momenten nedan i takt med att du går igenom anläggningen — din checklista sparas automatiskt.
+          </p>
+        </div>
 
-        <p>
-          En slarvig vinterstängning leder till sprängda värmeväxlare, spruckna centralventiler och frostskadade markrör. Bocka av momenten nedan i takt med att du går igenom anläggningen — din checklista sparas automatiskt.
-        </p>
-
+        <div class="step-list">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">4.1</span>
+                <h3>Vinterkonservering &amp; +10 °C-regel</h3>
+              </div>
+            </div>
         <div class="callout callout--warning">
           <i data-lucide="thermometer-snowflake" class="callout-icon" aria-hidden="true"></i>
           <div>
@@ -1517,11 +1591,19 @@
             <!-- Populated by JS -->
           </div>
         </div>
+          </article>
 
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">4.2</span>
+                <h3>Vårstartskontroll: 5 kritiska punkter</h3>
+              </div>
+            </div>
         <!-- SPRING START KEY REMINDERS -->
-        <div class="layer" style="margin-top: var(--space-lg);">
+        <div class="layer">
           <span class="mono-label">Inför nästa säsong · Vårstartskontroll</span>
-          <h3 class="subhead" style="margin-top: var(--space-xs);">5 kritiska punkter när anläggningen öppnas igen</h3>
+          <h3 class="subhead" style="margin-top: var(--space-xs);">Kontrollista när anläggningen öppnas igen</h3>
           <div class="split-grid" style="margin-top: var(--space-md);">
             <ul class="spec-list" style="margin-top: 0;">
               <li><strong>1. O-ringar &amp; packningar:</strong> Rengör spår, smörj med silikonfett och byt ut deformerade/spruckna packningar före montering.</li>
@@ -1534,19 +1616,34 @@
             </ul>
           </div>
         </div>
+          </article>
+        </div>
       </section>
 
       <!-- =========================================================
-           MODUL 5: OMFATTANDE MONTÖRSQUIZ
+           STEG 5: OMFATTANDE MONTÖRSQUIZ
            ========================================================= -->
-      <section id="modul-5" class="module-section">
-        <span class="mono-label">Modul 5 · Quiz i 7 kategorier</span>
-        <h2 class="section-title">Quiz — Poolteknik &amp; VVS</h2>
-        <p>
-          Samtliga 28 frågor för teknikrum, rördragning, limning, bypass och vinterstängning finns på den gemensamma sidan för Quiz.
-        </p>
-        <div style="margin-top: var(--space-md);">
-          <a class="btn btn--primary" href="../knowledge-check.html?handbook=technical-room">Starta Quiz (Poolteknik) →</a>
+      <section id="steg-5" class="module-section">
+        <div class="module-header">
+          <span class="module-kicker">Steg 5 · Quiz i 7 kategorier</span>
+          <h2 class="section-title">Quiz — Poolteknik &amp; VVS</h2>
+        </div>
+
+        <div class="step-list">
+          <article class="step-block">
+            <div class="step-heading-row">
+              <div class="step-title-group">
+                <span class="step-badge">5.1</span>
+                <h3>Kunskapskontroll: Poolteknik &amp; VVS</h3>
+              </div>
+            </div>
+            <p>
+              Samtliga 28 frågor för teknikrum, rördragning, limning, bypass och vinterstängning finns på den gemensamma sidan för Quiz.
+            </p>
+            <div style="margin-top: var(--space-md);">
+              <a class="btn btn--primary" href="../knowledge-check.html?handbook=technical-room">Starta Quiz (Poolteknik) →</a>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -1568,7 +1665,7 @@
     const SCHEMATIC_NODES = {
       'intake': {
         zone: `ZON 1 · SUGSIDA (POOL -> TEKNIKRUM)`,
-        title: `Bräddavlopp & Bottenavlopp`,
+        title: `Bräddavlopp & bottenavlopp`,
         danger: false,
         summary: `Poolvattnet sugs ut via bräddavloppet (skimmern) med silkorg samt eventuellt bottenavlopp. I bräddavloppet kan en NetSkim-filterpåse placeras för att skona sandfiltret.`,
         specs: [
@@ -1615,7 +1712,7 @@
       },
       'heatpump': {
         zone: `ZON 5 · TRYCKSIDA (UPPVÄRMNING)`,
-        title: `Poolvärmepump med 3-ventilers Bypass`,
+        title: `Poolvärmepump med 3-ventilers bypass`,
         danger: false,
         summary: `Värmepumpen kopplas alltid parallellt via en 3-ventilers bypass efter filtret, så att vattnet redan är mekaniskt renat när det når värmeväxlaren.`,
         specs: [
@@ -1627,7 +1724,7 @@
       },
       'dosing': {
         zone: `ZON 6 · SIST PÅ TRYCKLEDNINGEN`,
-        title: `Doseringsautomatik, Saltklorinator & UV-C`,
+        title: `Doseringsautomatik, saltklorinator & UV-C`,
         danger: true,
         summary: `Desinfektion och pH-justering måste ALLTID sitta absolut sist på tryckledningen före poolinloppen — aldrig före filter eller värmepump!`,
         specs: [
@@ -1639,7 +1736,7 @@
       },
       'return': {
         zone: `ZON 7 · TRYCKSIDA -> POOLINLOPP`,
-        title: `Utgående kulventil & Returledning`,
+        title: `Utgående kulventil & returledning`,
         danger: false,
         summary: `Avstängningsventil precis innan det renade, uppvärmda och desinficerade vattnet lämnar teknikrummet mot poolens inlopp.`,
         specs: [
@@ -1653,7 +1750,7 @@
     const VALVE_MODES = {
       'filter': {
         route: `PUMP → TOPP AV FILTERBÄDD → BOTTEN → POOL`,
-        name: `Filter (Normalläge)`,
+        name: `Filter (normalläge)`,
         desc: `Normal filtreringsdrift. Vattnet pressas uppifrån och ner genom sand- eller glasbädden så partiklar fångas upp innan rent vatten går vidare till värmepump och pool.`
       },
       'backwash': {
@@ -1689,7 +1786,7 @@
         title: `Dimensionering, luftning & varvtalsstyrning`,
         cards: [
           {
-            head: `Dimensionering & Drift`,
+            head: `Dimensionering & drift`,
             body: `Reningsverket måste klara minst 3 omsättningar/dygn enligt norm; Folkpool dimensionerar för minst 4 omsättningar/dygn. Låt pumpen gå dygnet runt (24/7) så värmepump, UV-C och dosering fungerar utan avbrott.`
           },
           {
@@ -1697,21 +1794,21 @@
             body: `Står pumpen över vattenlinjen måste pumphuset fyllas med vatten före start (priming) och sugsidan vara 100% vakuumtät. Står den under vattenlinjen är avstängningsventiler på sug- och trycksida ett krav inför tömning av silkorg.`
           },
           {
-            head: `Varvtalsstyrning & Kavitation`,
+            head: `Varvtalsstyrning & kavitation`,
             body: `Lägre varvtal ger lägre strömförbrukning, tystare drift och bättre filtrering i sanden. Skramlande/väsande ljud (kavitation) orsakas av igensatt silkorg, halvstängd sugventil eller kollapsad sugslang.`
           },
           {
-            head: `Pumplock & Axeltätning`,
+            head: `Pumplock & axeltätning`,
             body: `Rengör spåret och smörj pumplockets O-ring med silikonfett (aldrig mineralolja). Torr gång i mer än några sekunder bränner den mekaniska axeltätningen.`
           }
         ]
       },
       'filter': {
-        label: `Komponentinspektor · Sandfilter & Glasfilter`,
+        label: `Komponentinspektor · Sandfilter & glasfilter`,
         title: `Filtermedia, manometeravläsning & backspolning`,
         cards: [
           {
-            head: `Filtersand vs Filterglas (AFM)`,
+            head: `Filtersand vs filterglas (AFM)`,
             body: `Klassisk filtersand ska bytas vart 5–8:e år vid klordrift. Filterglas har längre hållbarhet, motverkar biofouling/kanalisering i bädden och ger högre filtreringseffekt.`
           },
           {
@@ -1751,11 +1848,11 @@
         ]
       },
       'dosing': {
-        label: `Komponentinspektor · Kemi, Salt & Doseringsautomatik`,
+        label: `Komponentinspektor · Kemi, salt & doseringsautomatik`,
         title: `Prober, injektionsventiler & säkerhetsinvallning`,
         cards: [
           {
-            head: `Placering & Injektionsventiler`,
+            head: `Placering & injektionsventiler`,
             body: `All dosering (saltklorinator, UV-C, pH/klor-injektion) sitter absolut sist på tryckledningen före inloppen. Injektionsventiler måste ha hel backventil så poolvatten ej trycks baklänges.`
           },
           {
@@ -1791,13 +1888,13 @@
 
     const QUIZ_CATEGORIES = [
       { id: `all`, name: `Alla kategorier` },
-      { id: `slangar`, name: `Slangar & Rör` },
-      { id: `limning`, name: `Kopplingar & Limning` },
+      { id: `slangar`, name: `Slangar & rör` },
+      { id: `limning`, name: `Kopplingar & limning` },
       { id: `pumpar`, name: `Poolpumpar` },
-      { id: `filter`, name: `Filter & Centralventil` },
-      { id: `varmepump`, name: `Värmepumpar & Bypass` },
-      { id: `dosering`, name: `Dosering & Saltklorinator` },
-      { id: `vinter`, name: `Service & Vinterstängning` }
+      { id: `filter`, name: `Filter & centralventil` },
+      { id: `varmepump`, name: `Värmepumpar & bypass` },
+      { id: `dosering`, name: `Dosering & saltklorinator` },
+      { id: `vinter`, name: `Service & vinterstängning` }
     ];
 
     const QUIZ_QUESTIONS = [

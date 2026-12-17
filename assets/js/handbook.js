@@ -23,15 +23,15 @@
   }
 
   function initFloatingModuleBox() {
-    var sections = Array.prototype.slice.call(document.querySelectorAll('section[id^="modul-"]'));
+    var sections = Array.prototype.slice.call(document.querySelectorAll('section[id^="steg-"], section[id^="modul-"]'));
     if (sections.length === 0) return;
 
     var box = document.createElement('aside');
     box.id = 'aqualibra-floating-module';
     box.className = 'aqualibra-floating-module';
-    box.setAttribute('aria-label', 'Aktiv modul');
+    box.setAttribute('aria-label', 'Aktivt steg');
     box.innerHTML =
-      '<div class="aqualibra-floating-kicker" id="aqualibra-fm-kicker">Modul 1</div>' +
+      '<div class="aqualibra-floating-kicker" id="aqualibra-fm-kicker">Steg 1</div>' +
       '<div class="aqualibra-floating-title" id="aqualibra-fm-title"></div>' +
       '<button type="button" id="aqualibra-fm-top" class="aqualibra-floating-top">↑ Till toppen</button>';
     document.body.appendChild(box);
@@ -70,8 +70,8 @@
       var sec = sections[activeIdx];
       var num = activeIdx + 1;
       var h2 = sec.querySelector('h2');
-      var titleText = h2 ? h2.textContent.trim() : ('Modul ' + num);
-      document.getElementById('aqualibra-fm-kicker').textContent = 'Modul ' + num;
+      var titleText = h2 ? h2.textContent.trim() : ('Steg ' + num);
+      document.getElementById('aqualibra-fm-kicker').textContent = 'Steg ' + num;
       document.getElementById('aqualibra-fm-title').textContent = titleText;
     }
 
@@ -130,7 +130,7 @@
     var svgs = document.querySelectorAll('.module-section svg');
     for (var i = 0; i < svgs.length; i++) {
       (function (svg) {
-        if (svg.closest('.schematic-zoom-trigger')) return; // Existing triggers handled too
+        if (svg.closest('.schematic-zoom-trigger') || svg.hasAttribute('data-no-auto-lightbox')) return; // Handled separately
         var vb = svg.getAttribute('viewBox');
         if (!vb) return;
         svg.style.cursor = 'zoom-in';

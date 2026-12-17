@@ -227,31 +227,49 @@ body.aipool-handbook .lede,
 body.aipool-handbook .masthead-lede {
   font-size: 1rem !important;
   line-height: 1.6 !important;
-  color: #475569 !important;
+  color: #cbd5e1 !important;
+}
+
+body.aipool-handbook .lede strong,
+body.aipool-handbook .masthead-lede strong {
+  color: #ffffff !important;
 }
 
 body.aipool-handbook .site-header,
 body.aipool-handbook .masthead {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-top: 6px solid #162e51;
-  padding: 1.5rem 1.75rem;
+  background: linear-gradient(135deg, #162e51 0%, #0e2240 100%);
+  color: #f1f5f9;
+  border: 1px solid #1e3a5f;
+  border-top: 4px solid #0f62fe;
+  padding: 1.75rem 2rem;
 }
 
 /* Remove double top rule in pool handbook */
 body.aipool-handbook .index-header {
   border-top: none !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
   padding-top: 0 !important;
   margin-bottom: 0.75rem !important;
 }
 
-/* Unified horizontal module navigation bar for all handbooks */
+/* Unified horizontal module navigation bar for all handbooks (max 3 per row) */
 .aipool-module-nav {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
   margin-top: 1.25rem;
+}
+
+@media (max-width: 900px) {
+  .aipool-module-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .aipool-module-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .aipool-module-link {
@@ -284,6 +302,27 @@ body.aipool-handbook .index-header {
   font-size: 0.9rem;
   font-weight: 700;
   color: #0b0c0c;
+}
+
+body.aipool-handbook .aipool-module-link {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 4px solid #4589ff;
+  color: #f8fafc;
+}
+
+body.aipool-handbook .aipool-module-link:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(120, 169, 255, 0.55);
+  border-left-color: #78a9ff;
+}
+
+body.aipool-handbook .aipool-module-kicker {
+  color: #78a9ff;
+}
+
+body.aipool-handbook .aipool-module-title {
+  color: #ffffff;
 }
 
 /* ---------- Google Material-inspired circular ripple effect ---------- */
@@ -658,22 +697,6 @@ body.aipool-handbook .index-header {
   visibility: visible;
   transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 3px;
-  padding: 0.25rem;
-}
-
-.aipool-tooltip.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.aipool-tooltip.is-erasing {
-  opacity: 0;
-  transform: scale(0.76) translateY(4px);
-  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1), opacity 160ms ease;
-}
 
 /* ---------- Unified Handbook Tokens, KPI Cards, Floating Module & Lightbox ---------- */
 body.aipool-handbook {
@@ -785,17 +808,47 @@ body.aipool-handbook header.masthead {
   line-height: 1.45;
 }
 
-/* Floating Left-Edge Module Box */
+/* Dark Hero Box (matching top navbar & handbook headers across all portal/tool pages) */
+.aipool-hero-box {
+  background: linear-gradient(135deg, #162e51 0%, #0e2240 100%) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #1e3a5f !important;
+  border-top: 4px solid #0f62fe !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14) !important;
+}
+
+.aipool-hero-box .aipool-page-kicker {
+  color: #78a9ff !important;
+}
+
+.aipool-hero-box .aipool-page-title {
+  color: #ffffff !important;
+}
+
+.aipool-hero-box p {
+  color: #cbd5e1 !important;
+}
+
+.aipool-hero-box p strong {
+  color: #ffffff !important;
+}
+
+.aipool-hero-box .aipool-hero-group-label {
+  color: #78a9ff !important;
+}
+
+/* Floating Left-Edge Step Box (Dark Navy matching top header box) */
 .aqualibra-floating-module {
   position: fixed;
   left: 16px;
   top: 78px;
-  width: 210px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  width: 215px;
+  background: linear-gradient(135deg, #162e51 0%, #0e2240 100%);
+  border: 1px solid #1e3a5f;
   border-left: 4px solid #0f62fe;
-  padding: 0.75rem 0.9rem;
-  box-shadow: 0 6px 18px rgba(22, 46, 81, 0.1);
+  color: #f8fafc;
+  padding: 0.8rem 0.95rem;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.24);
   z-index: 40;
   opacity: 0;
   transform: translateX(-12px);
@@ -820,33 +873,36 @@ body.aipool-handbook header.masthead {
   font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: #0f62fe;
+  letter-spacing: 0.05em;
+  color: #78a9ff;
 }
 
 .aqualibra-floating-title {
   font-size: 0.85rem;
   font-weight: 700;
-  color: #0b0c0c;
-  margin-top: 0.15rem;
+  color: #ffffff;
+  margin-top: 0.2rem;
   line-height: 1.3;
 }
 
 .aqualibra-floating-top {
-  margin-top: 0.55rem;
-  padding: 0.25rem 0.5rem;
+  margin-top: 0.65rem;
+  padding: 0.3rem 0.6rem;
   font-family: var(--ai-mono);
   font-size: 0.72rem;
   font-weight: 700;
-  color: #162e51;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 3px;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .aqualibra-floating-top:hover {
-  background: #e5effd;
+  background: #0f62fe;
   border-color: #0f62fe;
+  color: #ffffff;
 }
 
 /* Top-right Handbook Knowledge Check Progress Pill */
@@ -877,6 +933,18 @@ body.aipool-handbook header.masthead {
   border-color: #0f62fe;
 }
 
+body.aipool-handbook .aqualibra-header-quiz {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 4px solid #4589ff;
+  color: #f8fafc;
+}
+
+body.aipool-handbook .aqualibra-header-quiz:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: #78a9ff;
+}
+
 .aqualibra-header-quiz-row {
   display: flex;
   align-items: center;
@@ -893,6 +961,10 @@ body.aipool-handbook header.masthead {
   color: #0f62fe;
 }
 
+body.aipool-handbook .aqualibra-header-quiz-pct {
+  color: #78a9ff;
+}
+
 .aqualibra-header-quiz-track {
   width: 100%;
   height: 5px;
@@ -901,11 +973,19 @@ body.aipool-handbook header.masthead {
   border-radius: 2px;
 }
 
+body.aipool-handbook .aqualibra-header-quiz-track {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 .aqualibra-header-quiz-fill {
   height: 100%;
   width: 0%;
   background: #0f62fe;
   transition: width 300ms ease;
+}
+
+body.aipool-handbook .aqualibra-header-quiz-fill {
+  background: #4589ff;
 }
 
 /* Unified Handbook Framing, Modules, Steps & Warnings (matching Handbok: Pool) */
@@ -919,23 +999,31 @@ body.aipool-handbook .page-grid {
 
 body.aipool-handbook .masthead,
 body.aipool-handbook .site-header {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-top: 6px solid #162e51;
-  padding: 1.75rem 2rem;
+  background: linear-gradient(135deg, #162e51 0%, #0e2240 100%) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #1e3a5f !important;
+  border-top: 4px solid #0f62fe !important;
+  padding: 1.75rem 2rem !important;
   display: grid;
   gap: 1rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+body.aipool-handbook .site-header .aipool-page-kicker,
+body.aipool-handbook .masthead .aipool-page-kicker {
+  color: #78a9ff !important;
 }
 
 body.aipool-handbook .masthead h1,
 body.aipool-handbook .site-header h1,
+body.aipool-handbook .masthead .aipool-page-title,
+body.aipool-handbook .site-header .aipool-page-title,
 body.aipool-handbook .headline-display {
   font-family: 'Public Sans', system-ui, sans-serif;
   font-size: clamp(1.75rem, 3vw, 2.35rem);
   font-weight: 800;
   line-height: 1.15;
-  color: #0b0c0c;
+  color: #ffffff !important;
   margin: 0;
 }
 
@@ -943,7 +1031,7 @@ body.aipool-handbook .masthead-lede,
 body.aipool-handbook .site-header .lede {
   font-size: 1.02rem;
   line-height: 1.6;
-  color: #475569;
+  color: #cbd5e1 !important;
   max-width: 72ch;
   margin: 0;
 }
@@ -954,20 +1042,19 @@ body.aipool-handbook .main-flow {
 }
 
 body.aipool-handbook .module-section {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-top: 4px solid #162e51;
-  padding: 1.75rem 2rem;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
   display: grid;
-  gap: 1.25rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  gap: 1.1rem;
 }
 
 body.aipool-handbook .module-header {
   display: grid;
-  gap: 0.35rem;
-  padding-bottom: 0.9rem;
-  border-bottom: 1px solid #e2e8f0;
+  gap: 0.3rem;
+  padding: 0 0 0.25rem 0;
+  border-bottom: 0;
 }
 
 body.aipool-handbook .module-kicker,
@@ -1001,20 +1088,42 @@ body.aipool-handbook .module-section > p {
 }
 
 body.aipool-handbook .step-list {
+  position: relative;
+  padding-left: 3.5rem;
   display: grid;
-  gap: 1.75rem;
+  gap: 1.5rem;
 }
 
-body.aipool-handbook .step-block {
+body.aipool-handbook .step-list::before {
+  content: "";
+  position: absolute;
+  left: 19px;
+  top: -0.45rem;
+  bottom: 1.25rem;
+  width: 3px;
+  background: #162e51;
+  border-radius: 9999px;
+}
+
+body.aipool-handbook .step-block,
+body.aipool-handbook .step-block:last-child {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-top: 4px solid #162e51;
+  padding: 1.65rem 1.85rem;
   display: grid;
   gap: 0.95rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
-body.aipool-handbook .step-block:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+body.aipool-handbook .step-block > .card-wrapper,
+body.aipool-handbook .step-block > .layer--white {
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 body.aipool-handbook .step-heading-row {
@@ -1032,18 +1141,48 @@ body.aipool-handbook .step-title-group {
 }
 
 body.aipool-handbook .step-badge {
+  position: absolute;
+  left: -3.5rem;
+  top: 1.35rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
   background: #162e51;
   color: #ffffff;
-  font-family: var(--ai-mono);
-  font-weight: 800;
-  font-size: 0.95rem;
-  font-variant-numeric: tabular-nums;
+  border: 0;
+  box-shadow: none;
+  font-family: 'Public Sans', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1;
+  z-index: 1;
+}
+
+@media (max-width: 640px) {
+  body.aipool-handbook .step-list {
+    padding-left: 2.75rem;
+  }
+
+  body.aipool-handbook .step-list::before {
+    left: 15px;
+  }
+
+  body.aipool-handbook .step-badge {
+    left: -2.75rem;
+    width: 32px;
+    height: 32px;
+    font-size: 0.75rem;
+    top: 1.15rem;
+  }
+
+  body.aipool-handbook .step-block,
+  body.aipool-handbook .step-block:last-child {
+    padding: 1.25rem 1rem;
+  }
 }
 
 body.aipool-handbook .step-title-group h3,

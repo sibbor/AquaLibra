@@ -10,7 +10,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="assets/css/tailwind.css?v=20261201a">
     <script src="assets/js/tailwind-config.js"></script>
-    <link rel="stylesheet" href="assets/css/site.css?v=20261201b">
+    <link rel="stylesheet" href="assets/css/site.css?v=20261217a">
 </head>
 
 <body class="bg-canvas text-ink font-sans antialiased">
@@ -24,21 +24,21 @@
         </div>
 
         <!-- HERO -->
-        <section class="bg-white border border-slate-300 border-t-[6px] border-t-[#162e51] p-5 sm:p-8 mb-6 shadow-sm">
+        <section class="aipool-hero-box p-5 sm:p-8 mb-6">
             <div class="aipool-page-kicker">
                 AquaLibra · Teknisk portal
             </div>
             <h1 id="hero-greeting" class="aipool-page-title">
                 Översikt
             </h1>
-            <p class="text-slate-600 max-w-3xl text-sm sm:text-base">
-                Samlad kunskapsportal för byggnation av Thermopool, installation av teknikrum &amp; VVS, pool-ritverktyg
-                med betong- och armeringskalkyl, vattenkemi i Kemrummet, sökbart quiz samt tekniska
+            <p class="max-w-3xl text-sm sm:text-base">
+                Samlad kunskapsportal för byggnation av pooler, installation av teknikrum &amp; VVS, pool-ritverktyg
+                med betong- och armeringskalkyl, vattenkemi i Kemrummet, kunskapskontroller samt tekniska
                 PDF-manualer. Alla resultat och inställningar lagras lokalt.
             </p>
             <div class="flex flex-wrap items-start mt-5" style="gap: 1.5rem 2.25rem;">
                 <div>
-                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe] mb-1.5">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#78a9ff] mb-1.5">
                         Handböcker</div>
                     <div class="flex flex-wrap gap-2">
                         <a class="aipool-ripple aipool-cat-btn--handbook inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
@@ -51,8 +51,8 @@
                             href="handbooks/pool-cover.html">Pooltak</a>
                     </div>
                 </div>
-                <div style="border-left: 1px solid #cbd5e1; padding-left: 1.75rem;">
-                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#c2410c] mb-1.5">Verktyg
+                <div style="border-left: 1px solid rgba(148, 163, 184, 0.28); padding-left: 1.75rem;">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#fb923c] mb-1.5">Verktyg
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <a class="aipool-ripple aipool-cat-btn--tools inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
@@ -61,8 +61,8 @@
                             href="tools/chemistry-room.html">Kemrummet</a>
                     </div>
                 </div>
-                <div style="border-left: 1px solid #cbd5e1; padding-left: 1.75rem;">
-                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#047857] mb-1.5">Kunskap
+                <div style="border-left: 1px solid rgba(148, 163, 184, 0.28); padding-left: 1.75rem;">
+                    <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#34d399] mb-1.5">Kunskap
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <a class="aipool-ripple aipool-cat-btn--knowledge inline-flex items-center justify-center px-4 py-2.5 font-bold text-sm rounded transition-colors"
@@ -124,8 +124,8 @@
                 <div class="flex justify-between items-center gap-2">
                     <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
                         01</span>
-                    <span class="font-mono text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm"
-                        id="pool-steps-badge">0 / 6 steg</span>
+                    <span
+                        class="font-mono text-xs font-bold px-2 py-0.5 bg-slate-100 text-slate-700 rounded-sm">Byggguide</span>
                 </div>
                 <h3 class="text-lg font-bold">Handbok: Pool — Thermopool (Dura &amp; Luxe)</h3>
                 <p class="text-sm text-slate-600">
@@ -145,7 +145,7 @@
                     <span class="font-mono text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-900 rounded-sm"
                         id="tek-steps-badge">0 / 12 steg</span>
                 </div>
-                <h3 class="text-lg font-bold">Handbok: Poolteknik — VVS &amp; Maskinpark</h3>
+                <h3 class="text-lg font-bold">Handbok: Poolteknik — VVS &amp; maskinpark</h3>
                 <p class="text-sm text-slate-600">
                     Interaktivt flödesschema, bypass-simulator, PVC-limning, pump- och filterdimensionering, felsökning
                     samt vinterkonservering. Innehåller 28 kontrollfrågor.
@@ -161,7 +161,7 @@
                     <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
                         03</span>
                 </div>
-                <h3 class="text-lg font-bold">Handbok: Liner &amp; Förberedelser</h3>
+                <h3 class="text-lg font-bold">Handbok: Liner &amp; förberedelser</h3>
                 <p class="text-sm text-slate-600">
                     Dräneringshål i bottenplatta, avjämning, spackling, bottenfilt/väggmatta, snäpp-in-list, sargsten
                     samt färdig påsliner och platssvetsad 1,5 mm duk.
@@ -177,7 +177,7 @@
                     <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Handbok
                         04</span>
                 </div>
-                <h3 class="text-lg font-bold">Handbok: Pooltak &amp; Övertäckning</h3>
+                <h3 class="text-lg font-bold">Handbok: Pooltak &amp; övertäckning</h3>
                 <p class="text-sm text-slate-600">
                     Skjutbara pooltak i kanalplast/klarglas, skenor, diagonalmått, ingjutna konsoler för lamelltak samt
                     säkerhet och snölastregler.
@@ -191,7 +191,7 @@
 
         <!-- PDF MANUALER -->
         <div class="flex flex-wrap items-center justify-between gap-2 mt-8 mb-3 pb-2 border-b-2 border-slate-200">
-            <h2 class="text-xl font-extrabold">PDF-manualer &amp; Tekniska dokument (<code>assets/manuals/</code>)</h2>
+            <h2 class="text-xl font-extrabold">PDF-manualer &amp; tekniska dokument (<code>assets/manuals/</code>)</h2>
             <span class="font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">8 st inlagda ·
                 Träpool &amp; Thermopool</span>
         </div>
@@ -225,7 +225,7 @@
             <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
                 <span
                     class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Vattenkemi</span>
-                <h3 class="text-base font-bold">Vattenkvalité — Guide</h3>
+                <h3 class="text-base font-bold">Vattenkvalité — guide</h3>
                 <p class="text-sm text-slate-600">Referensmanual för vattenbalans, pH, alkalinitet, klorering och
                     skötselrutiner.</p>
                 <div class="mt-auto pt-2">
@@ -238,7 +238,7 @@
             <article class="bg-white border border-slate-300 p-5 flex flex-col gap-2.5 aipool-card-anim">
                 <span
                     class="self-start font-mono text-xs font-bold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-sm">Stensarg</span>
-                <h3 class="text-base font-bold">Stensarg — Komplettering &amp; montering (Kap. 2.6.2)</h3>
+                <h3 class="text-base font-bold">Stensarg — komplettering &amp; montering (Kap. 2.6.2)</h3>
                 <p class="text-sm text-slate-600">Anvisning för breddning av toppregel med Minerit 8 mm, 30 mm
                     skvalpkant över snäpp-in-list, limning, fogning och skötsel.</p>
                 <div class="mt-auto pt-2">
@@ -362,10 +362,6 @@
                     document.getElementById('kpi-delta-sub').textContent = 'Spara en ny kontroll efter fler svar för att se förbättring.';
                 }
 
-                var poolState = window.AIPoolCookies.getPoolState();
-                if (poolState && Array.isArray(poolState.completedSteps)) {
-                    document.getElementById('pool-steps-badge').textContent = poolState.completedSteps.length + ' / 6 steg';
-                }
                 var tekState = window.AIPoolCookies.getTekState();
                 if (tekState && Array.isArray(tekState.checklistDone)) {
                     document.getElementById('tek-steps-badge').textContent = tekState.checklistDone.length + ' / 12 steg';
