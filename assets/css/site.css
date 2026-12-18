@@ -11,6 +11,8 @@
 }
 
 html, body {
+  width: 100%;
+  min-height: 100%;
   font-family: var(--ai-font);
   font-size: 16px;
   line-height: 1.6;
@@ -22,6 +24,11 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   overflow-x: clip;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 a {
@@ -76,7 +83,18 @@ a {
   display: block;
 }
 
+@media (max-width: 1023px) {
+  #aipool-nav-list,
+  #aipool-desktop-actions {
+    display: none !important;
+  }
+}
+
 @media (min-width: 1024px) {
+  #aipool-nav-list,
+  #aipool-desktop-actions {
+    display: flex !important;
+  }
   #aipool-topnav button#aipool-nav-toggle,
   #aipool-mobile-menu {
     display: none !important;

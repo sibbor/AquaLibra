@@ -214,7 +214,7 @@
           '</li>' +
         '</ul>' +
 
-        '<div class="hidden lg:flex items-center gap-2 shrink-0">' +
+        '<div id="aipool-desktop-actions" class="hidden lg:flex items-center gap-2 shrink-0">' +
           '<a href="' + base + 'settings.html" title="Inställningar" aria-label="Inställningar"' + (isSettings ? ' aria-current="page"' : '') + ' class="aipool-ripple inline-flex items-center justify-center w-9 h-9 rounded transition-colors ' + (isSettings ? 'bg-[#0f62fe] text-white' : 'text-slate-200 hover:bg-white/10 hover:text-white') + '">' +
             '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
               '<circle cx="12" cy="12" r="3"/>' +
