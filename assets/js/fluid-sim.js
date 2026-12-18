@@ -41,19 +41,36 @@
     this.dx = 0.125; this.ox = 0; this.oz = 0;
     this.wallTop = 1.5;
     this.solid = null;
+    this.bed = null;
+    this.holeTop = null;
+    this.poolMask = null;
     this.d = null;
     this.fR = null; this.fL = null; this.fD = null; this.fU = null;
     this.vx = null; this.vz = null;
     this.target = null;           // per-cell fill target depth (0 = no source)
+    this._smoothBuf = null;
     this.srcCount = 0;
     this.drainOff = false;
     this.drainRate = 0.95;        // m/s, used when water is switched off
-    this.fillRate = 0.30;         // m/s, rising level when a basin is filled
-    this.fricBase = 0.34;         // 1/s  linear damping (lets rings reflect before settling)
+    this.fillRate = 0.95;         // m/s, matches drain speed when filling a basin
+    this.inletFillActive = false;
+    this.streamActive = false;
+    this.streamLevel = 0;
+    this.streamTotalVol = 0;
+    this.streamRemEmitVol = 0;
+    this.streamEmittedVol = 0;
+    this.streamAirVol = 0;
+    this.streamEmitRate = 0;
+    this.streamInlets = null;
+    this._inletBasinMask = null;
+    this._bfsQueue = null;
+    this._bfsVis = null;
+    this._fallbackMask = null;
+    this.fricBase = 0.28;         // 1/s  linear damping (lets currents and rings propagate smoothly)
     this.fricMan = 0.02;          // roughness: thin sheets flow slower than deep water
-    this.thinDepth = 0.02;        // below this a film evaporates / seeps away
-    this.evapBase = 0.0025;       // m/s
-    this.evapK = 0.35;            // 1/s
+    this.thinDepth = 0.042;       // below this a film evaporates / seeps away
+    this.evapBase = 0.015;        // m/s
+    this.evapK = 1.1;             // 1/s
     this.sleeping = true;
     this.quiet = 0;
     this.maxDepth = 0;
@@ -83,7 +100,7 @@
    * re-mapped by position, so editing the drawing never resets the water.
    * Water that ends up inside a newly placed wall is pushed into its neighbours.
    */
-  Core.prototype.configure = function (ox, oz, W, H, dx, solid, wallTop) {
+  Core.prototype.configure = function (ox, oz, W, H, dx, solid, wallTop, bedArr, holeTopArr, poolMaskArr) {
     var n = W * H, i, j, k;
     var same = (this.W === W && this.H === H && Math.abs(this.dx - dx) < 1e-9 &&
       Math.abs(this.ox - ox) < 1e-6 && Math.abs(this.oz - oz) < 1e-6);
@@ -93,11 +110,21 @@
       var oW = this.W, oH = this.H, oox = this.ox, ooz = this.oz, odx = this.dx;
       this.W = W; this.H = H; this.n = n; this.dx = dx; this.ox = ox; this.oz = oz;
       this.solid = new Uint8Array(n);
+      this.bed = new Float32Array(n);
+      this.holeTop = new Float32Array(n);
+      this.poolMask = new Uint8Array(n);
       this.d = new Float32Array(n);
       this.fR = new Float32Array(n); this.fL = new Float32Array(n);
       this.fD = new Float32Array(n); this.fU = new Float32Array(n);
       this.vx = new Float32Array(n); this.vz = new Float32Array(n);
       this.target = new Float32Array(n);
+      this._inletBasinMask = new Uint8Array(n);
+      this._bfsQueue = new Int32Array(n);
+      this._bfsVis = new Uint8Array(n);
+      this._fallbackMask = new Uint8Array(n);
+      this._smoothBuf = new Float32Array(n);
+      this.inletFillActive = false;
+      this.streamActive = false;
       if (od && Math.abs(odx - dx) < 1e-9) {
         var sx = Math.round((oox - ox) / dx), sz = Math.round((ooz - oz) / dx);
         for (j = 0; j < oH; j++) {
@@ -114,10 +141,20 @@
       }
     }
     this.wallTop = wallTop;
-    var s = this.solid, d = this.d;
+    var s = this.solid, d = this.d, bed = this.bed, ht = this.holeTop, pm = this.poolMask;
     for (i = 0; i < n; i++) {
       var ns = solid[i] ? 1 : 0;
+      var nb = (bedArr && !ns) ? bedArr[i] : 0;
+      var nht = (holeTopArr && !ns) ? holeTopArr[i] : 0;
+      pm[i] = (poolMaskArr && poolMaskArr[i] && !ns) ? 1 : 0;
       if (s[i] !== ns) { s[i] = ns; geomChanged = true; }
+      if (Math.abs(bed[i] - nb) > 1e-4) {
+        var oldElev = bed[i] + d[i];
+        bed[i] = nb;
+        d[i] = oldElev > nb ? (oldElev - nb) : 0;
+        geomChanged = true;
+      }
+      ht[i] = nht;
     }
     var Wn = this.W, Hn = this.H, tg = this.target;
     for (i = 0; i < n; i++) {
@@ -155,7 +192,9 @@
     if (!this.n) return;
     this.d.fill(0); this.fR.fill(0); this.fL.fill(0); this.fD.fill(0); this.fU.fill(0);
     this.vx.fill(0); this.vz.fill(0); this.target.fill(0);
-    this.srcCount = 0; this.drainOff = false;
+    this.srcCount = 0; this.drainOff = false; this.breachOpenToGround = false; this.inletFillActive = false; this.streamActive = false;
+    this.streamRemEmitVol = 0; this.streamAirVol = 0; this.streamEmittedVol = 0; this.streamInlets = null;
+    if (this._inletBasinMask) this._inletBasinMask.fill(0);
     this.volume = 0; this.maxDepth = 0; this.flow = 0; this.thinCells = 0; this.candCount = 0;
     this.sleeping = true; this.quiet = 0;
     this.version++;
@@ -170,13 +209,206 @@
     this.version++; this.wake();
   };
 
-  /** Starts filling masked cells (like inlets running) until they reach `level`. */
+  /** Starts filling masked cells directly until they reach `level`. */
   Core.prototype.riseMask = function (mask, level) {
+    this.drainOff = false;
     for (var i = 0; i < this.n; i++) {
       if (mask[i] && !this.solid[i] && this.d[i] < level) this.target[i] = level;
     }
     this._recount();
     this.wake();
+  };
+
+  /**
+   * Starts rapid Drop-to-Grid physical filling from pool inlets: water is created at the
+   * inlet nozzles, falls onto the concrete slab, splashes outward, and physically fills each
+   * inlet-connected basin until the target depth `level` is reached.
+   * Any closed basin without inlets falls back cleanly to uniform rising fill.
+   */
+  Core.prototype.riseFromInlets = function (mask, inlets, level) {
+    if (!this.n) return;
+    if (!inlets || inlets.length === 0) {
+      this.inletFillActive = false;
+      this.streamActive = false;
+      this.riseMask(mask, level);
+      return;
+    }
+    var n = this.n, W = this.W, H = this.H, dx = this.dx, area = dx * dx;
+    if (!this._inletBasinMask || this._inletBasinMask.length !== n) {
+      this._inletBasinMask = new Uint8Array(n);
+      this._bfsQueue = new Int32Array(n);
+      this._bfsVis = new Uint8Array(n);
+      this._fallbackMask = new Uint8Array(n);
+      this._smoothBuf = new Float32Array(n);
+    }
+    var basinMask = this._inletBasinMask;
+    var q = this._bfsQueue;
+    var vis = this._bfsVis;
+    var fbMask = this._fallbackMask;
+    basinMask.fill(0);
+    vis.fill(0);
+    fbMask.fill(0);
+
+    this.drainOff = false;
+    var head = 0, tail = 0;
+    for (var k = 0; k < inlets.length; k++) {
+      var inl = inlets[k];
+      var px = inl.x + (inl.dirX || 0) * dx * 0.9;
+      var pz = inl.z + (inl.dirZ || 0) * dx * 0.9;
+      var gx = Math.floor((px - this.ox) / dx);
+      var gz = Math.floor((pz - this.oz) / dx);
+      var bestIdx = -1, bestD2 = 1e9;
+      for (var oz2 = -2; oz2 <= 2; oz2++) {
+        var zz = gz + oz2;
+        if (zz < 0 || zz >= H) continue;
+        for (var ox2 = -2; ox2 <= 2; ox2++) {
+          var xx = gx + ox2;
+          if (xx < 0 || xx >= W) continue;
+          var ci = zz * W + xx;
+          if (!mask[ci] || this.solid[ci]) continue;
+          var d2 = ox2 * ox2 + oz2 * oz2;
+          if (d2 < bestD2) { bestD2 = d2; bestIdx = ci; }
+        }
+      }
+      if (bestIdx >= 0 && !vis[bestIdx]) {
+        vis[bestIdx] = 1;
+        q[tail++] = bestIdx;
+      }
+    }
+
+    if (tail === 0) {
+      this.inletFillActive = false;
+      this.streamActive = false;
+      this.riseMask(mask, level);
+      return;
+    }
+
+    var nbDx = [1, -1, 0, 0];
+    var nbDz = [0, 0, 1, -1];
+    while (head < tail) {
+      var u = q[head++];
+      var ux = u % W, uz = (u / W) | 0;
+      for (var d = 0; d < 4; d++) {
+        var nx = ux + nbDx[d], nz = uz + nbDz[d];
+        if (nx < 0 || nx >= W || nz < 0 || nz >= H) continue;
+        var ni = nz * W + nx;
+        if (!mask[ni] || this.solid[ni] || vis[ni]) continue;
+        vis[ni] = 1;
+        q[tail++] = ni;
+      }
+    }
+
+    var targetVol = 0, basinArea = 0, hasFallback = false;
+    for (var i = 0; i < n; i++) {
+      if (!mask[i] || this.solid[i]) continue;
+      if (vis[i]) {
+        basinMask[i] = 1;
+        basinArea += area;
+        if (this.d[i] < level) targetVol += (level - this.d[i]) * area;
+      } else if (this.d[i] < level) {
+        fbMask[i] = 1;
+        hasFallback = true;
+      }
+    }
+    this._inletBasinArea = basinArea;
+
+    if (targetVol > 1e-4) {
+      var emitDur = Math.max(1.25, level / 0.72);
+      this.streamActive = true;
+      this.inletFillActive = true;
+      this.streamLevel = level;
+      this.streamTotalVol = targetVol;
+      this.streamRemEmitVol = targetVol;
+      this.streamEmittedVol = 0;
+      this.streamAirVol = 0;
+      this.streamEmitRate = targetVol / emitDur;
+      this.streamInlets = inlets;
+    } else {
+      this.streamActive = false;
+      this.inletFillActive = false;
+    }
+    if (hasFallback) this.riseMask(fbMask, level);
+    else this._recount();
+    this.wake();
+  };
+
+  /**
+   * Deposits real physical water volume (`vol` in m^3) and horizontal velocity
+   * `(vx, vz)` at grid cell `ci` from landed inlet stream packets.
+   * Strictly clamps local depth `<= streamLevel` / `wallTop * 0.96` so water never mounds
+   * above inlets or walls; excess volume spreads immediately outward across wet/open basin cells.
+   */
+  /**
+   * Deposits real physical water volume (`vol` in m^3) from landed inlet stream packets.
+   * Spreads volume cleanly outward across dry slabs first, then rises evenly across the
+   * inlet-connected basin without launching huge artificial wall-to-wall slosh waves,
+   * strictly capping depth <= `streamLevel` / `wallTop * 0.96`.
+   */
+  Core.prototype.depositVolume = function (ci, vol, vx, vz) {
+    if (!this.n || vol <= 0) return false;
+    var W = this.W, H = this.H, area = this.dx * this.dx;
+    if (ci < 0 || ci >= this.n || this.solid[ci]) return false;
+    var d = this.d, dx = this.dx;
+    var streamTarget = (this.streamLevel > 0 ? this.streamLevel : this.wallTop);
+    var ceiling = Math.min(this.wallTop * 0.96, streamTarget);
+    var basin = this._inletBasinMask;
+    var meanBasinD = this._inletBasinArea > 0.2 ? (this.volume / this._inletBasinArea) : this.maxDepth;
+
+    // Gentle local landing bump (~2.5 cm) so ripples radiate without wall-to-wall slosh
+    var dv = vol / area;
+    var localCap = Math.min(ceiling, Math.max(0.06, d[ci] + 0.025));
+    var directAdd = Math.max(0, Math.min(dv, localCap - d[ci]));
+    d[ci] += directAdd;
+    var remVol = vol - directAdd * area;
+
+    if (remVol > 1e-6) {
+      if (meanBasinD < 0.05) {
+        // Early floor wetting phase: BFS flood outward from each inlet landing spot
+        var q = this._bfsQueue, vis = this._bfsVis, solid = this.solid;
+        var floodCap = Math.min(ceiling, 0.075);
+        vis.fill(0);
+        var head = 0, tail = 0;
+        vis[ci] = 1;
+        q[tail++] = ci;
+        while (head < tail && remVol > 1e-6) {
+          var u = q[head++];
+          var capU = (u === ci) ? 0 : Math.max(0, floodCap - d[u]);
+          if (capU > 1e-5) {
+            var stepVol = Math.min(remVol, capU * area);
+            d[u] += stepVol / area;
+            remVol -= stepVol;
+            if (remVol <= 1e-6) break;
+          }
+          var ux = u % W, uz = (u / W) | 0;
+          if (ux + 1 < W && !vis[u + 1] && !solid[u + 1] && (!basin || !basin[ci] || basin[u + 1])) { vis[u + 1] = 1; q[tail++] = u + 1; }
+          if (ux > 0 && !vis[u - 1] && !solid[u - 1] && (!basin || !basin[ci] || basin[u - 1])) { vis[u - 1] = 1; q[tail++] = u - 1; }
+          if (uz + 1 < H && !vis[u + W] && !solid[u + W] && (!basin || !basin[ci] || basin[u + W])) { vis[u + W] = 1; q[tail++] = u + W; }
+          if (uz > 0 && !vis[u - W] && !solid[u - W] && (!basin || !basin[ci] || basin[u - W])) { vis[u - W] = 1; q[tail++] = u - W; }
+        }
+      }
+      // Distribute remaining volume evenly across the basin proportional to remaining headroom
+      if (remVol > 1e-6 && basin) {
+        var totalGap = 0;
+        for (var i = 0; i < this.n; i++) {
+          if (basin[i] && !this.solid[i] && d[i] < ceiling) totalGap += (ceiling - d[i]) * area;
+        }
+        if (totalGap > 1e-6) {
+          var ratio = Math.min(1, remVol / totalGap);
+          for (var j = 0; j < this.n; j++) {
+            if (basin[j] && !this.solid[j] && d[j] < ceiling) {
+              d[j] += (ceiling - d[j]) * ratio;
+            }
+          }
+        }
+      }
+    }
+
+    var momScale = Math.min(0.018, vol / Math.max(0.002, area * 0.5)) * dx;
+    if (vx > 0) this.fR[ci] += vx * momScale; else if (vx < 0) this.fL[ci] -= vx * momScale;
+    if (vz > 0) this.fD[ci] += vz * momScale; else if (vz < 0) this.fU[ci] -= vz * momScale;
+    this.version++;
+    this.wake();
+    return true;
   };
 
   Core.prototype._recount = function () {
@@ -189,19 +421,21 @@
   Core.prototype.step = function (dtFrame) {
     this.stepped = false;
     if (!this.n) return false;
-    var hasSrc = this.srcCount > 0 || this.drainOff;
+    var hasSrc = this.srcCount > 0 || this.drainOff || this.streamActive;
     if (this.sleeping && !hasSrc) return false;
     var rem = dtFrame > 0.05 ? 0.05 : dtFrame;
     if (rem <= 0) return false;
     var dmax = this.maxDepth > 0.05 ? this.maxDepth : 0.05;
     var c = Math.sqrt(GRAV * dmax);
     if (c < 0.7) c = 0.7;
-    var dtMax = 0.32 * this.dx / c;           // CFL condition
+    var dtMax = 0.24 * this.dx / c;           // tight CFL condition prevents high-frequency oscillations
     var ns = Math.ceil(rem / dtMax);
-    if (ns > 8) ns = 8;
+    if (ns > 10) ns = 10;
     if (ns < 1) ns = 1;
     var dt = rem / ns;
     for (var s = 0; s < ns; s++) this._sub(dt);
+    this._dampCheckerboard();
+    this._stepBreachAssist(rem);
     this._velocities();
     this.stepped = true;
     this.version++;
@@ -213,58 +447,180 @@
     return true;
   };
 
+  /**
+   * Mass-conserving symmetric filter that suppresses sub-grid odd-even (checkerboard) spikes
+   * without damping macro gravity waves or losing a single drop of volume.
+   */
+  Core.prototype._dampCheckerboard = function () {
+    var W = this.W, H = this.H, d = this.d, solid = this.solid, bed = this.bed;
+    if (!this.n || W < 3 || H < 3) return;
+    if (!this._smoothBuf || this._smoothBuf.length !== this.n) this._smoothBuf = new Float32Array(this.n);
+    var tmp = this._smoothBuf;
+    tmp.set(d);
+    var eps = 0.095;
+    for (var z = 0; z < H; z++) {
+      for (var x = 0; x < W; x++) {
+        var i = z * W + x;
+        if (solid[i] || tmp[i] <= 0.015) continue;
+        var bi = bed[i], di = tmp[i];
+        var flx = 0;
+        if (x + 1 < W && !solid[i + 1] && tmp[i + 1] > 0.015 && Math.abs(bed[i + 1] - bi) < 0.02) {
+          flx = eps * (tmp[i + 1] - di);
+          d[i] += flx; d[i + 1] -= flx;
+        }
+        if (z + 1 < H && !solid[i + W] && tmp[i + W] > 0.015 && Math.abs(bed[i + W] - bi) < 0.02) {
+          flx = eps * (tmp[i + W] - di);
+          d[i] += flx; d[i + W] -= flx;
+        }
+      }
+    }
+  };
+
+  /**
+   * Accelerates basin discharge cleanly while water is actively pouring out through an
+   * exterior breach or mid-wall hole, strictly halting above `minSill` so water below a
+   * mid-wall cutout stays inside the pool. Zero effect when basin perimeter is intact.
+   */
+  Core.prototype._stepBreachAssist = function (dt) {
+    if (this.streamActive || this.srcCount > 0 || this.drainOff || !this.poolMask) return;
+    var W = this.W, H = this.H, n = this.n, pm = this.poolMask, solid = this.solid;
+    var d = this.d, bed = this.bed, dx = this.dx;
+    var leakCells = 0, minSill = 1e9, spillIdx = -1, spillCount = 0;
+    for (var z = 1; z < H - 1; z++) {
+      for (var x = 1; x < W - 1; x++) {
+        var i = z * W + x;
+        if (solid[i] || !pm[i]) continue;
+        var elev = bed[i] + d[i];
+        if (elev <= 0.015) continue;
+        var nbs = [i + 1, i - 1, i + W, i - W];
+        for (var k = 0; k < 4; k++) {
+          var nb = nbs[k];
+          if (!solid[nb] && !pm[nb]) {
+            var sill = bed[i] > bed[nb] ? bed[i] : bed[nb];
+            if (elev > sill + 0.015) {
+              leakCells++;
+              if (sill < minSill) minSill = sill;
+              if (spillCount === 0 || (k & 1) === 0) { spillIdx = nb; spillCount++; }
+            }
+          }
+        }
+      }
+    }
+    if (leakCells === 0) return;
+    var maxElev = 0, poolCells = 0;
+    for (var i2 = 0; i2 < n; i2++) {
+      if (pm[i2] && !solid[i2] && d[i2] > 0) {
+        var e2 = bed[i2] + d[i2];
+        if (e2 > maxElev) maxElev = e2;
+        if (e2 > minSill) poolCells++;
+      }
+    }
+    var headAbove = maxElev - minSill;
+    if (headAbove <= 0.015 || poolCells === 0) return;
+    if (minSill <= 0.02) this.breachOpenToGround = true;
+    var leakW = leakCells * dx;
+    var dropRate = (0.36 + 0.34 * Math.min(3.0, leakW)) * Math.max(0.28, headAbove);
+    var drop = dropRate * dt;
+    var removedVol = 0, area = dx * dx, tot = 0, maxD = 0;
+    for (var i3 = 0; i3 < n; i3++) {
+      if (!solid[i3] && pm[i3] && d[i3] > 0) {
+        var minDepth = minSill > bed[i3] ? (minSill - bed[i3]) : 0;
+        if (d[i3] > minDepth) {
+          var dd = Math.min(drop, d[i3] - minDepth);
+          d[i3] -= dd;
+          removedVol += dd * area;
+        }
+      }
+    }
+    if (spillIdx >= 0 && removedVol > 0) {
+      d[spillIdx] = Math.min(this.wallTop * 0.45, d[spillIdx] + (removedVol * 0.25) / area);
+    }
+    for (var i4 = 0; i4 < n; i4++) {
+      if (solid[i4]) continue;
+      tot += d[i4];
+      if (d[i4] > maxD) maxD = d[i4];
+    }
+    this.volume = tot * area;
+    this.maxDepth = maxD;
+  };
+
   Core.prototype._sub = function (dt) {
     var W = this.W, H = this.H, d = this.d, solid = this.solid;
+    var bed = this.bed, ht = this.holeTop;
     var fR = this.fR, fL = this.fL, fD = this.fD, fU = this.fU;
     var dx = this.dx, area = dx * dx, gdt = GRAV * dt;
     var fb = this.fricBase, fm = this.fricMan;
     var flow = 0, lost = 0;
-    var x, z, i, j, di, dj, de, fr, r, l, dn, up, sum, vol, k;
+    var x, z, i, j, bi, bj, di, hi, hj, sill, ceil, de, fr, r, l, dn, up, sum, vol, k;
 
-    // ---- pass 1: accelerate pipe fluxes from the head difference to each neighbour
+    // ---- pass 1: accelerate pipe fluxes from elevation head difference (H = bed + d) over sill
     for (z = 0; z < H; z++) {
       for (x = 0; x < W; x++) {
         i = z * W + x;
         if (solid[i]) { fR[i] = 0; fL[i] = 0; fD[i] = 0; fU[i] = 0; continue; }
-        di = d[i];
+        bi = bed[i]; di = d[i]; hi = bi + di;
         r = 0; l = 0; dn = 0; up = 0;
-        // +x neighbour (outside the grid acts as an empty, open drain)
-        if (x + 1 < W) { j = i + 1; dj = solid[j] ? -1 : d[j]; } else dj = 0;
-        if (dj >= 0) {
-          de = di > dj ? di : dj;
+        // +x neighbour (outside the grid acts as an empty, open drain at bed=0)
+        if (x + 1 < W) { j = i + 1; hj = solid[j] ? -1 : (bed[j] + d[j]); bj = solid[j] ? 0 : bed[j]; } else { j = -1; hj = 0; bj = 0; }
+        if (hj >= 0) {
+          sill = bi > bj ? bi : bj;
+          de = (hi > hj ? hi : hj) - sill;
+          if (j >= 0 && (ht[i] > 0 || ht[j] > 0)) {
+            ceil = (ht[i] > 0 && ht[j] > 0) ? (ht[i] < ht[j] ? ht[i] : ht[j]) : (ht[i] > 0 ? ht[i] : ht[j]);
+            if (ceil > sill && de > ceil - sill) de = ceil - sill;
+          }
           if (de > 0) {
             fr = fb + fm / (de > 0.015 ? de : 0.015);
-            r = (fR[i] + gdt * de * (di - dj)) / (1 + dt * fr);
+            var gMulR = (bi > 0 || bj > 0 || (j >= 0 && (ht[i] > 0 || ht[j] > 0))) ? 1.55 : 1.0;
+            r = (fR[i] + gdt * gMulR * de * (hi - hj)) / (1 + dt * fr);
             if (r < 0) r = 0;
           }
         }
         // -x
-        if (x > 0) { j = i - 1; dj = solid[j] ? -1 : d[j]; } else dj = 0;
-        if (dj >= 0) {
-          de = di > dj ? di : dj;
+        if (x > 0) { j = i - 1; hj = solid[j] ? -1 : (bed[j] + d[j]); bj = solid[j] ? 0 : bed[j]; } else { j = -1; hj = 0; bj = 0; }
+        if (hj >= 0) {
+          sill = bi > bj ? bi : bj;
+          de = (hi > hj ? hi : hj) - sill;
+          if (j >= 0 && (ht[i] > 0 || ht[j] > 0)) {
+            ceil = (ht[i] > 0 && ht[j] > 0) ? (ht[i] < ht[j] ? ht[i] : ht[j]) : (ht[i] > 0 ? ht[i] : ht[j]);
+            if (ceil > sill && de > ceil - sill) de = ceil - sill;
+          }
           if (de > 0) {
             fr = fb + fm / (de > 0.015 ? de : 0.015);
-            l = (fL[i] + gdt * de * (di - dj)) / (1 + dt * fr);
+            var gMulL = (bi > 0 || bj > 0 || (j >= 0 && (ht[i] > 0 || ht[j] > 0))) ? 1.55 : 1.0;
+            l = (fL[i] + gdt * gMulL * de * (hi - hj)) / (1 + dt * fr);
             if (l < 0) l = 0;
           }
         }
         // +z
-        if (z + 1 < H) { j = i + W; dj = solid[j] ? -1 : d[j]; } else dj = 0;
-        if (dj >= 0) {
-          de = di > dj ? di : dj;
+        if (z + 1 < H) { j = i + W; hj = solid[j] ? -1 : (bed[j] + d[j]); bj = solid[j] ? 0 : bed[j]; } else { j = -1; hj = 0; bj = 0; }
+        if (hj >= 0) {
+          sill = bi > bj ? bi : bj;
+          de = (hi > hj ? hi : hj) - sill;
+          if (j >= 0 && (ht[i] > 0 || ht[j] > 0)) {
+            ceil = (ht[i] > 0 && ht[j] > 0) ? (ht[i] < ht[j] ? ht[i] : ht[j]) : (ht[i] > 0 ? ht[i] : ht[j]);
+            if (ceil > sill && de > ceil - sill) de = ceil - sill;
+          }
           if (de > 0) {
             fr = fb + fm / (de > 0.015 ? de : 0.015);
-            dn = (fD[i] + gdt * de * (di - dj)) / (1 + dt * fr);
+            var gMulD = (bi > 0 || bj > 0 || (j >= 0 && (ht[i] > 0 || ht[j] > 0))) ? 1.55 : 1.0;
+            dn = (fD[i] + gdt * gMulD * de * (hi - hj)) / (1 + dt * fr);
             if (dn < 0) dn = 0;
           }
         }
         // -z
-        if (z > 0) { j = i - W; dj = solid[j] ? -1 : d[j]; } else dj = 0;
-        if (dj >= 0) {
-          de = di > dj ? di : dj;
+        if (z > 0) { j = i - W; hj = solid[j] ? -1 : (bed[j] + d[j]); bj = solid[j] ? 0 : bed[j]; } else { j = -1; hj = 0; bj = 0; }
+        if (hj >= 0) {
+          sill = bi > bj ? bi : bj;
+          de = (hi > hj ? hi : hj) - sill;
+          if (j >= 0 && (ht[i] > 0 || ht[j] > 0)) {
+            ceil = (ht[i] > 0 && ht[j] > 0) ? (ht[i] < ht[j] ? ht[i] : ht[j]) : (ht[i] > 0 ? ht[i] : ht[j]);
+            if (ceil > sill && de > ceil - sill) de = ceil - sill;
+          }
           if (de > 0) {
             fr = fb + fm / (de > 0.015 ? de : 0.015);
-            up = (fU[i] + gdt * de * (di - dj)) / (1 + dt * fr);
+            var gMulU = (bi > 0 || bj > 0 || (j >= 0 && (ht[i] > 0 || ht[j] > 0))) ? 1.55 : 1.0;
+            up = (fU[i] + gdt * gMulU * de * (hi - hj)) / (1 + dt * fr);
             if (up < 0) up = 0;
           }
         }
@@ -345,8 +701,8 @@
         if (uz > 8) uz = 8; else if (uz < -8) uz = -8;
         vx[i] = ux; vz[i] = uz;
         spd = ux * ux + uz * uz;
-        if (spd > 0.64 && d[i] > 0.006) {
-          // fast water + steep surface = where real water throws droplets
+        if (spd > 1.45 && d[i] > 0.015) {
+          // fast water + steep surface = where real water throws droplets (ignore sub-grid noise)
           g = 0;
           if (x > 0) g += Math.abs(d[i] - d[i - 1]);
           if (x + 1 < W) g += Math.abs(d[i] - d[i + 1]);
@@ -375,11 +731,12 @@
   Core.prototype.impulse = function (mx, mz, amp, sigma) {
     if (!this.n) return;
     var dx = this.dx, W = this.W, H = this.H;
+    var safeSigma = sigma > dx * 1.35 ? sigma : dx * 1.35;
     var cx = (mx - this.ox) / dx - 0.5, cz = (mz - this.oz) / dx - 0.5;
-    var R = Math.ceil(3 * sigma / dx) + 1;
+    var R = Math.ceil(3 * safeSigma / dx) + 1;
     var i0 = Math.max(0, Math.floor(cx) - R), i1 = Math.min(W - 1, Math.ceil(cx) + R);
     var j0 = Math.max(0, Math.floor(cz) - R), j1 = Math.min(H - 1, Math.ceil(cz) + R);
-    var s2 = sigma * sigma;
+    var s2 = safeSigma * safeSigma;
     for (var j = j0; j <= j1; j++) {
       for (var i = i0; i <= i1; i++) {
         var idx = j * W + i;
@@ -690,12 +1047,37 @@
     '  float r = length(gl_PointCoord - 0.5) * 2.0;',
     '  float a = (1.0 - smoothstep(0.55, 1.0, r)) * vAlpha;',
     '  if (a < 0.02) discard;',
-    '  vec3 col = mix(vec3(0.62, 0.86, 0.98), vec3(1.0), 1.0 - r);',
+    '  vec3 col = mix(vec3(0.10, 0.52, 0.90), vec3(0.75, 0.94, 1.0), 1.0 - r);',
     '  gl_FragColor = vec4(col, a);',
     '}'
   ].join('\n');
 
-  var MAX_DROPS = 320;
+  var MAX_DROPS = 360;
+  var MAX_JETS = 24;
+  var JET_SEGS = 12;
+
+  var JET_VS = [
+    'attribute vec2 aJetUv;',
+    'varying vec2 vJetUv;',
+    'void main() {',
+    '  vJetUv = aJetUv;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+    '}'
+  ].join('\n');
+
+  var JET_FS = [
+    'uniform float uTime;',
+    'varying vec2 vJetUv;',
+    NOISE_GLSL,
+    'void main() {',
+    '  float edge = 1.0 - abs(vJetUv.y * 2.0 - 1.0);',
+    '  float flow = vnoise(vec2(vJetUv.x * 7.5 - uTime * 7.5, vJetUv.y * 3.5));',
+    '  float core = smoothstep(0.04, 0.65, edge);',
+    '  vec3 col = mix(vec3(0.02, 0.36, 0.80), vec3(0.46, 0.88, 1.0), 0.25 + 0.55 * flow + 0.20 * vJetUv.x);',
+    '  float a = core * (0.72 + 0.26 * flow) * smoothstep(0.0, 0.06, vJetUv.x);',
+    '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.96));',
+    '}'
+  ].join('\n');
 
   function View(THREE, core, parent) {
     this.T = THREE;
@@ -713,12 +1095,13 @@
     this.wallGeo = null; this.walls = null; this.faceCell = null; this.faceCount = 0;
     this.geomVersion = -1; this.dataVersion = -1;
     this.gridKey = '';
-    // spray drops (preallocated pool, swap-remove)
+    // spray + volumetric drops (preallocated pool, swap-remove)
     this.dropCount = 0;
     this.dPos = new Float32Array(MAX_DROPS * 3);
     this.dVel = new Float32Array(MAX_DROPS * 3);
     this.dLife = new Float32Array(MAX_DROPS);
     this.dSize = new Float32Array(MAX_DROPS);
+    this.dVol = new Float32Array(MAX_DROPS);
     this.dAttrSize = new Float32Array(MAX_DROPS);
     this.dAttrAlpha = new Float32Array(MAX_DROPS);
     this.dropGeo = new THREE.BufferGeometry();
@@ -735,6 +1118,38 @@
     this.dropPoints.frustumCulled = false;
     this.dropPoints.renderOrder = 6;
     this.root.add(this.dropPoints);
+    // continuous curved 3D water jet ribbons (crossed '+' strips per arc, Zero-GC)
+    var vertsPerJet = (JET_SEGS + 1) * 4;
+    var trisPerJet = JET_SEGS * 12;
+    this.jetCount = 0;
+    this.jPos = new Float32Array(MAX_JETS * vertsPerJet * 3);
+    this.jUv = new Float32Array(MAX_JETS * vertsPerJet * 2);
+    var jIdx = new Uint16Array(MAX_JETS * trisPerJet);
+    var jp = 0;
+    for (var j = 0; j < MAX_JETS; j++) {
+      var vBase = j * vertsPerJet;
+      for (var sg = 0; sg < JET_SEGS; sg++) {
+        var rA = vBase + sg * 4, rB = rA + 4;
+        jIdx[jp++] = rA;     jIdx[jp++] = rA + 1; jIdx[jp++] = rB;
+        jIdx[jp++] = rA + 1; jIdx[jp++] = rB + 1; jIdx[jp++] = rB;
+        jIdx[jp++] = rA + 2; jIdx[jp++] = rA + 3; jIdx[jp++] = rB + 2;
+        jIdx[jp++] = rA + 3; jIdx[jp++] = rB + 3; jIdx[jp++] = rB + 2;
+      }
+    }
+    this.jetGeo = new THREE.BufferGeometry();
+    this.jetGeo.setAttribute('position', new THREE.BufferAttribute(this.jPos, 3));
+    this.jetGeo.setAttribute('aJetUv', new THREE.BufferAttribute(this.jUv, 2));
+    this.jetGeo.setIndex(new THREE.BufferAttribute(jIdx, 1));
+    this.jetGeo.setDrawRange(0, 0);
+    this.jetMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uTime: this.uniforms.uTime },
+      vertexShader: JET_VS, fragmentShader: JET_FS
+    });
+    this.jetMesh = new THREE.Mesh(this.jetGeo, this.jetMat);
+    this.jetMesh.frustumCulled = false;
+    this.jetMesh.renderOrder = 6;
+    this.root.add(this.jetMesh);
     this.sprayCarry = 0;
     this.materials = null;
   }
@@ -855,27 +1270,29 @@
 
   /** Uploads the current depth field to the GPU buffers (no allocation). */
   View.prototype._updateData = function () {
-    var core = this.core, W = core.W, H = core.H, d = core.d, solid = core.solid, dx = core.dx;
+    var core = this.core, W = core.W, H = core.H, d = core.d, bed = core.bed, solid = core.solid, dx = core.dx;
     var pos = this.geo.attributes.position.array, nor = this.geo.attributes.normal.array, info = this.geo.attributes.aInfo.array;
     var vx = core.vx, vz = core.vz;
-    var x, z, i, sd, c, dv;
+    var x, z, i, sd, c, dv, elev;
     for (z = 0; z < H; z++) {
       for (x = 0; x < W; x++) {
         i = z * W + x;
-        if (solid[i]) {                       // wall cells borrow the water level next to them
-          sd = 0; c = 0;
-          if (x > 0 && !solid[i - 1]) { sd += d[i - 1]; c++; }
-          if (x + 1 < W && !solid[i + 1]) { sd += d[i + 1]; c++; }
-          if (z > 0 && !solid[i - W]) { sd += d[i - W]; c++; }
-          if (z + 1 < H && !solid[i + W]) { sd += d[i + W]; c++; }
+        if (solid[i]) {                       // wall cells borrow water elevation next to them
+          sd = 0; c = 0; elev = 0;
+          if (x > 0 && !solid[i - 1] && d[i - 1] > 0.002) { sd += d[i - 1]; elev += bed[i - 1] + d[i - 1]; c++; }
+          if (x + 1 < W && !solid[i + 1] && d[i + 1] > 0.002) { sd += d[i + 1]; elev += bed[i + 1] + d[i + 1]; c++; }
+          if (z > 0 && !solid[i - W] && d[i - W] > 0.002) { sd += d[i - W]; elev += bed[i - W] + d[i - W]; c++; }
+          if (z + 1 < H && !solid[i + W] && d[i + W] > 0.002) { sd += d[i + W]; elev += bed[i + W] + d[i + W]; c++; }
           dv = c ? sd / c : 0;
+          elev = c ? elev / c : 0;
           info[i * 4 + 1] = 0; info[i * 4 + 2] = 0; info[i * 4 + 3] = 1;
         } else {
           dv = d[i];
+          elev = bed[i] + dv;
           info[i * 4 + 1] = vx[i]; info[i * 4 + 2] = vz[i]; info[i * 4 + 3] = 0;
         }
         info[i * 4] = dv;
-        pos[i * 3 + 1] = BED_Y + dv;
+        pos[i * 3 + 1] = BED_Y + elev;
       }
     }
     var inv = 1 / (2 * dx), hl, hr, hu, hd, nx, nz, len;
@@ -894,13 +1311,16 @@
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.normal.needsUpdate = true;
     this.geo.attributes.aInfo.needsUpdate = true;
-    // wall tint faces follow the local water level
+    // wall tint faces follow local elevation (from sill bed to surface)
     if (this.wallGeo) {
       var wp = this.wallGeo.attributes.position.array, wd = this.wallGeo.attributes.aDepth.array;
-      var top = core.wallTop, f, dd, ty;
+      var top = core.wallTop, f, ci, dd, by, ty;
       for (f = 0; f < this.faceCount; f++) {
-        dd = d[this.faceCell[f]];
-        ty = BED_Y + (dd < top ? dd : top);
+        ci = this.faceCell[f];
+        dd = d[ci];
+        by = BED_Y + bed[ci];
+        ty = BED_Y + (bed[ci] + dd < top ? bed[ci] + dd : top);
+        wp[f * 12 + 1] = by; wp[f * 12 + 4] = by;
         wp[f * 12 + 7] = ty; wp[f * 12 + 10] = ty;
         wd[f * 4] = dd; wd[f * 4 + 1] = dd; wd[f * 4 + 2] = dd; wd[f * 4 + 3] = dd;
       }
@@ -909,20 +1329,86 @@
     }
   };
 
-  /** Spawns one ballistic spray droplet (model-space metres). */
-  View.prototype.spawnDrop = function (x, y, z, vx, vy, vz, size) {
+  /** Spawns one ballistic spray or volumetric water packet (model-space metres). */
+  View.prototype.spawnDrop = function (x, y, z, vx, vy, vz, size, vol) {
     if (this.dropCount >= MAX_DROPS) return;
     var k = this.dropCount++;
     this.dPos[k * 3] = x; this.dPos[k * 3 + 1] = y; this.dPos[k * 3 + 2] = z;
     this.dVel[k * 3] = vx; this.dVel[k * 3 + 1] = vy; this.dVel[k * 3 + 2] = vz;
-    this.dLife[k] = 2.2;
+    this.dLife[k] = vol > 0 ? 3.5 : 2.2;
     this.dSize[k] = size;
+    this.dVol[k] = vol || 0;
+  };
+
+  /**
+   * Appends one smooth crossed-ribbon curved ballistic arc to the Zero-GC jet buffer.
+   * Supports cylindrical inlet streams (`hw0/hw1` omitted) OR wide cohesive waterfall sheets (`hw0, hw1`).
+   */
+  View.prototype.addJetArc = function (x0, y0, z0, vx, vy, vz, r0, r1, hw0, hw1) {
+    if (this.jetCount >= MAX_JETS) return;
+    var core = this.core;
+    var vertsPerJet = (JET_SEGS + 1) * 4;
+    var baseV = this.jetCount * vertsPerJet;
+    var jPos = this.jPos, jUv = this.jUv;
+    var hW0 = typeof hw0 === 'number' ? hw0 : r0;
+    var hW1 = typeof hw1 === 'number' ? hw1 : r1;
+
+    // Estimate flight time down to floor/surface/sill
+    var tHit = 0.08;
+    var dtProbe = 0.02;
+    for (var s = 1; s <= 45; s++) {
+      var tt = s * dtProbe;
+      var px = x0 + vx * tt;
+      var py = y0 + vy * tt - 0.5 * GRAV * tt * tt;
+      var pz = z0 + vz * tt;
+      var ci = core.indexAt(px, pz);
+      var surfY = ci >= 0 ? (BED_Y + (core.solid[ci] ? core.wallTop : core.bed[ci] + core.d[ci])) : BED_Y;
+      if (py <= surfY + 0.01) {
+        tHit = tt;
+        break;
+      }
+      tHit = tt;
+    }
+
+    // Horizontal perpendicular normal for wide horizontal sheet, binormal for vertical thickness
+    var hLen = Math.hypot(vx, vz) || 1;
+    var pxN = -vz / hLen, pzN = vx / hLen;
+    var tanX = vx / hLen, tanZ = vz / hLen;
+
+    for (var seg = 0; seg <= JET_SEGS; seg++) {
+      var u = seg / JET_SEGS;
+      var ts = u * tHit;
+      var sx = x0 + vx * ts;
+      var sy = y0 + vy * ts - 0.5 * GRAV * ts * ts;
+      var sz = z0 + vz * ts;
+      var vyNow = vy - GRAV * ts;
+      var tMag = Math.hypot(hLen, vyNow) || 1;
+      var bx = -(vyNow / tMag) * tanX;
+      var by = hLen / tMag;
+      var bz = -(vyNow / tMag) * tanZ;
+      var rad = r0 + (r1 - r0) * u;
+      var hw = hW0 + (hW1 - hW0) * u;
+      var vi = (baseV + seg * 4) * 3;
+      var ui = (baseV + seg * 4) * 2;
+
+      jPos[vi]     = sx - pxN * hw;  jPos[vi + 1]  = sy;           jPos[vi + 2]  = sz - pzN * hw;
+      jPos[vi + 3] = sx + pxN * hw;  jPos[vi + 4]  = sy;           jPos[vi + 5]  = sz + pzN * hw;
+      jPos[vi + 6] = sx - bx * rad;  jPos[vi + 7]  = sy - by * rad; jPos[vi + 8]  = sz - bz * rad;
+      jPos[vi + 9] = sx + bx * rad;  jPos[vi + 10] = sy + by * rad; jPos[vi + 11] = sz + bz * rad;
+
+      jUv[ui]     = u; jUv[ui + 1] = 0;
+      jUv[ui + 2] = u; jUv[ui + 3] = 1;
+      jUv[ui + 4] = u; jUv[ui + 5] = 0;
+      jUv[ui + 6] = u; jUv[ui + 7] = 1;
+    }
+    this.jetCount++;
   };
 
   View.prototype._updateDrops = function (dt) {
-    var core = this.core, k = 0, p = this.dPos, v = this.dVel;
+    var core = this.core, k = 0, p = this.dPos, v = this.dVel, dvArr = this.dVol;
     while (k < this.dropCount) {
       var b = k * 3;
+      var pktVol = dvArr[k];
       v[b + 1] -= GRAV * dt;
       p[b] += v[b] * dt; p[b + 1] += v[b + 1] * dt; p[b + 2] += v[b + 2] * dt;
       this.dLife[k] -= dt;
@@ -931,23 +1417,48 @@
         var ci = core.indexAt(p[b], p[b + 2]);
         if (ci < 0) {
           dead = p[b + 1] < BED_Y;
+          if (dead && pktVol > 0) core.streamAirVol = Math.max(0, core.streamAirVol - pktVol);
         } else if (core.solid[ci]) {
-          dead = p[b + 1] < BED_Y + core.wallTop;       // hit a wall block
+          if (pktVol > 0) {
+            // Deflect volumetric packet slightly inward onto nearest non-solid neighbor so no water is lost
+            var Wc = core.W, Hc = core.H, xC = ci % Wc, zC = (ci / Wc) | 0;
+            var alt = -1;
+            if (xC + 1 < Wc && !core.solid[ci + 1]) alt = ci + 1;
+            else if (xC > 0 && !core.solid[ci - 1]) alt = ci - 1;
+            else if (zC + 1 < Hc && !core.solid[ci + Wc]) alt = ci + Wc;
+            else if (zC > 0 && !core.solid[ci - Wc]) alt = ci - Wc;
+            if (alt >= 0 && p[b + 1] <= BED_Y + core.bed[alt] + core.d[alt] + 0.02) {
+              core.depositVolume(alt, pktVol, -v[b] * 0.4, -v[b + 2] * 0.4);
+              core.streamAirVol = Math.max(0, core.streamAirVol - pktVol);
+              dead = true;
+            }
+          } else {
+            dead = p[b + 1] < BED_Y + core.wallTop;
+          }
         } else {
-          var sy = BED_Y + core.d[ci];
-          if (p[b + 1] <= sy && v[b + 1] < 0) {
-            // landing: a drop that hits water makes its own little ring
-            if (core.d[ci] > 0.03) core.impulse(p[b], p[b + 2], 0.0045 * this.dSize[k] / 0.03, 0.07);
+          var sy = BED_Y + core.bed[ci] + core.d[ci];
+          if (p[b + 1] <= sy && v[b + 1] <= 0.15) {
+            if (pktVol > 0) {
+              core.depositVolume(ci, pktVol, v[b], v[b + 2]);
+              core.streamAirVol = Math.max(0, core.streamAirVol - pktVol);
+              if (core.d[ci] > 0.03) core.impulse(p[b], p[b + 2], 0.005, 0.20);
+              if (core.rand() < 0.22) {
+                var angS = core.rand() * 6.2832, spS = 0.40 + core.rand() * 0.85;
+                this.spawnDrop(p[b], sy + 0.015, p[b + 2], Math.cos(angS) * spS, 0.55 + core.rand() * 0.85, Math.sin(angS) * spS, 0.024 + core.rand() * 0.022, 0);
+              }
+            }
             dead = true;
           }
         }
+      } else if (pktVol > 0) {
+        core.streamAirVol = Math.max(0, core.streamAirVol - pktVol);
       }
       if (dead) {                                       // swap-remove
         var last = --this.dropCount;
         if (k !== last) {
           p[b] = p[last * 3]; p[b + 1] = p[last * 3 + 1]; p[b + 2] = p[last * 3 + 2];
           v[b] = v[last * 3]; v[b + 1] = v[last * 3 + 1]; v[b + 2] = v[last * 3 + 2];
-          this.dLife[k] = this.dLife[last]; this.dSize[k] = this.dSize[last];
+          this.dLife[k] = this.dLife[last]; this.dSize[k] = this.dSize[last]; dvArr[k] = dvArr[last];
         }
       } else {
         this.dAttrSize[k] = this.dSize[k];
@@ -961,7 +1472,7 @@
     this.dropGeo.attributes.aAlpha.needsUpdate = true;
   };
 
-  /** Turns the solver's "fast & steep" cells into random sprays — no scripted emitters. */
+  /** Turns the solver's high-energy cells into random sprays scaled strictly by local force/velocity. */
   View.prototype._autoSpray = function (dt) {
     var core = this.core;
     if (!core.stepped || core.candCount === 0) return;
@@ -969,18 +1480,115 @@
     for (var m = 0; m < 6; m++) {
       var ci = core.candCell[m];
       if (ci < 0) continue;
-      var p = Math.min(0.9, core.candKey[m] * 0.06);
-      if (core.rand() > p) continue;
-      var n = 1 + ((core.rand() * 3) | 0);
-      var cx = core.ox + ((ci % W) + 0.5) * dx, cz = core.oz + (((ci / W) | 0) + 0.5) * dx;
       var ux = core.vx[ci], uz = core.vz[ci];
       var spd = Math.sqrt(ux * ux + uz * uz);
+      var force = Math.min(1.0, Math.max(0, (spd - 1.15) / 2.2));
+      if (force <= 0.02) continue;
+      var p = Math.min(0.85, core.candKey[m] * 0.045 * force);
+      if (core.rand() > p) continue;
+      var n = 1 + ((core.rand() * 2.5 * force) | 0);
+      var cx = core.ox + ((ci % W) + 0.5) * dx, cz = core.oz + (((ci / W) | 0) + 0.5) * dx;
       for (var q = 0; q < n; q++) {
         var jx = (core.rand() - 0.5) * dx, jz = (core.rand() - 0.5) * dx;
-        var ang = core.rand() * 6.2832, sp = 0.2 + core.rand() * 0.7;
-        this.spawnDrop(cx + jx, BED_Y + core.d[ci] + 0.01, cz + jz,
-          ux * 0.55 + Math.cos(ang) * sp, 0.6 + core.rand() * (0.9 + spd * 0.45), uz * 0.55 + Math.sin(ang) * sp,
-          0.018 + core.rand() * 0.028);
+        var ang = core.rand() * 6.2832, sp = (0.15 + core.rand() * 0.55) * (0.35 + 0.65 * force);
+        this.spawnDrop(cx + jx, BED_Y + core.bed[ci] + core.d[ci] + 0.01, cz + jz,
+          ux * 0.55 + Math.cos(ang) * sp, (0.35 + core.rand() * (0.65 + spd * 0.35)) * (0.3 + 0.7 * force), uz * 0.55 + Math.sin(ang) * sp,
+          (0.016 + core.rand() * 0.024) * (0.5 + 0.5 * force));
+      }
+    }
+  };
+
+  /**
+   * Emits ONE wide cohesive waterfall sheet per contiguous hole opening plus pressure-scaled
+   * splashes at the mouth and impact zone. Both throw distance and splash intensity fade with pressure.
+   */
+  View.prototype._updateHoleOutflows = function (dt) {
+    var core = this.core, W = core.W, H = core.H, bed = core.bed, d = core.d, solid = core.solid, dx = core.dx;
+    if (!bed || !core.n) return;
+
+    var emitRun = function (self, runSumX, runSumZ, runCount, outX, outZ, sumBed, sumHead, maxHead) {
+      if (runCount === 0 || maxHead <= 0.008) return;
+      var cx = core.ox + (runSumX / runCount + 0.5) * dx + outX * dx * 0.45;
+      var cz = core.oz + (runSumZ / runCount + 0.5) * dx + outZ * dx * 0.45;
+      var avgBed = sumBed / runCount;
+      var avgHead = sumHead / runCount;
+      // Torricelli head factor [0..1] drives horizontal throw velocity AND splash energy
+      var pFactor = Math.min(1.0, Math.sqrt(Math.max(0, maxHead) / 0.85));
+      var sy = BED_Y + avgBed + Math.min(avgHead, 0.25) * 0.48;
+      var spd = 0.22 + 2.45 * pFactor;
+      var spanW = runCount * dx;
+      var hw0 = Math.max(dx * 0.5, spanW * 0.50);
+      var hw1 = hw0 * (1.03 + 0.06 * pFactor);
+      var thick0 = Math.max(0.022, Math.min(0.08, avgHead * 0.32));
+      self.addJetArc(cx, sy, cz, outX * spd, -0.05, outZ * spd, thick0, thick0 * 1.4, hw0, hw1);
+
+      // Spray & bubbling at the opening scales with pressure^2 so calm trickle produces zero spray
+      var pEnergy = pFactor * pFactor;
+      if (pEnergy > 0.05 && core.rand() < dt * 95 * pEnergy) {
+        var mouthCount = 1 + ((core.rand() * 3.5 * pEnergy) | 0);
+        var perpX = -outZ, perpZ = outX;
+        var baseAng = Math.atan2(outZ, outX);
+        for (var k = 0; k < mouthCount; k++) {
+          var offAlong = (core.rand() - 0.5) * spanW * 0.92;
+          var aSp = baseAng + (core.rand() - 0.5) * 0.45;
+          var sR = spd * (0.70 + core.rand() * 0.45);
+          self.spawnDrop(
+            cx + perpX * offAlong,
+            sy + (core.rand() - 0.5) * 0.05,
+            cz + perpZ * offAlong,
+            Math.cos(aSp) * sR,
+            (0.12 + core.rand() * 0.55) * pFactor,
+            Math.sin(aSp) * sR,
+            (0.018 + core.rand() * 0.022) * (0.45 + 0.55 * pFactor),
+            0
+          );
+        }
+      }
+    };
+
+    // Pass A: Horizontal runs (z constant, pouring out +Z or -Z exterior face)
+    for (var z = 1; z < H - 1; z++) {
+      for (var passDirZ = -1; passDirZ <= 1; passDirZ += 2) {
+        var runSX = 0, runSZ = 0, runCnt = 0, sumB = 0, sumH = 0, maxH = 0;
+        for (var x = 1; x < W - 1; x++) {
+          var i = z * W + x;
+          var nbOut = i + passDirZ * W;
+          var nbIn = i - passDirZ * W;
+          var isExit = !solid[i] && bed[i] > 0.02 && d[i] > 0.004 && !solid[nbOut] && bed[nbOut] < bed[i] - 0.05;
+          if (isExit) {
+            var hBack = !solid[nbIn] ? Math.max(0, bed[nbIn] + d[nbIn] - bed[i]) : 0;
+            var localH = Math.max(d[i], hBack);
+            runSX += x; runSZ += z; runCnt++; sumB += bed[i]; sumH += localH;
+            if (localH > maxH) maxH = localH;
+          } else if (runCnt > 0) {
+            emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH);
+            runSX = 0; runSZ = 0; runCnt = 0; sumB = 0; sumH = 0; maxH = 0;
+          }
+        }
+        if (runCnt > 0) emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH);
+      }
+    }
+
+    // Pass B: Vertical runs (x constant, pouring out +X or -X exterior face)
+    for (var vx = 1; vx < W - 1; vx++) {
+      for (var passDirX = -1; passDirX <= 1; passDirX += 2) {
+        var vSX = 0, vSZ = 0, vCnt = 0, vSumB = 0, vSumH = 0, vMaxH = 0;
+        for (var vz = 1; vz < H - 1; vz++) {
+          var vi = vz * W + vx;
+          var vOut = vi + passDirX;
+          var vIn = vi - passDirX;
+          var vExit = !solid[vi] && bed[vi] > 0.02 && d[vi] > 0.004 && !solid[vOut] && bed[vOut] < bed[vi] - 0.05;
+          if (vExit) {
+            var vhBack = !solid[vIn] ? Math.max(0, bed[vIn] + d[vIn] - bed[vi]) : 0;
+            var vLocalH = Math.max(d[vi], vhBack);
+            vSX += vx; vSZ += vz; vCnt++; vSumB += bed[vi]; vSumH += vLocalH;
+            if (vLocalH > vMaxH) vMaxH = vLocalH;
+          } else if (vCnt > 0) {
+            emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH);
+            vSX = 0; vSZ = 0; vCnt = 0; vSumB = 0; vSumH = 0; vMaxH = 0;
+          }
+        }
+        if (vCnt > 0) emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH);
       }
     }
   };
@@ -1006,16 +1614,29 @@
       this._updateData();
       this.dataVersion = core.version;
     }
+    this.jetCount = 0;
+    this._updateHoleOutflows(dt);
     this._autoSpray(dt);
     this._updateDrops(dt);
+  };
+
+  View.prototype.flushJets = function () {
+    if (!this.jetGeo) return;
+    this.jetGeo.setDrawRange(0, this.jetCount * JET_SEGS * 12);
+    if (this.jetCount > 0) {
+      this.jetGeo.attributes.position.needsUpdate = true;
+      this.jetGeo.attributes.aJetUv.needsUpdate = true;
+    }
   };
 
   View.prototype.dispose = function () {
     if (this.geo) this.geo.dispose();
     if (this.wallGeo) this.wallGeo.dispose();
     this.dropGeo.dispose();
+    if (this.jetGeo) this.jetGeo.dispose();
     if (this.materials) { this.materials.surface.dispose(); this.materials.floor.dispose(); this.materials.wall.dispose(); }
     this.dropMat.dispose();
+    if (this.jetMat) this.jetMat.dispose();
     if (this.root.parent) this.root.parent.remove(this.root);
   };
 
@@ -1033,6 +1654,7 @@
     this._openOut = { count: 0, width: 0 };
     this._hit = { x: 0, y: 0, z: 0 };
     this.drainDone = false;
+    this.hadBreachDrain = false;
   }
 
   /**
@@ -1041,9 +1663,27 @@
    * existing water is preserved and keeps flowing under the new walls.
    */
   Fluid.prototype.configure = function (spec) {
-    this.core.configure(spec.ox, spec.oz, spec.cols, spec.rows, spec.dx, spec.solid, spec.wallTop);
-    if (spec.setMask) this.core.setDepthMask(spec.setMask, spec.level);
-    if (spec.riseMask) this.core.riseMask(spec.riseMask, spec.level);
+    this.core.configure(spec.ox, spec.oz, spec.cols, spec.rows, spec.dx, spec.solid, spec.wallTop, spec.bed, spec.holeTop, spec.poolMask);
+    if (spec.setMask) {
+      this.core.inletFillActive = false;
+      this.core.streamActive = false;
+      this.core.breachOpenToGround = false;
+      this.core.setDepthMask(spec.setMask, spec.level);
+      this.core.lostTotal = 0;
+      this.hadBreachDrain = false;
+    }
+    if (spec.riseMask) {
+      this.core.breachOpenToGround = false;
+      if (spec.inlets && spec.inlets.length > 0) {
+        this.core.riseFromInlets(spec.riseMask, spec.inlets, spec.level);
+      } else {
+        this.core.inletFillActive = false;
+        this.core.streamActive = false;
+        this.core.riseMask(spec.riseMask, spec.level);
+      }
+      this.core.lostTotal = 0;
+      this.hadBreachDrain = false;
+    }
     this.offX = spec.rootX; this.offZ = spec.rootZ;
     if (this.view) this.view.root.position.set(spec.rootX, 0, spec.rootZ);
     this.active = true;
@@ -1063,6 +1703,7 @@
   Fluid.prototype.reset = function () {
     this.core.clear();
     this.drainDone = false;
+    this.hadBreachDrain = false;
     if (this.view) this.view.dropCount = 0;
   };
 
@@ -1073,8 +1714,9 @@
   };
 
   Fluid.prototype.isDrainingOff = function () { return this.core.drainOff; };
-  Fluid.prototype.isFilling = function () { return this.core.srcCount > 0; };
-  Fluid.prototype.hasWater = function () { return this.core.volume > 1e-3 || this.core.srcCount > 0; };
+  Fluid.prototype.isFilling = function () { return this.core.srcCount > 0 || this.core.streamActive || this.core.inletFillActive; };
+  Fluid.prototype.isInletFilling = function () { return this.core.streamActive || this.core.inletFillActive; };
+  Fluid.prototype.hasWater = function () { return this.core.volume > 1e-3 || this.core.srcCount > 0 || this.core.streamActive; };
 
   /** Advances physics + rendering. Returns true while something is moving. */
   Fluid.prototype.update = function (now, camera, pxHeight) {
@@ -1082,11 +1724,101 @@
     this.last = now;
     if (dt > 0.1) dt = 0.1;
     if (!this.active || !this.visible) return false;
+    var view = this.view;
+    if (view && view.jetGeo) view.jetCount = 0;
     this.core.step(dt);
-    if (this.view) this.view.update(now, camera, pxHeight, dt);
-    if (this.core.drainOff && this.core.volume < 0.002) {
-      this.core.drainOff = false;
-      this.core.clear();
+    if (this.core.lostTotal > 0.002 || this.core.breachOpenToGround) this.hadBreachDrain = true;
+    if (this.hadBreachDrain && !this.isFilling() && this.core.maxDepth > 0 && this.core.maxDepth < 0.045) {
+      this.core.drainOff = true;
+    }
+    if (view) view.update(now, camera, pxHeight, dt);
+
+    // Emit physical inlet stream volume after View.update clears/prepares jet arcs, then flush GPU jet mesh
+    var core = this.core;
+    if (core.streamActive && core.streamInlets && core.streamInlets.length > 0 && !core.drainOff) {
+      var inls = core.streamInlets;
+      if (core.streamRemEmitVol > 1e-5) {
+        var stepVol = Math.min(core.streamRemEmitVol, core.streamEmitRate * dt);
+        var perVol = stepVol / inls.length;
+        for (var ii = 0; ii < inls.length; ii++) {
+          var inl = inls[ii];
+          var nozX = inl.x + inl.dirX * 0.14;
+          var nozZ = inl.z + inl.dirZ * 0.14;
+          var waterY = BED_Y + core.depthAt(inl.x + inl.dirX * 0.28, inl.z + inl.dirZ * 0.28);
+          var spawnY = Math.max(BED_Y + 0.06, inl.inletY);
+          if (waterY < spawnY - 0.03) {
+            var baseSpd = 2.05;
+            if (view) {
+              view.addJetArc(nozX, spawnY, nozZ, inl.dirX * baseSpd, -0.18, inl.dirZ * baseSpd, 0.028, 0.054);
+            }
+            // Spawn 1 volumetric packet per inlet per frame (saves BFS cost) + light spray mist
+            core.streamAirVol += perVol;
+            if (view) {
+              var ang = Math.atan2(inl.dirZ, inl.dirX) + (core.rand() - 0.5) * 0.06;
+              var sp = baseSpd * (0.95 + core.rand() * 0.10);
+              view.spawnDrop(
+                nozX + (core.rand() - 0.5) * 0.015,
+                spawnY + (core.rand() - 0.5) * 0.012,
+                nozZ + (core.rand() - 0.5) * 0.015,
+                Math.cos(ang) * sp,
+                -0.16 + (core.rand() - 0.5) * 0.04,
+                Math.sin(ang) * sp,
+                0.018 + core.rand() * 0.010,
+                perVol
+              );
+              for (var pk = 0; pk < 2; pk++) {
+                var mAng = Math.atan2(inl.dirZ, inl.dirX) + (core.rand() - 0.5) * 0.14;
+                var mSp = baseSpd * (0.88 + core.rand() * 0.24);
+                view.spawnDrop(
+                  nozX + (core.rand() - 0.5) * 0.02,
+                  spawnY + (core.rand() - 0.5) * 0.015,
+                  nozZ + (core.rand() - 0.5) * 0.02,
+                  Math.cos(mAng) * mSp,
+                  -0.14 + (core.rand() - 0.5) * 0.08,
+                  Math.sin(mAng) * mSp,
+                  0.015 + core.rand() * 0.012,
+                  0
+                );
+              }
+            }
+          } else {
+            var subIdx = core.indexAt(inl.x + inl.dirX * 0.28, inl.z + inl.dirZ * 0.28);
+            if (subIdx >= 0 && !core.solid[subIdx]) {
+              core.depositVolume(subIdx, perVol, inl.flowDirX * 1.1, inl.flowDirZ * 1.1);
+            }
+            core.push(inl.x + inl.dirX * 0.28, inl.z + inl.dirZ * 0.28, inl.flowDirX, inl.flowDirZ, 1.8 * dt, 0.40);
+          }
+        }
+        core.streamRemEmitVol -= stepVol;
+        core.streamEmittedVol += stepVol;
+      }
+      if (core.streamRemEmitVol <= 1e-5 && core.streamAirVol <= 1e-5) {
+        // Reconcile any tiny film evaporation loss only if basin is not visibly draining
+        if (!this.hadBreachDrain && core.streamEmittedVol < core.streamTotalVol * 1.06 && core._inletBasinMask) {
+          var bMask = core._inletBasinMask, area = core.dx * core.dx, deficit = 0;
+          for (var bi = 0; bi < core.n; bi++) {
+            if (bMask[bi] && !core.solid[bi] && core.d[bi] < core.streamLevel) {
+              deficit += (core.streamLevel - core.d[bi]) * area;
+            }
+          }
+          if (deficit > 0.08) {
+            core.streamRemEmitVol = Math.min(deficit, core.streamTotalVol * 1.06 - core.streamEmittedVol);
+          } else {
+            core.streamActive = false;
+            core.inletFillActive = false;
+          }
+        } else {
+          core.streamActive = false;
+          core.inletFillActive = false;
+        }
+      }
+    }
+    if (view) view.flushJets();
+
+    if ((core.drainOff || this.hadBreachDrain) && !this.isFilling() && core.volume < 0.0025 && (!view || view.dropCount === 0)) {
+      core.drainOff = false;
+      this.hadBreachDrain = false;
+      core.clear();
       this.drainDone = true;
     }
     return true;
@@ -1120,9 +1852,52 @@
     }
   };
 
-  /** Continuous push (accel in m/s^2) used for inlet jets / skimmer suction. */
-  Fluid.prototype.jet = function (mx, mz, dirX, dirZ, accel, dt) {
-    this.core.push(mx, mz, dirX, dirZ, accel * dt, 0.16);
+  /** Continuous push (accel in m/s^2) used for inlet jets / directed pool circulation. */
+  Fluid.prototype.jet = function (mx, mz, dirX, dirZ, accel, dt, sigma) {
+    this.core.push(mx, mz, dirX, dirZ, accel * dt, sigma || 0.36);
+  };
+
+  /** Subtle extra surface swirl around submerged/falling inlets during rapid fill. */
+  Fluid.prototype.sprayInletFill = function (nozX, nozZ, inletY, dirX, dirZ, flowDirX, flowDirZ, waterY, dt) {
+    var c = this.core;
+    if (waterY >= inletY - 0.04) {
+      this.core.push(nozX + dirX * 0.35, nozZ + dirZ * 0.35, flowDirX, flowDirZ, 1.85 * dt, 0.44);
+    } else if (c.rand() < dt * 8.0) {
+      this.core.impulse(nozX + dirX * 0.95, nozZ + dirZ * 0.95, 0.008, 0.16);
+    }
+  };
+
+  /** Radial draw toward skimmer mouth (dirX, dirZ points into pool away from skimmer). */
+  Fluid.prototype.suction = function (mx, mz, dirX, dirZ, accel, dt) {
+    this.core.push(mx + dirX * 0.28, mz + dirZ * 0.28, -dirX, -dirZ, accel * dt, 0.48);
+    if (this.core.rand() < dt * 9.0) {
+      this.core.impulse(mx, mz, -0.0032, 0.14);
+    }
+  };
+
+  /** Sputters & bubbles residual water from pipes when water level drops below an inlet. */
+  Fluid.prototype.sputterInlet = function (mx, mz, yHeight, dirX, dirZ, strength, dt) {
+    if (!this.view || strength <= 0.01) return;
+    var c = this.core;
+    var burst = 0.55 + 0.45 * Math.sin((this.last || 0) * 0.022 + mx * 3.1);
+    var count = Math.min(8, Math.max(0, Math.round(dt * 130 * strength * burst)));
+    if (count === 0 && c.rand() < dt * 45 * strength) count = 1;
+    var baseAng = Math.atan2(dirZ, dirX);
+    for (var i = 0; i < count; i++) {
+      var spr = (c.rand() - 0.5) * 0.55;
+      var ang = baseAng + spr;
+      var sp = (0.65 + c.rand() * 1.15) * (0.45 + 0.55 * strength);
+      var vy = (0.25 + c.rand() * 0.65) * strength - 0.15;
+      this.view.spawnDrop(
+        mx + (c.rand() - 0.5) * 0.04,
+        yHeight + (c.rand() - 0.5) * 0.03,
+        mz + (c.rand() - 0.5) * 0.04,
+        Math.cos(ang) * sp,
+        vy,
+        Math.sin(ang) * sp,
+        0.020 + c.rand() * 0.026 * (0.5 + 0.5 * strength)
+      );
+    }
   };
 
   Fluid.prototype.depthAtWorld = function (wx, wz) {

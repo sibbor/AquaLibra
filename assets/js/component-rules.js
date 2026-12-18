@@ -57,6 +57,7 @@
           cutoutOutside: 'Urtag för bräddavloppshus + 2" anslutning i botten',
           minCornerCm: 60,
           requireOppositeInlet: true,
+          spec3d: { shape: 'rect', widthMm: 415, heightMm: 200, trimWmm: 460, trimHmm: 245, housingWmm: 440, housingHmm: 340, housingDmm: 300, centerFromTopMm: 200 },
           note: 'Förskjuts minst 20 mm från centrumlinje, minst 600 mm från hörn. 12 h torktid efter limning.'
         },
         unik_trapool: {
@@ -67,6 +68,7 @@
           cutoutOutside: 'H-stöd av emballagevirke (600×45×120 mm) + 2" anslutning i botten',
           minCornerCm: 60,
           requireOppositeInlet: true,
+          spec3d: { shape: 'rect', widthMm: 415, heightMm: 160, trimWmm: 455, trimHmm: 205, housingWmm: 430, housingHmm: 320, housingDmm: 280, centerFromTopMm: 125 },
           note: '12 h torktid efter PVC-limning av huvuddel & front. Dubbla självhäftande packningar.'
         },
         infinity_stainless: {
@@ -77,6 +79,7 @@
           cutoutOutside: 'G 2½" (bussning till 2"), överbräddning, påfyllning & nivåvakt Ø12',
           minCornerCm: 60,
           requireOppositeInlet: true,
+          spec3d: { shape: 'rect', widthMm: 435, heightMm: 85, trimWmm: 461, trimHmm: 122, housingWmm: 460, housingHmm: 240, housingDmm: 300, centerFromTopMm: 75, finish: 'steel' },
           note: 'Kräver nivåvakt (art. 11251) & potentialutjämning. Minst 50 mm armeringsavstånd; inga sargskarvar ovanpå.'
         },
         slim_wide: {
@@ -87,6 +90,7 @@
           cutoutOutside: 'Bakstycke med 2" / Ø50 mm anslutning',
           minCornerCm: 60,
           requireOppositeInlet: true,
+          spec3d: { shape: 'rect', widthMm: 500, heightMm: 120, trimWmm: 530, trimHmm: 155, housingWmm: 510, housingHmm: 270, housingDmm: 280, centerFromTopMm: 135 },
           note: 'Minst 600 mm från hörn. Kräver anpassat urtag i översta skiftet.'
         }
       }
@@ -106,6 +110,7 @@
           cutoutOutside: 'Ø50 mm rörgenomföring',
           minCornerCm: 50,
           requireOppositeSkimmer: true,
+          spec3d: { shape: 'circle', diameterMm: 115, boreMm: 60, centerFromTopMm: 350 },
           note: 'Placeras mittemot bräddavloppet. Minst 50 mm avstånd till armering vid rostfritt.'
         },
         hayward_thermopool: {
@@ -116,6 +121,7 @@
           cutoutOutside: '2" muff + bussning 2"–1½" tätas med gängsnöre & fogskum',
           minCornerCm: 50,
           requireOppositeSkimmer: true,
+          spec3d: { shape: 'circle', diameterMm: 120, boreMm: 73, centerFromTopMm: 350 },
           note: 'Mutter används inte på Thermopool. Piggen på kroppen uppåt; ställbart kulmunstycke.'
         },
         hayward_trapool: {
@@ -126,6 +132,7 @@
           cutoutOutside: 'Kläms fast med 2" mutter från utsidan',
           minCornerCm: 50,
           requireOppositeSkimmer: true,
+          spec3d: { shape: 'circle', diameterMm: 115, boreMm: 60, centerFromTopMm: 300 },
           note: 'Fäst packningen med lim eller silikon före linerläggning. Piggen på kroppen uppåt.'
         },
         adjustable: {
@@ -136,6 +143,7 @@
           cutoutOutside: 'Ø50 mm PVC-limmuff',
           minCornerCm: 50,
           requireOppositeSkimmer: true,
+          spec3d: { shape: 'circle', diameterMm: 125, boreMm: 64, centerFromTopMm: 350 },
           note: 'Riktas snett nedåt/mot bräddavlopp. Minst 500 mm från hörn.'
         }
       }
@@ -154,6 +162,7 @@
           cutoutInside: 'Ø247 mm hål (djup 150 mm) mellan vertikala B-järn',
           cutoutOutside: 'Ø30 mm hål (450 mm under ovankant) för kabelrör',
           minCornerCm: 50,
+          spec3d: { shape: 'circle', diameterMm: 247, boreMm: 185, centerFromTopMm: 750 },
           note: 'TOP-märkning uppåt. Stötta nisch invändigt vid gjutning. Riktas bort från hus/uteplats.'
         },
         led_noria_thermopool: {
@@ -163,6 +172,7 @@
           cutoutInside: 'Ø73 mm (12 mm försänkning Ø120 mm vid infält), Ø105 mm utsida',
           cutoutOutside: 'Ingjutningsrör + 90° klämkoppling uppåt till PEL 50 kabelrör',
           minCornerCm: 50,
+          spec3d: { shape: 'circle', diameterMm: 120, boreMm: 73, centerFromTopMm: 800 },
           note: '12 V AC (20 W kallvit / 30 W RGBW). Täta med gängsnöre & fogskum; kopplingsbox ovan vattenyta.'
         },
         led_noria_trapool: {
@@ -172,6 +182,7 @@
           cutoutInside: 'Ø60 mm håltagning i plywoodvägg (2 st självhäftande packningar)',
           cutoutOutside: '2" mutter + muff + 90° koppling till PEL 50 kabelrör',
           minCornerCm: 50,
+          spec3d: { shape: 'circle', diameterMm: 120, boreMm: 60, centerFromTopMm: 870 },
           note: '12 V AC (IP-68). Spara extra kabel så lampan når upp på poolkanten vid lampbyte.'
         },
         par56: {
@@ -181,6 +192,7 @@
           cutoutInside: 'Ø260–280 mm nischurtag på insidan',
           cutoutOutside: 'Ø32 mm kabelrörsutgång på utsidan',
           minCornerCm: 60,
+          spec3d: { shape: 'circle', diameterMm: 270, boreMm: 210, centerFromTopMm: 700 },
           note: 'Minst 600 mm från hörn och minst 50 mm fritt till armering.'
         }
       }
@@ -199,6 +211,7 @@
           cutoutOutside: 'Ø63–75 mm sug-/tryckanslutning',
           minCornerCm: 75,
           minStraightCm: 100,
+          spec3d: { shape: 'rect', widthMm: 320, heightMm: 220, trimWmm: 360, trimHmm: 250, boreMm: 140, centerFromTopMm: 325, finish: 'steel' },
           note: 'Kräver minst 1 000 mm rak vägg och minst 750 mm till närmaste hörn.'
         }
       }
