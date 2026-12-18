@@ -17,11 +17,13 @@
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 0.625rem;
     }
+
     @media (max-width: 900px) {
       .wt-telemetry-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
+
     @media (max-width: 560px) {
       .wt-telemetry-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -61,9 +63,11 @@
           <h2 class="text-base font-extrabold text-[#162e51]">Välj pool &amp; öppning</h2>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <div class="inline-flex items-center gap-1 pr-2 mr-1 border-r border-slate-300" role="group" aria-label="Verktyg">
+          <div class="inline-flex items-center gap-1 pr-2 mr-1 border-r border-slate-300" role="group"
+            aria-label="Verktyg">
             <button type="button" data-wt-tool="block"
-              class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Bygg block</button>
+              class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Bygg
+              block</button>
             <button type="button" data-wt-tool="erase"
               class="px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded">Radera</button>
           </div>
@@ -80,40 +84,52 @@
           <button type="button" data-wt-cam="side"
             class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Sida</button>
           <button type="button" id="wt-splash-btn"
-            class="px-3 py-1 text-xs font-bold bg-[#0f62fe] text-white rounded hover:bg-[#0353e9]">Plaska i mitten</button>
+            class="px-3 py-1 text-xs font-bold bg-[#0f62fe] text-white rounded hover:bg-[#0353e9]">Plaska i
+            mitten</button>
         </div>
       </div>
 
       <!-- RAD 1: VAL AV POOLSTORLEK INKL. DELADE POOLER -->
       <div class="flex flex-wrap items-center gap-2 mb-2.5">
-        <span class="text-xs font-bold text-slate-600 mr-1">Poolstorlek:</span>
+        <span class="text-xs font-bold text-slate-600 mr-1">Pool:</span>
         <button type="button" id="wt-small-2x4"
-          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten (2×4 m)</button>
+          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten
+          (2×4 m)</button>
         <button type="button" id="wt-closed-3x6"
-          class="px-3 py-1.5 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]">Standard (3×6 m)</button>
+          class="px-3 py-1.5 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]">Standard (3×6
+          m)</button>
         <button type="button" id="wt-large-4x8"
-          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Stor (4×8 m)</button>
+          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Stor
+          (4×8 m)</button>
         <button type="button" id="wt-divided-pool"
-          class="px-3 py-1.5 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Delad pool (mellanvägg, 2 slutna)</button>
+          class="px-3 py-1.5 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Delad
+          pool (mellanvägg, 2 slutna)</button>
       </div>
 
       <!-- RAD 2: ÖPPNINGAR / HÅL -->
       <div class="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-200">
         <span class="text-xs font-bold text-slate-600 mr-1">Öppningar / Hål:</span>
         <button type="button" id="wt-small-hole"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten (1 m)</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten
+          (1 m)</button>
         <button type="button" id="wt-wide-hole"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Bred (3 m)</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Bred
+          (3 m)</button>
         <button type="button" id="wt-full-wall"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Hel väggsida</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Hel
+          väggsida</button>
         <button type="button" id="wt-merge-two"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2 hål (smälter samman)</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2
+          hål (smälter samman)</button>
         <button type="button" id="wt-multi-2"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2 riktningar (Syd + Öst)</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2
+          riktningar (Syd + Öst)</button>
         <button type="button" id="wt-multi-3"
-          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">3 riktningar</button>
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">3
+          riktningar</button>
         <button type="button" id="wt-open-div"
-          class="px-2.5 py-1 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Öppna mellanvägg</button>
+          class="px-2.5 py-1 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Öppna
+          mellanvägg</button>
       </div>
     </section>
 
@@ -150,10 +166,7 @@
       <div id="d2-webgl-container"
         class="relative w-full h-[540px] sm:h-[620px] bg-[#f8fafc] border border-slate-200 overflow-hidden select-none">
         <div id="d2-measure-overlay" class="absolute inset-0 pointer-events-none"></div>
-      </div>
-      <p class="text-xs text-slate-500 mt-2">
-        Tips: Klicka eller dra på vattenytan för vågor/plask, eller använd musens högerknapp / Alt+drag för att rotera och zooma kameran. På touch: 1 finger = flytta kameran, 2 fingrar pinch/rotera = zooma &amp; rotera, tryck = använd valt verktyg.
-      </p>
+      </div>p
     </section>
 
     <!-- HIDDEN COMPATIBILITY ELEMENTS REQUIRED BY POOL-DESIGNER.JS -->
@@ -162,7 +175,11 @@
       <div id="d2-dimensions-bar"></div>
       <div id="d2-results-wrap"></div>
       <div id="d2-autosave-bar"></div>
-      <span id="d2-active-pool-badge"><span id="d2-active-pool-dot"></span><span id="d2-active-pool-name"></span><span id="d2-save-warn-icon"></span></span>
+      <span id="d2-active-pool-badge">
+        <span id="d2-active-pool-dot"></span>
+        <span id="d2-active-pool-name"></span>
+        <span id="d2-save-warn-icon"></span>
+      </span>
       <input id="d2-save-name" type="text">
       <button type="button" id="d2-save-pool-btn"></button>
       <button type="button" id="d2-new-pool-btn"></button>
@@ -171,7 +188,9 @@
       <button type="button" id="d2-delete-selected"></button>
       <button type="button" id="d2-clear-selected"></button>
       <button type="button" id="d2-finish-pipe"></button>
-      <select id="d2-height"><option value="1.5" selected>1,5</option></select>
+      <select id="d2-height">
+        <option value="1.5" selected>1,5</option>
+      </select>
       <input id="d2-toggle-rebar" type="checkbox">
       <input id="d2-toggle-birons" type="checkbox">
       <input id="d2-toggle-components" type="checkbox" checked>
@@ -208,8 +227,7 @@
       <div id="d2-kpi-mesh-sub"></div>
     </div>
 
-    <footer
-      class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
+    <footer class="mt-10 pt-4 border-t border-slate-300 text-sm text-slate-600 flex flex-wrap justify-between gap-2">
       <span>AquaLibra · Vattensimulering (Testsida)</span>
       <a href="pool-designer.html" class="font-semibold text-[#0f62fe]">← Till Poolbyggaren</a>
     </footer>
@@ -221,8 +239,10 @@
   <script src="../assets/js/component-rules.js"></script>
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="../assets/js/fluid-sim.js?v=20261218w"></script>
-  <script src="../assets/js/pool-designer.js?v=20261218w"></script>
+  <script src="../assets/js/fluid-sim.js?v=20261218ac"></script>
+  <script src="../assets/js/pool-designer.js?v=20261218ac"></script>
+  <script src="../assets/js/fluid-sim.js?v=20261218aw"></script>
+  <script src="../assets/js/pool-designer.js?v=20261218aw"></script>
   <script>
     (function () {
       function getDepth() {

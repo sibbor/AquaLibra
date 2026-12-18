@@ -20,6 +20,7 @@
   var showWater = true;
   var showAnimations = true;
   var showTransparency = false;
+  var nightMode = false;
   var lastHoverRippleAt = 0;
   var lastFlowRippleAt = 0;
   function ensureFluid() {
@@ -28,11 +29,224 @@
     }
     return three.fluid;
   }
+
+  var MAX_POOL_LIGHTS = 8;
+  function ensurePoolLightUniforms() {
+    if (!three.poolLightUniforms && window.THREE) {
+      var lArr = [], dArr = [];
+      for (var i = 0; i < MAX_POOL_LIGHTS; i++) {
+        lArr.push(new THREE.Vector4(0, 0, 0, 8.8));
+        dArr.push(new THREE.Vector4(0, 0, 1, 0));
+      }
+      three.poolLightUniforms = {
+        uPoolLights: { value: lArr },
+        uPoolLightDirs: { value: dArr },
+        uPoolLightCount: { value: 0 },
+        uLightTime: { value: 0 },
+        uWaterLit: { value: 0 },
+        uWaterLevelY: { value: 0 },
+        uNightMix: { value: nightMode ? 1.0 : 0.0 }
+      };
+    }
+    return three.poolLightUniforms;
+  }
+
+  /** Enhances a MeshStandardMaterial with GPU underwater pool spotlight + animated water caustics. */
+  function applyPoolCausticShader(mat, fadeUniforms) {
+    if (!mat || mat.userData._hasPoolCaustics) return mat;
+    mat.userData._hasPoolCaustics = true;
+    mat.customProgramCacheKey = function () { return fadeUniforms ? 'aipool_caustics_fade_v1' : 'aipool_caustics_v1'; };
+    mat.onBeforeCompile = function (shader) {
+      var pu = ensurePoolLightUniforms();
+      shader.uniforms.uPoolLights = pu.uPoolLights;
+      shader.uniforms.uPoolLightDirs = pu.uPoolLightDirs;
+      shader.uniforms.uPoolLightCount = pu.uPoolLightCount;
+      shader.uniforms.uLightTime = pu.uLightTime;
+      shader.uniforms.uWaterLit = pu.uWaterLit;
+      shader.uniforms.uWaterLevelY = pu.uWaterLevelY;
+      shader.uniforms.uNightMix = pu.uNightMix;
+      if (fadeUniforms) {
+        shader.uniforms.uFadeStartY = fadeUniforms.uFadeStartY;
+        shader.uniforms.uFadeEndY = fadeUniforms.uFadeEndY;
+        shader.uniforms.uFadeMinAlpha = fadeUniforms.uFadeMinAlpha;
+      }
+
+      shader.vertexShader = 'varying vec3 vCausticPos;\nvarying vec3 vCausticN;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n' +
+          'vec4 cwp = vec4(transformed, 1.0);\n' +
+          'vec3 cwn = objectNormal;\n' +
+          '#ifdef USE_INSTANCING\n' +
+          '  cwp = instanceMatrix * cwp;\n' +
+          '  cwn = mat3(instanceMatrix) * cwn;\n' +
+          '#endif\n' +
+          'cwp = modelMatrix * cwp;\n' +
+          'vCausticPos = cwp.xyz;\n' +
+          'vCausticN = normalize(mat3(modelMatrix) * cwn);\n'
+        );
+
+      var fragHead = [
+        '#define MAX_POOL_LIGHTS 8',
+        'uniform vec4 uPoolLights[MAX_POOL_LIGHTS];',
+        'uniform vec4 uPoolLightDirs[MAX_POOL_LIGHTS];',
+        'uniform int uPoolLightCount;',
+        'uniform float uLightTime;',
+        'uniform float uWaterLit;',
+        'uniform float uWaterLevelY;',
+        'uniform float uNightMix;',
+        fadeUniforms ? 'uniform float uFadeStartY;\nuniform float uFadeEndY;\nuniform float uFadeMinAlpha;' : '',
+        'varying vec3 vCausticPos;',
+        'varying vec3 vCausticN;',
+        'float aipoolCausticPattern(vec3 wp, float t) {',
+        '  vec2 p1 = wp.xz * 2.7 + vec2(wp.y * 1.15, -wp.y * 0.90);',
+        '  float w1 = 0.5 * (sin(p1.x + sin(p1.y * 0.9 - t * 1.25) * 0.9 + t * 1.15)',
+        '                  + sin(p1.x + cos(p1.y * 1.1 + t * 1.10) * 0.9 - t * 1.15));',
+        '  float w2 = 0.5 * (cos(p1.y * 1.15 + cos(p1.x * 0.85 + t * 1.20) * 0.9 - t * 1.10)',
+        '                  + cos(p1.y * 1.15 + sin(p1.x * 0.95 - t * 1.35) * 0.9 + t * 1.10));',
+        '  float net = pow(clamp(1.0 - abs(w1 + w2) * 0.62, 0.0, 1.0), 3.2);',
+        '  float rib = pow(abs(w1 * w2), 1.85);',
+        '  return net * 0.92 + rib * 0.68;',
+        '}'
+      ].join('\n') + '\n';
+
+      var fragInject = [
+        'if (uPoolLightCount > 0) {',
+        '  vec3 plSum = vec3(0.0);',
+        '  float plDayMask = 0.0;',
+        '  float cPat = aipoolCausticPattern(vCausticPos, uLightTime);',
+        '  float underW = smoothstep(uWaterLevelY + 0.24, uWaterLevelY - 0.08, vCausticPos.y);',
+        '  float visScale = mix(0.68, 1.85, uNightMix);',
+        '  for (int li = 0; li < MAX_POOL_LIGHTS; li++) {',
+        '    if (li >= uPoolLightCount) break;',
+        '    vec4 lp = uPoolLights[li];',
+        '    vec4 ld = uPoolLightDirs[li];',
+        '    vec3 Lvec = lp.xyz - vCausticPos;',
+        '    float dist = length(Lvec);',
+        '    vec3 L = Lvec / max(0.001, dist);',
+        '    vec3 fDir = normalize(vec3(ld.x, 0.0, ld.z) + vec3(0.0, 0.0, 1e-5));',
+        '    float dirH = dot(normalize(vec3(-L.x, 0.0, -L.z) + vec3(0.0, 0.0, 1e-5)), fDir);',
+        '    float cone = max(smoothstep(-0.26, 0.36, dirH), exp(-dist * 1.15) * 0.48);',
+        '    float ndl = max(0.0, dot(normalize(vCausticN), L) * 0.78 + 0.22);',
+        '    float atten = (1.0 / (1.0 + 0.08 * dist + 0.028 * dist * dist)) * smoothstep(lp.w, 1.4, dist);',
+        '    float baseE = cone * ndl * atten * ld.w;',
+        '    float caus = cPat * uWaterLit * underW;',
+        '    float wBoost = mix(1.0, 1.38, uWaterLit * underW);',
+        '    vec3 tint = mix(vec3(0.96, 0.97, 0.86), vec3(0.38, 0.90, 1.0), uWaterLit * underW);',
+        '    plSum += tint * (baseE * (0.32 * wBoost + caus * 1.10));',
+        '    plDayMask = max(plDayMask, clamp(baseE * (0.55 + caus * 0.95), 0.0, 1.0));',
+        '  }',
+        '  vec3 dayTarget = gl_FragColor.rgb * mix(vec3(0.72, 0.92, 1.04), vec3(0.34, 0.84, 1.0), uWaterLit * underW);',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, dayTarget, plDayMask * 0.48 * (1.0 - uNightMix));',
+        '  gl_FragColor.rgb += plSum * visScale;',
+        '}',
+        '#include <tonemapping_fragment>'
+      ].join('\n');
+
+      var fragStr = shader.fragmentShader;
+      if (fadeUniforms) {
+        fragStr = fragStr.replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\nfloat fadeTY = clamp((vCausticPos.y - uFadeStartY) / max(0.05, uFadeEndY - uFadeStartY), 0.0, 1.0);\ndiffuseColor.a *= mix(1.0, uFadeMinAlpha, fadeTY);\n'
+        );
+      }
+      shader.fragmentShader = fragHead + fragStr.replace('#include <tonemapping_fragment>', fragInject);
+    };
+    mat.needsUpdate = true;
+    return mat;
+  }
+
+  function applyWorldYFadeShader(mat, fadeUniforms) {
+    if (!mat || !fadeUniforms || mat.userData._hasWorldYFade) return mat;
+    mat.userData._hasWorldYFade = true;
+    mat.customProgramCacheKey = function () { return 'aipool_worldy_fade_v1'; };
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uFadeStartY = fadeUniforms.uFadeStartY;
+      shader.uniforms.uFadeEndY = fadeUniforms.uFadeEndY;
+      shader.uniforms.uFadeMinAlpha = fadeUniforms.uFadeMinAlpha;
+      shader.vertexShader = 'varying float vFadeWorldY;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvec4 fwp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n  fwp = instanceMatrix * fwp;\n#endif\nfwp = modelMatrix * fwp;\nvFadeWorldY = fwp.y;\n'
+        );
+      shader.fragmentShader = 'uniform float uFadeStartY;\nuniform float uFadeEndY;\nuniform float uFadeMinAlpha;\nvarying float vFadeWorldY;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\nfloat fadeTY = clamp((vFadeWorldY - uFadeStartY) / max(0.05, uFadeEndY - uFadeStartY), 0.0, 1.0);\ndiffuseColor.a *= mix(1.0, uFadeMinAlpha, fadeTY);\n'
+        );
+    };
+    mat.needsUpdate = true;
+    return mat;
+  }
+
+  function applyDayNightTheme() {
+    var dnBtn = document.getElementById('d2-daynight-btn');
+    if (dnBtn) {
+      dnBtn.setAttribute('aria-pressed', nightMode ? 'true' : 'false');
+      dnBtn.setAttribute('data-tooltip', nightMode ? 'Växla till dagsläge' : 'Växla till nattläge');
+      dnBtn.classList.toggle('is-night', Boolean(nightMode));
+      dnBtn.innerHTML = nightMode
+        ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>'
+        : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+    }
+    var wrap = document.getElementById('d2-webgl-container');
+    if (wrap) {
+      wrap.classList.toggle('is-night', Boolean(nightMode));
+      wrap.style.backgroundColor = nightMode ? '#080f1d' : '#f1f5f9';
+    }
+    var pu = ensurePoolLightUniforms();
+    if (pu) pu.uNightMix.value = nightMode ? 1.0 : 0.0;
+    if (!three.initialized) return;
+    if (three.scene && three.scene.background) {
+      three.scene.background.setHex(nightMode ? 0x080f1d : 0xf1f5f9);
+    }
+    if (three.dayGrid) three.dayGrid.visible = !nightMode;
+    if (three.nightGrid) three.nightGrid.visible = nightMode;
+    if (three.ambientLight) {
+      three.ambientLight.color.setHex(nightMode ? 0x546e9c : 0xffffff);
+      three.ambientLight.intensity = nightMode ? 0.14 : 0.72;
+    }
+    if (three.dirLight) {
+      three.dirLight.color.setHex(nightMode ? 0x8aa8dc : 0xffffff);
+      three.dirLight.intensity = nightMode ? 0.16 : 0.75;
+    }
+    if (three.worldCache) {
+      if (three.worldCache.edgeMat) three.worldCache.edgeMat.color.setHex(nightMode ? 0x1e3a68 : 0x162e51);
+      if (three.worldCache.compMats && three.worldCache.compMats.ledGlow) {
+        three.worldCache.compMats.ledGlow.emissiveIntensity = nightMode ? 2.4 : 0.72;
+      }
+    }
+    if (three.pipeCache) {
+      var wEm = nightMode ? 0xef4444 : 0x000000;
+      var cEm = nightMode ? 0x2563eb : 0x000000;
+      var bEm = nightMode ? 0x64748b : 0x000000;
+      var wInt = nightMode ? 0.68 : 0;
+      var bInt = nightMode ? 0.42 : 0;
+      var pcTheme = three.pipeCache;
+      if (pcTheme.pipeWarmMat) { pcTheme.pipeWarmMat.emissive.setHex(wEm); pcTheme.pipeWarmMat.emissiveIntensity = wInt; }
+      if (pcTheme.pipeWarmFadeMat) { pcTheme.pipeWarmFadeMat.emissive.setHex(wEm); pcTheme.pipeWarmFadeMat.emissiveIntensity = wInt; }
+      if (pcTheme.pipeColdMat) { pcTheme.pipeColdMat.emissive.setHex(cEm); pcTheme.pipeColdMat.emissiveIntensity = wInt; }
+      if (pcTheme.pipeColdFadeMat) { pcTheme.pipeColdFadeMat.emissive.setHex(cEm); pcTheme.pipeColdFadeMat.emissiveIntensity = wInt; }
+      if (pcTheme.pipeBackwashMat) { pcTheme.pipeBackwashMat.emissive.setHex(bEm); pcTheme.pipeBackwashMat.emissiveIntensity = bInt; }
+      if (pcTheme.pipeBackwashFadeMat) { pcTheme.pipeBackwashFadeMat.emissive.setHex(bEm); pcTheme.pipeBackwashFadeMat.emissiveIntensity = bInt; }
+    }
+    if (three.poolLightPool) {
+      var actLCnt = pu ? pu.uPoolLightCount.value : 0;
+      for (var pliT = 0; pliT < three.poolLightPool.pointLights.length; pliT++) {
+        three.poolLightPool.pointLights[pliT].intensity = pliT < actLCnt ? (nightMode ? 2.6 : 0.42) : 0;
+      }
+    }
+    if (three.fluid && pu) {
+      three.fluid.setLighting(pu.uPoolLights.value, pu.uPoolLightDirs.value, pu.uPoolLightCount.value, pu.uNightMix.value);
+    }
+    requestRender();
+  }
   function resetFluidState(seedMode) {
     three.fluidSeedMode = seedMode || 'instant';
     three.fluidPoolMask = null;
     three.fluidRegionKeys = {};
     three.inletDrainState = {};
+    three.fluidHasHoleLeak = false;
     if (three.fluid) {
       three.fluid.reset();
       three.fluid.setActive(false);
@@ -474,6 +688,32 @@
     return added.length > 0;
   }
 
+  function fixtureUsesCourse(fixType, course, courses) {
+    if (fixType === 'skimmer') return course >= Math.max(0, courses - 2);
+    if (fixType === 'inlet' || fixType === 'jetstream') return course === Math.max(0, courses - 2);
+    if (fixType === 'light') return course === Math.max(0, courses - 3);
+    return true;
+  }
+
+  function removeFixtureFromCell(ck, spawnFx) {
+    var c = cells[ck];
+    if (!c || !c.fixture) return false;
+    var gKeys = getFixtureGroupKeys(ck);
+    var fxPts = [];
+    for (var gi = 0; gi < gKeys.length; gi++) {
+      var gk = gKeys[gi];
+      var gc = cells[gk];
+      if (!gc) continue;
+      fxPts.push({ x: gc.x, y: gc.y });
+      gc.fixture = null;
+      delete gc.model;
+      delete gc.fixtureGroupId;
+      removePipesForCellKey(gk);
+    }
+    if (spawnFx && fxPts.length > 0) spawnActionEffect(fxPts, '#d4351c', 'erase');
+    return fxPts.length > 0;
+  }
+
   function eraseCourseAt(pts, course) {
     if (!pts || pts.length === 0) return false;
     var courses = getCourseCount();
@@ -488,11 +728,14 @@
       var nextMask = curMask & ~bit;
       removedPts.push({ x: cell.x, y: cell.y });
       if (nextMask === 0) {
-        if (cell.fixture) removePipesForCellKey(ck);
+        if (cell.fixture) removeFixtureFromCell(ck, false);
         delete cells[ck];
         delete selectedKeys[ck];
       } else {
         cell.courseMask = nextMask;
+        if (cell.fixture && fixtureUsesCourse(cell.fixture, course, courses)) {
+          removeFixtureFromCell(ck, false);
+        }
       }
     }
     if (removedPts.length > 0) {
@@ -578,31 +821,19 @@
     return best;
   }
 
-  function eraseAt(x, y, singleCellOnly) {
+  function eraseAt(x, y, singleCellOnly, fixtureOnly) {
     var k = keyOf(x, y);
     var c = cells[k];
     if (!c) return;
-    if (c.fixture) {
-      var gKeys = getFixtureGroupKeys(k);
-      var fxPts = [];
-      for (var gi = 0; gi < gKeys.length; gi++) {
-        var gk = gKeys[gi];
-        var gc = cells[gk];
-        if (!gc) continue;
-        fxPts.push({ x: gc.x, y: gc.y });
-        gc.fixture = null;
-        delete gc.model;
-        delete gc.fixtureGroupId;
-        delete selectedKeys[gk];
-        removePipesForCellKey(gk);
-      }
-      if (fxPts.length > 0) spawnActionEffect(fxPts, '#d4351c', 'erase');
+    if (fixtureOnly) {
+      if (removeFixtureFromCell(k, true)) delete selectedKeys[k];
       return;
     }
     if (singleCellOnly) {
-      if (c.fixture) removePipesForCellKey(k);
+      if (c.fixture) removeFixtureFromCell(k, false);
       delete cells[k];
       delete selectedKeys[k];
+      invalidateSegmentCache();
       spawnActionEffect([{ x: x, y: y }], '#d4351c', 'erase');
       return;
     }
@@ -611,8 +842,9 @@
     var keys = Object.keys(cells);
     for (var i = 0; i < keys.length; i++) {
       if (cells[keys[i]].blockId === targetBid) {
-        if (cells[keys[i]].fixture) removePipesForCellKey(keys[i]);
-        removed.push({ x: cells[keys[i]].x, y: cells[keys[i]].y });
+        var delCell = cells[keys[i]];
+        if (delCell.fixture) removeFixtureFromCell(keys[i], false);
+        removed.push({ x: delCell.x, y: delCell.y });
         delete cells[keys[i]];
         delete selectedKeys[keys[i]];
       }
@@ -899,6 +1131,7 @@
         water: showWater,
         animations: showAnimations,
         transparency: showTransparency,
+        night: nightMode,
         courses: visibleCourses
       },
       cam: {
@@ -1015,6 +1248,7 @@
       if (typeof saved.v.water === 'boolean') showWater = saved.v.water;
       if (typeof saved.v.animations === 'boolean') showAnimations = saved.v.animations;
       if (typeof saved.v.transparency === 'boolean') showTransparency = saved.v.transparency;
+      if (typeof saved.v.night === 'boolean') nightMode = saved.v.night;
       if (typeof saved.v.courses === 'number' && !isNaN(saved.v.courses)) {
         visibleCourses = Math.max(1, Math.min(maxCourses, Math.round(saved.v.courses)));
       }
@@ -1033,6 +1267,7 @@
       if (cbW) cbW.checked = showWater;
       if (cbTr) cbTr.checked = showTransparency;
       if (typeof syncAnimButton === 'function') syncAnimButton();
+      applyDayNightTheme();
     }
     var inpCourses = document.getElementById('d2-toggle-courses');
     if (inpCourses) {
@@ -1896,7 +2131,7 @@
       svgWrap.innerHTML = buildBJarnBendSvg(true, bPerRod);
     }
     if (descEl) {
-      descEl.textContent = 'Totalt ' + totalBIrons + ' st (' + bFactor + ' st/cell) = ' + bRods6m + ' st 6 m-stänger (' + bPerRod + ' st/stång). Placeras 125 mm från plattkant, c/c 250 mm.';
+      descEl.textContent = 'Totalt ' + totalBIrons + ' st (' + bFactor + ' st/blockfack) = ' + bRods6m + ' st 6 m-stänger (' + bPerRod + ' st/stång). Placeras 125 mm från plattkant, c/c 250 mm.';
     }
     modal.classList.remove('hidden');
   }
@@ -2126,7 +2361,7 @@
         bTr.innerHTML =
           '<td class="px-3.5 py-3 border-b border-slate-200 font-bold text-[#162e51]">B-järn (Ø12 mm L-bock)</td>' +
           '<td class="px-3.5 py-3 border-b border-slate-200"><strong>1 400 mm</strong> (800 mm uppstick + 600 mm fot, R64 mm)</td>' +
-          '<td class="px-3.5 py-3 border-b border-slate-200 font-mono font-bold">' + totalBIrons + ' st <span class="text-xs font-normal text-slate-500">(' + bFactor + ' st/cell)</span></td>' +
+          '<td class="px-3.5 py-3 border-b border-slate-200 font-mono font-bold">' + totalBIrons + ' st <span class="text-xs font-normal text-slate-500">(' + bFactor + ' st/blockfack)</span></td>' +
           '<td class="px-3.5 py-3 border-b border-slate-200 font-mono font-bold text-[#0f62fe]">' + bRods6m + ' st <span class="text-xs font-normal text-slate-600">(' + bTotalOrderedM + ' m · ' + bPerRod + ' st/stång)</span></td>' +
           '<td class="px-3.5 py-3 border-b border-slate-200 text-xs text-slate-700">125 mm från plattkant, c/c 250 mm (najas i nät)</td>' +
           '<td class="px-3.5 py-2 border-b border-slate-200"><div class="border border-slate-300 rounded bg-white p-1 inline-block group-hover:border-[#0f62fe] group-hover:shadow-sm transition-all">' + buildBJarnBendSvg(false, bPerRod) + '</div></td>';
@@ -2142,11 +2377,12 @@
     tbody.innerHTML = '';
     bendModalBars = plannedBars.slice();
     if (plannedBars.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="px-3.5 py-3 text-slate-500">Placera väggblock på rutnätet för att beräkna kap- och bocklista.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="px-3.5 py-3 text-slate-500">Placera väggblock på rutnätet för att beräkna kap- och bocklista.</td></tr>';
     } else {
       for (var j = 0; j < plannedBars.length; j++) {
         (function (bar, barIdx) {
           var barM = bar.totalMm / 1000;
+          var barCountTotal = courses * 2;
           var barPerCourseM = barM * 2;
           var barTotalM = barPerCourseM * courses;
           var tr = document.createElement('tr');
@@ -2156,6 +2392,7 @@
           tr.innerHTML =
             '<td class="px-3.5 py-2.5 border-b border-slate-200"><strong>Järn ' + bar.id + '</strong></td>' +
             '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col">' + barM.toFixed(2).replace('.', ',') + ' m</td>' +
+            '<td class="px-3.5 py-2.5 border-b border-slate-200 font-mono font-bold">' + barCountTotal + ' st</td>' +
             '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col">' + barPerCourseM.toFixed(1).replace('.', ',') + ' m/skift</td>' +
             '<td class="px-3.5 py-2.5 border-b border-slate-200 num-col"><strong>' + barTotalM.toFixed(1).replace('.', ',') + ' m</strong></td>' +
             '<td class="px-3.5 py-2.5 border-b border-slate-200">' + bar.cutPlan + '</td>' +
@@ -2361,8 +2598,8 @@
   function animateToMode(mode, instant, keepTargetXZ) {
     if (!three.initialized) return;
     var pose = getCameraPose(mode, keepTargetXZ);
-    three.controls.enableRotate = (mode === '3d');
-    three.controls.enablePan = (mode === '3d' || mode === 'top' || mode === 'side');
+    three.controls.enableRotate = true;
+    three.controls.enablePan = true;
     syncOrbitMouseButtons();
 
     if (instant) {
@@ -2937,7 +3174,7 @@
             }
           }
         }
-      } else {
+      } else if (tool !== 'info' && tool !== null && tool !== 'move' && tool !== 'erase' && tool !== 'select' && tool !== 'measure' && tool !== 'pipe') {
         var hw = cellToWorld(hoverPt.x, hoverPt.y);
         var hMesh = new THREE.Mesh(
           new THREE.BoxGeometry(CELL_M * 0.98, 0.06, CELL_M * 0.98),
@@ -3127,21 +3364,39 @@
     var y3 = Math.max(0.25, Math.min(y2 - 0.18, 0.54));
 
     if (!three.stairCache) {
+      var stFadeUniforms = {
+        uFadeStartY: { value: 1.0 },
+        uFadeEndY: { value: 1.5 },
+        uFadeMinAlpha: { value: 0.04 }
+      };
       three.stairCache = {
+        fadeUniforms: stFadeUniforms,
         matStepPrev: new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.42 }),
         matTrimPrev: new THREE.MeshBasicMaterial({ color: 0x0f62fe, transparent: true, opacity: 0.55 }),
         matEdgePrev: new THREE.LineBasicMaterial({ color: 0x0f62fe }),
-        matStep: new THREE.MeshStandardMaterial({ color: 0xd9e4ec, roughness: 0.45 }),
-        matTrim: new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 }),
+        matStep: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0xd9e4ec, roughness: 0.45 })),
+        matTrim: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 })),
         matSteel: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.25 }),
-        matEdge: new THREE.LineBasicMaterial({ color: 0x334155 })
+        matEdge: new THREE.LineBasicMaterial({ color: 0x334155 }),
+        matStepFade: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0xd9e4ec, roughness: 0.45, transparent: true, depthWrite: true, alphaTest: 0.06 }), stFadeUniforms),
+        matTrimFade: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5, transparent: true, depthWrite: true, alphaTest: 0.06 }), stFadeUniforms),
+        matSteelFade: applyWorldYFadeShader(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.72, roughness: 0.25, transparent: true, depthWrite: true, alphaTest: 0.06 }), stFadeUniforms),
+        matEdgeFade: applyWorldYFadeShader(new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, alphaTest: 0.06 }), stFadeUniforms)
       };
     }
     var scMat = three.stairCache;
-    var matStep = isPreview ? scMat.matStepPrev : scMat.matStep;
-    var matTrim = isPreview ? scMat.matTrimPrev : scMat.matTrim;
-    var matSteel = isPreview ? scMat.matStepPrev : scMat.matSteel;
-    var matEdge = isPreview ? scMat.matEdgePrev : scMat.matEdge;
+    var renderCourses = Math.max(1, Math.min(courses, visibleCourses));
+    var hasHiddenStairCourses = !isPreview && renderCourses < courses;
+    if (hasHiddenStairCourses) {
+      var stVisTopY = renderCourses * CELL_M;
+      scMat.fadeUniforms.uFadeStartY.value = stVisTopY;
+      scMat.fadeUniforms.uFadeEndY.value = Math.max(stVisTopY + 0.12, (courses - 0.35) * CELL_M);
+      scMat.fadeUniforms.uFadeMinAlpha.value = showTransparency ? 0.18 : 0.04;
+    }
+    var matStep = isPreview ? scMat.matStepPrev : (hasHiddenStairCourses ? scMat.matStepFade : scMat.matStep);
+    var matTrim = isPreview ? scMat.matTrimPrev : (hasHiddenStairCourses ? scMat.matTrimFade : scMat.matTrim);
+    var matSteel = isPreview ? scMat.matStepPrev : (hasHiddenStairCourses ? scMat.matSteelFade : scMat.matSteel);
+    var matEdge = isPreview ? scMat.matEdgePrev : (hasHiddenStairCourses ? scMat.matEdgeFade : scMat.matEdge);
 
     var isCorner = (st.model === 'horntrappa' || st.model === 'horntrappa_bank');
     var ud = { stairId: st.id || null, stairModel: st.model, disposeGeo: true };
@@ -3244,8 +3499,8 @@
 
     if (!three.worldCache) {
       three.worldCache = {
-        matWallEven: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 }),
-        matWallOdd: new THREE.MeshStandardMaterial({ color: 0xd0d9e4, roughness: 0.75 }),
+        matWallEven: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })),
+        matWallOdd: applyPoolCausticShader(new THREE.MeshStandardMaterial({ color: 0xd0d9e4, roughness: 0.75 })),
         edgeMat: new THREE.LineBasicMaterial({ color: 0x162e51 }),
         bIronMat: new THREE.MeshStandardMaterial({ color: 0x8c3b00, roughness: 0.5 }),
         cutInnerMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
@@ -3282,6 +3537,10 @@
           ledGlow: new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.72, roughness: 0.22 }),
           ghostWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, transparent: true, opacity: 0.18, depthWrite: false }),
           ghostSteel: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, transparent: true, opacity: 0.18, depthWrite: false }),
+          ghostDark: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, transparent: true, opacity: 0.18, depthWrite: false }),
+          ghostHousing: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, transparent: true, opacity: 0.18, depthWrite: false }),
+          ghostBlue: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, transparent: true, opacity: 0.22, depthWrite: false }),
+          ghostLed: new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.22, roughness: 0.22, transparent: true, opacity: 0.22, depthWrite: false }),
           xray: {
             skimmer: new THREE.MeshBasicMaterial({ color: getColorHex('skimmer'), transparent: true, opacity: 0.45, depthTest: false, depthWrite: false }),
             inlet: new THREE.MeshBasicMaterial({ color: getColorHex('inlet'), transparent: true, opacity: 0.45, depthTest: false, depthWrite: false }),
@@ -3617,29 +3876,33 @@
           var bodyMat = isHiddenByCourses
             ? (spec.finish === 'steel' ? cm.ghostSteel : cm.ghostWhite)
             : (spec.finish === 'steel' ? cm.steel : cm.whiteAbs);
+          var boreMat = isHiddenByCourses ? cm.ghostDark : cm.darkBore;
+          var housingMat = isHiddenByCourses ? cm.ghostHousing : cm.housing;
+          var nozzleMat = isHiddenByCourses ? cm.ghostBlue : cm.nozzleBlue;
+          var ledMat = isHiddenByCourses ? cm.ghostLed : cm.ledGlow;
 
           if (fxCell.fixture === 'inlet') {
             var rad = (spec.diameterMm || 120) / 2000;
             var boreR = (spec.boreMm || 73) / 2000;
             // Round front flange facing into the pool (+Z = +0.125)
             addFixPart(fGrp, getCachedCylGeo(rad, rad, 0.024, 24), bodyMat, 0, centerY, 0.126, Math.PI / 2, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedCylGeo(boreR, boreR * 0.72, 0.032, 20), cm.darkBore, 0, centerY, 0.130, Math.PI / 2, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedSphGeo(boreR * 0.68, 16, 12), cm.nozzleBlue, 0, centerY, 0.138, 0, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedCylGeo(boreR, boreR * 0.72, 0.032, 20), boreMat, 0, centerY, 0.130, Math.PI / 2, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedSphGeo(boreR * 0.68, 16, 12), nozzleMat, 0, centerY, 0.138, 0, 0, 0, fUd, false);
             // Embedded sleeve + rear pipe stub (-Z)
-            addFixPart(fGrp, getCachedCylGeo(0.034, 0.034, 0.27, 16), cm.housing, 0, centerY, -0.005, Math.PI / 2, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedCylGeo(0.034, 0.034, 0.27, 16), housingMat, 0, centerY, -0.005, Math.PI / 2, 0, 0, fUd, false);
           } else if (fxCell.fixture === 'light') {
             var lRad = (spec.diameterMm || 247) / 2000;
             var lBore = (spec.boreMm || 185) / 2000;
             addFixPart(fGrp, getCachedCylGeo(lRad, lRad, 0.022, 28), bodyMat, 0, centerY, 0.126, Math.PI / 2, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedCylGeo(lBore, lBore, 0.028, 24), isHiddenByCourses ? cm.ghostWhite : cm.ledGlow, 0, centerY, 0.129, Math.PI / 2, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedCylGeo(lBore * 0.92, lBore * 0.85, 0.14, 20), cm.housing, 0, centerY, 0.05, Math.PI / 2, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedCylGeo(lBore, lBore, 0.028, 24), ledMat, 0, centerY, 0.129, Math.PI / 2, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedCylGeo(lBore * 0.92, lBore * 0.85, 0.14, 20), housingMat, 0, centerY, 0.05, Math.PI / 2, 0, 0, fUd, false);
           } else if (fxCell.fixture === 'jetstream') {
             var jW = (spec.trimWmm || 360) / 1000;
             var jH = (spec.trimHmm || 250) / 1000;
             var jNoz = (spec.boreMm || 140) / 2000;
             addFixPart(fGrp, getCachedBoxGeo(jW, jH, 0.026, false), bodyMat, 0, centerY, 0.126, 0, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedCylGeo(jNoz, jNoz * 0.8, 0.036, 20), cm.darkBore, 0, centerY, 0.132, Math.PI / 2, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedBoxGeo(jW * 0.82, jH * 0.78, 0.24, false), cm.housing, 0, centerY, -0.02, 0, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedCylGeo(jNoz, jNoz * 0.8, 0.036, 20), boreMat, 0, centerY, 0.132, Math.PI / 2, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedBoxGeo(jW * 0.82, jH * 0.78, 0.24, false), housingMat, 0, centerY, -0.02, 0, 0, 0, fUd, false);
           } else if (fxCell.fixture === 'skimmer') {
             var skW = (spec.widthMm || 415) / 1000;
             var skH = (spec.heightMm || 200) / 1000;
@@ -3650,10 +3913,14 @@
             var hD = (spec.housingDmm || 300) / 1000;
             // Pool-side trim frame + dark mouth opening
             addFixPart(fGrp, getCachedBoxGeo(trimW, trimH, 0.024, false), bodyMat, 0, centerY, 0.125, 0, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedBoxGeo(skW, skH, 0.032, false), cm.darkBore, 0, centerY, 0.128, 0, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedBoxGeo(skW, skH, 0.032, false), boreMat, 0, centerY, 0.128, 0, 0, 0, fUd, false);
             // Outer skimmer housing + round inspection lid at top edge
-            addFixPart(fGrp, getCachedBoxGeo(hW, hH, hD, false), isHiddenByCourses ? cm.ghostWhite : cm.housing, 0, Math.min(wallHeightM - hH / 2, centerY - 0.04), -hD / 2 - 0.02, 0, 0, 0, fUd, false);
-            addFixPart(fGrp, getCachedCylGeo(0.115, 0.115, 0.018, 22), bodyMat, 0, wallHeightM + 0.008, -hD * 0.55 - 0.02, 0, 0, 0, fUd, false);
+            addFixPart(fGrp, getCachedBoxGeo(hW, hH, hD, false), housingMat, 0, Math.min(wallHeightM - hH / 2, centerY - 0.04), -hD / 2 - 0.02, 0, 0, 0, fUd, false);
+            var isLidHidden = (wallHeightM + 0.008) > visCeilingM;
+            if (!isLidHidden || showTransparency) {
+              var lidMat = (isHiddenByCourses || isLidHidden) ? (spec.finish === 'steel' ? cm.ghostSteel : cm.ghostWhite) : bodyMat;
+              addFixPart(fGrp, getCachedCylGeo(0.115, 0.115, 0.018, 22), lidMat, 0, wallHeightM + 0.008, -hD * 0.55 - 0.02, 0, 0, 0, fUd, false);
+            }
           }
 
           // Top/Side X-ray highlight overlay so components shine through walls/blocks and stay easy to grab
@@ -3875,7 +4142,7 @@
       var slabPos = new Float32Array(slabKeys.length * 18);
       var sPtr = 0;
       var sHalf = CELL_M * 0.5;
-      var slabY = 0.014;
+      var slabY = 0.030;
       for (var si = 0; si < slabKeys.length; si++) {
         var spParts = slabKeys[si].split(',');
         var sx0 = Number(spParts[0]) * CELL_M - three.centerOffset.x - sHalf;
@@ -3892,7 +4159,10 @@
       slabGeo.setAttribute('position', new THREE.BufferAttribute(slabPos, 3));
       slabGeo.computeVertexNormals();
       if (!three.slabMat) {
-        three.slabMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
+        three.slabMat = applyPoolCausticShader(new THREE.MeshStandardMaterial({
+          color: 0xffffff, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        }));
       }
       var slabMesh = new THREE.Mesh(slabGeo, three.slabMat);
       slabMesh.userData = { disposeGeo: true, isPoolSlab: true };
@@ -3900,8 +4170,126 @@
       three.slabGeo = slabGeo;
     }
 
+    // Always update underwater pool light uniforms, real PointLights, and volumetric beam cones
+    var puWorld = ensurePoolLightUniforms();
+    var pLightCount = 0;
+    if (!three.poolLightPool && three.poolLightsGroup) {
+      var realPtLights = [];
+      for (var rli = 0; rli < 4; rli++) {
+        var rPtL = new THREE.PointLight(0x7dd3fc, 0, 10.5, 1.35);
+        three.poolLightsGroup.add(rPtL);
+        realPtLights.push(rPtL);
+      }
+      var beamGeo = new THREE.CylinderGeometry(1.38, 0.09, 3.6, 28, 1, true);
+      beamGeo.translate(0, 1.8, 0);
+      beamGeo.rotateX(Math.PI / 2);
+      var beamMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uLightTime: puWorld.uLightTime,
+          uWaterLit: puWorld.uWaterLit,
+          uWaterLevelY: puWorld.uWaterLevelY,
+          uNightMix: puWorld.uNightMix
+        },
+        vertexShader: [
+          'varying vec2 vBeamUv;',
+          'varying vec3 vBeamWorld;',
+          'varying vec3 vBeamNormal;',
+          'void main() {',
+          '  vBeamUv = uv;',
+          '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+          '  vBeamWorld = wp.xyz;',
+          '  vBeamNormal = normalize(mat3(modelMatrix) * normal);',
+          '  gl_Position = projectionMatrix * viewMatrix * wp;',
+          '}'
+        ].join('\n'),
+        fragmentShader: [
+          'uniform float uLightTime;',
+          'uniform float uWaterLit;',
+          'uniform float uWaterLevelY;',
+          'uniform float uNightMix;',
+          'varying vec2 vBeamUv;',
+          'varying vec3 vBeamWorld;',
+          'varying vec3 vBeamNormal;',
+          'void main() {',
+          '  float axial = pow(clamp(1.0 - vBeamUv.y, 0.0, 1.0), 1.55) * smoothstep(0.0, 0.05, vBeamUv.y);',
+          '  vec3 V = normalize(cameraPosition - vBeamWorld);',
+          '  float viewRim = pow(abs(dot(normalize(vBeamNormal), V)), 1.55);',
+          '  float subMask = uWaterLit > 0.05 ? smoothstep(uWaterLevelY + 0.03, uWaterLevelY - 0.10, vBeamWorld.y) : 1.0;',
+          '  float shimmer = 0.80 + 0.20 * sin(vBeamWorld.x * 4.2 + uLightTime * 1.3) * cos(vBeamWorld.z * 4.2 - uLightTime * 1.1);',
+          '  float gain = mix(0.14, 0.44, uNightMix);',
+          '  float alpha = axial * viewRim * subMask * shimmer * gain;',
+          '  if (alpha < 0.004) discard;',
+          '  gl_FragColor = vec4(vec3(0.45, 0.92, 1.0), alpha);',
+          '}'
+        ].join('\n')
+      });
+      var beamMeshes = [];
+      for (var bmi = 0; bmi < MAX_POOL_LIGHTS; bmi++) {
+        var bm = new THREE.Mesh(beamGeo, beamMat);
+        bm.visible = false;
+        bm.renderOrder = 6;
+        bm.frustumCulled = false;
+        three.poolLightsGroup.add(bm);
+        beamMeshes.push(bm);
+      }
+      three.poolLightPool = { pointLights: realPtLights, beams: beamMeshes, beamGeo: beamGeo, beamMat: beamMat };
+    }
+    if (showComponents && !b.empty && puWorld) {
+      var seenPL = {};
+      var wallHmL = courses * CELL_M;
+      var visCeilL = renderCourses * CELL_M + 0.02;
+      for (var pli = 0; pli < keys.length && pLightCount < MAX_POOL_LIGHTS; pli++) {
+        var plk = keys[pli];
+        var plc = cells[plk];
+        if (!plc || plc.fixture !== 'light') continue;
+        var plGKeys = getFixtureGroupKeys(plk);
+        var plSig = plc.fixtureGroupId || plGKeys.slice().sort().join('|');
+        if (seenPL[plSig]) continue;
+        seenPL[plSig] = true;
+        var plSpec = getModelSpec3D('light', plc.model);
+        var plY = Math.max(0.08, wallHmL - (plSpec.centerFromTopMm || 750) / 1000);
+        if (plY > visCeilL) continue;
+        var plW = cellToWorld(plc.x, plc.y);
+        var plN = getFixtureWallNormal(plc.x, plc.y, wTopo);
+        puWorld.uPoolLights.value[pLightCount].set(plW.x + plN.x * 0.20, plY, plW.z + plN.z * 0.20, 11.5);
+        puWorld.uPoolLightDirs.value[pLightCount].set(plN.x, 0, plN.z, 1.0);
+        if (three.poolLightPool) {
+          if (pLightCount < three.poolLightPool.pointLights.length) {
+            var rpL = three.poolLightPool.pointLights[pLightCount];
+            rpL.position.set(plW.x + plN.x * 0.52, plY, plW.z + plN.z * 0.52);
+            rpL.intensity = nightMode ? 2.6 : 0.42;
+          }
+          if (pLightCount < three.poolLightPool.beams.length) {
+            var bmL = three.poolLightPool.beams[pLightCount];
+            bmL.position.set(plW.x + plN.x * 0.13, plY, plW.z + plN.z * 0.13);
+            bmL.rotation.set(0, Math.atan2(plN.x, plN.z), 0);
+            bmL.visible = true;
+          }
+        }
+        pLightCount++;
+      }
+    }
+    if (three.poolLightPool) {
+      for (var pliOff = pLightCount; pliOff < three.poolLightPool.pointLights.length; pliOff++) {
+        three.poolLightPool.pointLights[pliOff].intensity = 0;
+      }
+      for (var bmiOff = pLightCount; bmiOff < three.poolLightPool.beams.length; bmiOff++) {
+        three.poolLightPool.beams[bmiOff].visible = false;
+      }
+    }
+    if (puWorld) {
+      puWorld.uPoolLightCount.value = pLightCount;
+    }
+
     // Single unified fluid simulation (deferred during active paintMode block dragging for 60 FPS)
     var fluid = ensureFluid();
+    if (fluid && puWorld) {
+      fluid.setLighting(puWorld.uPoolLights.value, puWorld.uPoolLightDirs.value, pLightCount, puWorld.uNightMix.value);
+    }
     var isDrainingToggle = Boolean(!showWater && fluid && fluid.active && fluid.isDrainingOff());
     if (opts.deferFluid) {
       // Preserve existing fluid masks/fixtures during drag; final configure runs on pointerup
@@ -3915,7 +4303,7 @@
       for (var wfi = 0; wfi < wfKeys.length; wfi++) {
         var wfKey = wfKeys[wfi];
         var wfc = cells[wfKey];
-        if (!wfc || (wfc.fixture !== 'inlet' && wfc.fixture !== 'skimmer')) continue;
+        if (!wfc || (wfc.fixture !== 'inlet' && wfc.fixture !== 'skimmer' && wfc.fixture !== 'jetstream')) continue;
         var fGKeys = getFixtureGroupKeys(wfKey);
         var fSig = wfc.fixtureGroupId || fGKeys.slice().sort().join('|');
         if (seenFlowFix[fSig]) continue;
@@ -3931,6 +4319,7 @@
         var fNrm = getFixtureWallNormal(wfc.x, wfc.y, wTopo);
         var fSpec = getModelSpec3D(wfc.fixture, wfc.model);
         var wallHm = courses * CELL_M;
+        var defDrop = wfc.fixture === 'jetstream' ? 325 : 350;
         var itemObj = {
           key: wfKey,
           x: wfw.x,
@@ -3939,10 +4328,11 @@
           dirZ: fNrm.z,
           flowDirX: fNrm.x,
           flowDirZ: fNrm.z,
-          inletY: Math.max(0.08, wallHm - (fSpec.centerFromTopMm || 350) / 1000),
+          inletY: Math.max(0.08, wallHm - (fSpec.centerFromTopMm || defDrop) / 1000),
           kind: wfc.fixture
         };
         if (wfc.fixture === 'skimmer') rawFlowSkimmers.push(itemObj);
+        else if (wfc.fixture === 'jetstream') three.flowFixtures.push(itemObj);
         else rawFlowInlets.push(itemObj);
       }
       for (var rii = 0; rii < rawFlowInlets.length; rii++) {
@@ -3990,8 +4380,19 @@
       var ckArr = keys;
       for (var sci = 0; sci < ckArr.length; sci++) {
         var sc = cells[ckArr[sci]];
-        var cm = getCellCourseMask(sc, courses) & visCourseMask;
         var sfx = (sc.x - gMinX) * sub, sfz = (sc.y - gMinY) * sub;
+        if (sc.fixture === 'stairs') {
+          var stairH = Math.min(visCourses * CELL_M, (sc.stairCourses || 1) * CELL_M);
+          for (var sxS = 0; sxS < sub; sxS++) {
+            for (var szS = 0; szS < sub; szS++) {
+              var stIdx = (sfz + szS) * cols + (sfx + sxS);
+              solidMask[stIdx] = 0;
+              if (stairH > bedMask[stIdx]) bedMask[stIdx] = stairH;
+            }
+          }
+          continue;
+        }
+        var cm = getCellCourseMask(sc, courses) & visCourseMask;
         if (cm === visCourseMask) {
           for (var sx = 0; sx < sub; sx++) {
             for (var sz = 0; sz < sub; sz++) {
@@ -4026,6 +4427,70 @@
           for (var isz = 0; isz < sub; isz++) {
             var pidx = (ifz + isz) * cols + (ifx + isx);
             if (!solidMask[pidx]) seedMask[pidx] = 1;
+          }
+        }
+      }
+      // Stamp prebuilt pool stairs / benches into bedMask strictly inside closed pool basins so water cascades down each step without leaking outside
+      if (showComponents && stairsItems.length > 0) {
+        var stTopY = courses * CELL_M;
+        var stY1 = Math.max(0.65, stTopY - 0.27);
+        var stY2 = Math.max(0.45, stTopY - 0.59);
+        var stY3 = Math.max(0.25, Math.min(stY2 - 0.18, 0.54));
+        var visCeilM = visCourses * CELL_M;
+        for (var sti = 0; sti < stairsItems.length; sti++) {
+          var stObj = stairsItems[sti];
+          var isCornerSt = (stObj.model === 'horntrappa' || stObj.model === 'horntrappa_bank');
+          var rotSt = isCornerSt
+            ? (stObj.wallDir === 1 ? -Math.PI / 2 : stObj.wallDir === 2 ? Math.PI : stObj.wallDir === 3 ? Math.PI / 2 : 0)
+            : (stObj.wallDir === 1 ? Math.PI / 2 : stObj.wallDir === 2 ? Math.PI : stObj.wallDir === 3 ? -Math.PI / 2 : 0);
+          var cosT = Math.cos(rotSt), sinT = Math.sin(rotSt);
+          var maxReach = isCornerSt ? 3.5 : Math.max(2.0, (stObj.spanM || 3.5) * 0.6 + 1.2);
+          var minStX = Math.max(0, Math.floor((stObj.x + three.centerOffset.x - maxReach - ox) / dx));
+          var maxStX = Math.min(cols - 1, Math.ceil((stObj.x + three.centerOffset.x + maxReach - ox) / dx));
+          var minStZ = Math.max(0, Math.floor((stObj.z + three.centerOffset.z - maxReach - oz) / dx));
+          var maxStZ = Math.min(rows - 1, Math.ceil((stObj.z + three.centerOffset.z + maxReach - oz) / dx));
+          var stHalfW = stObj.model === 'gaveltrappa' ? (stObj.spanM || 3.5) * 0.5 : (stObj.model === 'sittbank' ? 0.75 : 0.5);
+          var stXOff = stObj.model === 'trappa_1m_bank' ? -0.75 : 0;
+          for (var szc = minStZ; szc <= maxStZ; szc++) {
+            var wz = oz + (szc + 0.5) * dx - three.centerOffset.z - stObj.z;
+            for (var sxc = minStX; sxc <= maxStX; sxc++) {
+              var sIdx = szc * cols + sxc;
+              if (solidMask[sIdx] || (inKeys.length > 0 && !seedMask[sIdx])) continue;
+              var wx = ox + (sxc + 0.5) * dx - three.centerOffset.x - stObj.x;
+              // Inverse of Three.js Y-rotation (rotation.y = rotSt)
+              var lx = wx * cosT - wz * sinT;
+              var lz = wx * sinT + wz * cosT;
+              var stepH = 0;
+              if (stObj.model === 'gaveltrappa' || stObj.model === 'trappa_1m' || stObj.model === 'trappa_1m_bank') {
+                if (lx >= stXOff - stHalfW && lx <= stXOff + stHalfW && lz >= 0) {
+                  if (lz <= 0.40) stepH = stY1;
+                  else if (lz <= 0.80) stepH = stY2;
+                  else if (lz <= 1.10) stepH = stY3;
+                }
+                if (stObj.model === 'trappa_1m_bank' && lx >= -0.25 && lx <= 1.25 && lz >= 0 && lz <= 0.40) {
+                  stepH = Math.max(stepH, stY1);
+                }
+              } else if (stObj.model === 'sittbank') {
+                if (lx >= -0.75 && lx <= 0.75 && lz >= 0 && lz <= 0.40) stepH = stY1;
+              } else if (isCornerSt) {
+                if (lx >= 0 && lz >= 0) {
+                  var sumL = lx + lz;
+                  if (sumL <= 0.75) stepH = stY1;
+                  else if (sumL <= 1.30) stepH = stY2;
+                  else if (sumL <= 1.85) stepH = stY3;
+                }
+                if (stObj.model === 'horntrappa_bank' && lx >= 1.85 && lx <= 3.35 && lz >= 0 && lz <= 0.40) {
+                  stepH = Math.max(stepH, stY1);
+                }
+              }
+              if (stepH > 0) {
+                var cappedH = Math.min(visCeilM, stepH);
+                if (cappedH > bedMask[sIdx]) {
+                  bedMask[sIdx] = cappedH;
+                  holeTopMask[sIdx] = 0;
+                }
+              }
+            }
           }
         }
       }
@@ -4064,30 +4529,41 @@
           }
         }
       }
+      var ensureOpenPoolMask = function () {
+        var hasMask = false;
+        for (var pmi = 0; pmi < nCells; pmi++) {
+          if (poolMask[pmi]) { hasMask = true; break; }
+        }
+        if (!hasMask) {
+          for (var bx = b.minX + 1; bx <= b.maxX - 1; bx++) {
+            for (var bz = b.minY + 1; bz <= b.maxY - 1; bz++) {
+              var bfx = (bx - gMinX) * sub, bfz = (bz - gMinY) * sub;
+              for (var bsx = 0; bsx < sub; bsx++) for (var bsz = 0; bsz < sub; bsz++) {
+                var bidx = (bfz + bsz) * cols + (bfx + bsx);
+                if (!solidMask[bidx]) { poolMask[bidx] = 1; hasMask = true; }
+              }
+            }
+          }
+        }
+        return hasMask;
+      };
       if (!isDrainingToggle) {
         if (three.fluidSeedMode === 'rise') {
           if (inKeys.length > 0) {
             riseMask = seedMask;
           } else {
-            var hasPoolMaskCells = false;
-            for (var pmi = 0; pmi < nCells; pmi++) {
-              if (poolMask[pmi]) { hasPoolMaskCells = true; break; }
+            if (ensureOpenPoolMask()) {
+              riseMask = poolMask;
+              three.fluidHasHoleLeak = true;
             }
-            if (!hasPoolMaskCells && fillInlets && fillInlets.length > 0) {
-              for (var bx = b.minX + 1; bx <= b.maxX - 1; bx++) {
-                for (var bz = b.minY + 1; bz <= b.maxY - 1; bz++) {
-                  var bfx = (bx - gMinX) * sub, bfz = (bz - gMinY) * sub;
-                  for (var bsx = 0; bsx < sub; bsx++) for (var bsz = 0; bsz < sub; bsz++) {
-                    var bidx = (bfz + bsz) * cols + (bfx + bsx);
-                    if (!solidMask[bidx]) { poolMask[bidx] = 1; hasPoolMaskCells = true; }
-                  }
-                }
-              }
-            }
-            if (hasPoolMaskCells) riseMask = poolMask;
           }
-        } else if (inKeys.length > 0 && (three.fluidSeedMode === 'instant' || !fluid.active)) {
-          setMask = seedMask;
+        } else if (three.fluidSeedMode === 'instant' || !fluid.active) {
+          if (inKeys.length > 0) {
+            setMask = seedMask;
+          } else if (ensureOpenPoolMask()) {
+            setMask = poolMask;
+            three.fluidHasHoleLeak = true;
+          }
         }
       }
       fluid.configure({
@@ -4104,17 +4580,21 @@
         rootX: -three.centerOffset.x,
         rootZ: -three.centerOffset.z
       });
+      if (!isDrainingToggle && inKeys.length === 0) {
+        three.fluidHasHoleLeak = true;
+      }
       if (!isDrainingToggle && three.fluidSeedMode === 'none' && inKeys.length > 0) {
-        // Fill any newly enclosed dry basin OR newly sealed hole basin while leaving breached/draining basins untouched
+        // Fill newly enclosed dry basins or newly sealed breached basins up to max while leaving intact divided basins conserved
         var dryMask = null;
         var visitedIn = {};
         var fullCMask = (1 << visCourses) - 1;
+        var anyOpenHole = false;
         for (var vi = 0; vi < inKeys.length; vi++) {
           var vk = inKeys[vi];
           if (visitedIn[vk]) continue;
           visitedIn[vk] = true;
           var cq = [vk], comp = [];
-          var maxD = 0, minD = Infinity;
+          var maxD = 0, minElev = Infinity;
           var hasOpenWallHole = false;
           while (cq.length > 0) {
             var curKey = cq.pop();
@@ -4122,9 +4602,11 @@
             var cp = curKey.split(',');
             var cx = Number(cp[0]), cy = Number(cp[1]);
             var cfx = (cx - gMinX) * sub, cfz = (cy - gMinY) * sub;
-            var cd = fluid.core.d[cfz * cols + cfx];
+            var cIdxF = cfz * cols + cfx;
+            var cd = fluid.core.d[cIdxF];
+            var cElev = fluid.core.bed[cIdxF] + cd;
             if (cd > maxD) maxD = cd;
-            if (cd < minD) minD = cd;
+            if (cElev < minElev) minElev = cElev;
             for (var cd2 = 0; cd2 < 4; cd2++) {
               var nk = keyOf(cx + cardDirs[cd2][0], cy + cardDirs[cd2][1]);
               if (wTopo.inside[nk] && !visitedIn[nk]) {
@@ -4136,7 +4618,19 @@
               }
             }
           }
-          if (maxD < 0.005 || (!hasOpenWallHole && minD < activeWaterY - 0.12 && !fluid.isFilling())) {
+          if (hasOpenWallHole) anyOpenHole = true;
+          var hadActiveLeakOrFill = Boolean(
+            three.fluidHasHoleLeak || fluid.hadBreachDrain || fluid.core.breachOpenToGround ||
+            fluid.core.streamContinuous || fluid.core.streamHasBreach || fluid.core.srcCount > 0
+          );
+          if ((!hasOpenWallHole && (maxD < 0.005 || (minElev < activeWaterY - 0.025 && hadActiveLeakOrFill)))
+              || (hasOpenWallHole && fillInlets && fillInlets.length > 0 && !fluid.core.streamContinuous)) {
+            if (!hasOpenWallHole) {
+              fluid.hadBreachDrain = false;
+              fluid.core.drainOff = false;
+              fluid.core.lostTotal = 0;
+              fluid.core.breachOpenToGround = false;
+            }
             if (!dryMask) dryMask = getFluidMaskBuf('dry', nCells);
             for (var mi = 0; mi < comp.length; mi++) {
               var mp = comp[mi].split(',');
@@ -4146,8 +4640,17 @@
                 if (!solidMask[midx]) dryMask[midx] = 1;
               }
             }
+          } else if (!hasOpenWallHole && (fluid.core.streamContinuous || fluid.core.streamHasBreach || fluid.hadBreachDrain)) {
+            fluid.hadBreachDrain = false;
+            fluid.core.lostTotal = 0;
+            fluid.core.breachOpenToGround = false;
+            fluid.core.streamContinuous = false;
+            fluid.core.streamHasBreach = false;
+            fluid.core.streamActive = false;
+            fluid.core.inletFillActive = false;
           }
         }
+        three.fluidHasHoleLeak = anyOpenHole;
         if (dryMask) {
           if (fillInlets && fillInlets.length > 0) fluid.core.riseFromInlets(dryMask, fillInlets, activeWaterY);
           else fluid.core.riseMask(dryMask, activeWaterY);
@@ -4172,7 +4675,7 @@
         if (clampedAny) { fluid.core.version++; fluid.core.wake(); }
       }
       three.fluidSeedMode = 'none';
-      fluid.setVisible(cameraMode !== 'side');
+      fluid.setVisible(showWater || fluid.isDrainingOff());
       three.fluidPoolMask = poolMask;
     } else if (!opts.deferFluid && fluid) {
       fluid.reset();
@@ -4457,12 +4960,27 @@
         pipeBackwashFadeMat: makePipeFadeMat(0x475569),
         fadeUniforms: fadeUniforms,
         teeMat: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 }),
+        fitMat: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.16 }),
+        fitNutMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.20 }),
+        fitBodyGeo: new THREE.CylinderGeometry(0.048, 0.048, 0.092, 14),
+        fitNutGeo: new THREE.CylinderGeometry(0.056, 0.056, 0.030, 14),
         tCollarGeo: new THREE.SphereGeometry(0.072, 12, 12),
         tCyl1Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.28, 14),
         tCyl2Geo: new THREE.CylinderGeometry(0.064, 0.064, 0.20, 14)
       };
     }
     var pc = three.pipeCache;
+    var wEmNow = nightMode ? 0xef4444 : 0x000000;
+    var cEmNow = nightMode ? 0x2563eb : 0x000000;
+    var bEmNow = nightMode ? 0x64748b : 0x000000;
+    var wIntNow = nightMode ? 0.68 : 0;
+    var bIntNow = nightMode ? 0.42 : 0;
+    pc.pipeWarmMat.emissive.setHex(wEmNow); pc.pipeWarmMat.emissiveIntensity = wIntNow;
+    pc.pipeWarmFadeMat.emissive.setHex(wEmNow); pc.pipeWarmFadeMat.emissiveIntensity = wIntNow;
+    pc.pipeColdMat.emissive.setHex(cEmNow); pc.pipeColdMat.emissiveIntensity = wIntNow;
+    pc.pipeColdFadeMat.emissive.setHex(cEmNow); pc.pipeColdFadeMat.emissiveIntensity = wIntNow;
+    pc.pipeBackwashMat.emissive.setHex(bEmNow); pc.pipeBackwashMat.emissiveIntensity = bIntNow;
+    pc.pipeBackwashFadeMat.emissive.setHex(bEmNow); pc.pipeBackwashFadeMat.emissiveIntensity = bIntNow;
     var courses = Math.round(heightM / 0.25);
     var renderCourses = Math.max(1, Math.min(courses, visibleCourses));
     var hasHiddenCourses = renderCourses < courses;
@@ -4528,6 +5046,71 @@
       return Math.hypot(stemDx, stemDz) > 0.01 ? Math.atan2(stemDx, stemDz) : 0;
     }
 
+    var pipeTopo = getInnerWallTopology();
+    function getFixturePipePort3D(cellKey) {
+      var c = cells[cellKey];
+      if (!c || !c.fixture) return null;
+      var gKeys = getFixtureGroupKeys(cellKey);
+      var avgX = 0, avgY = 0, cnt = 0;
+      for (var gi = 0; gi < gKeys.length; gi++) {
+        var gc = cells[gKeys[gi]];
+        if (gc) { avgX += gc.x; avgY += gc.y; cnt++; }
+      }
+      if (cnt === 0) return null;
+      var fpW = cellToWorld(avgX / cnt, avgY / cnt);
+      var anchorCell = cells[gKeys[0]] || c;
+      var nrm = getFixtureWallNormal(anchorCell.x, anchorCell.y, pipeTopo);
+      var wallHmP = courses * CELL_M;
+      var spec = getModelSpec3D(c.fixture, c.model);
+      var centerY = Math.max(0.06, wallHmP - (spec.centerFromTopMm || 350) / 1000);
+      if (c.fixture === 'skimmer') {
+        var hH = (spec.housingHmm || 340) / 1000;
+        var hD = (spec.housingDmm || 300) / 1000;
+        var housingCenterY = Math.min(wallHmP - hH / 2, centerY - 0.04);
+        var bottomY = Math.max(0.05, housingCenterY - hH / 2);
+        return {
+          key: gKeys[0] || cellKey,
+          x: fpW.x - nrm.x * (hD / 2 + 0.02),
+          y: bottomY,
+          z: fpW.z - nrm.z * (hD / 2 + 0.02),
+          axis: { x: 0, y: -1, z: 0 }
+        };
+      }
+      if (c.fixture === 'inlet') {
+        return {
+          key: gKeys[0] || cellKey,
+          x: fpW.x - nrm.x * 0.14,
+          y: centerY,
+          z: fpW.z - nrm.z * 0.14,
+          axis: { x: -nrm.x, y: 0, z: -nrm.z }
+        };
+      }
+      return {
+        key: gKeys[0] || cellKey,
+        x: fpW.x - nrm.x * 0.14,
+        y: centerY,
+        z: fpW.z - nrm.z * 0.14,
+        axis: { x: -nrm.x, y: 0, z: -nrm.z }
+      };
+    }
+
+    var _fitUp = new THREE.Vector3(0, 1, 0);
+    var _fitDir = new THREE.Vector3();
+    function addCompressionFitting(px, py, pz, dx, dy, dz) {
+      var len = Math.hypot(dx, dy, dz);
+      if (len < 1e-4) return;
+      _fitDir.set(dx / len, dy / len, dz / len);
+      var fGrp = new THREE.Group();
+      var bodyM = new THREE.Mesh(pc.fitBodyGeo, pc.fitMat);
+      bodyM.position.y = 0.044;
+      var nutM = new THREE.Mesh(pc.fitNutGeo, pc.fitNutMat);
+      nutM.position.y = 0.072;
+      fGrp.add(bodyM, nutM);
+      fGrp.quaternion.setFromUnitVectors(_fitUp, _fitDir);
+      fGrp.position.set(px, py, pz);
+      three.pipeGroup.add(fGrp);
+    }
+
     var segMult = isDragging ? 9 : 18;
     var segMin = isDragging ? 12 : 24;
     var radSegs = isDragging ? 7 : 10;
@@ -4536,19 +5119,32 @@
       var pipeObj = pipes[pIdx];
       if (!pipeObj.pts || pipeObj.pts.length < 2) continue;
       var renderPts = pipeObj.pts.slice();
+      var srcPort = null;
+      var dstPort = null;
+      var srcEqObj = null;
+      var dstEqObj = null;
       if (pipeObj.sourceKey && cells[pipeObj.sourceKey]) {
-        var scSrc = cells[pipeObj.sourceKey];
-        var srcW = cellToWorld(scSrc.x, scSrc.y);
-        var srcY = scSrc.fixture === 'skimmer' ? (courses - 0.5) * CELL_M
-          : scSrc.fixture === 'light' ? (Math.floor(courses / 2) + 0.5) * CELL_M
-            : (courses - 1.5) * CELL_M;
-        renderPts[0] = { x: srcW.x, y: srcY, z: srcW.z };
+        srcPort = getFixturePipePort3D(pipeObj.sourceKey);
+        if (srcPort) {
+          renderPts[0] = { x: srcPort.x, y: srcPort.y, z: srcPort.z };
+          if (renderPts.length >= 2) {
+            var lead1 = {
+              x: srcPort.x + srcPort.axis.x * 0.11,
+              y: Math.max(0.05, srcPort.y + srcPort.axis.y * 0.11),
+              z: srcPort.z + srcPort.axis.z * 0.11
+            };
+            if (Math.hypot(renderPts[1].x - srcPort.x, (renderPts[1].y || pipeYDefault) - srcPort.y, renderPts[1].z - srcPort.z) > 0.16) {
+              renderPts.splice(1, 0, lead1);
+            }
+          }
+        }
       } else if (pipeObj.sourceKey) {
         var foundSource = false;
         for (var qIdx = 0; qIdx < equip.length; qIdx++) {
           if (equip[qIdx].id === pipeObj.sourceKey) {
-            var qMeta = EQUIP_META[equip[qIdx].type];
-            renderPts[0] = { x: equip[qIdx].x, y: qMeta ? qMeta.yPort : 0.25, z: equip[qIdx].z };
+            srcEqObj = equip[qIdx];
+            var qMeta = EQUIP_META[srcEqObj.type];
+            renderPts[0] = { x: srcEqObj.x, y: qMeta ? qMeta.yPort : 0.25, z: srcEqObj.z };
             foundSource = true;
             break;
           }
@@ -4563,22 +5159,44 @@
         }
       }
       if (pipeObj.targetKey && cells[pipeObj.targetKey]) {
-        var tcDst = cells[pipeObj.targetKey];
-        var dstW = cellToWorld(tcDst.x, tcDst.y);
-        var dstY = tcDst.fixture === 'skimmer' ? (courses - 0.5) * CELL_M
-          : tcDst.fixture === 'light' ? (Math.floor(courses / 2) + 0.5) * CELL_M
-            : (courses - 1.5) * CELL_M;
-        renderPts[renderPts.length - 1] = { x: dstW.x, y: dstY, z: dstW.z };
+        dstPort = getFixturePipePort3D(pipeObj.targetKey);
+        if (dstPort) {
+          renderPts[renderPts.length - 1] = { x: dstPort.x, y: dstPort.y, z: dstPort.z };
+          if (renderPts.length >= 2) {
+            var prevEnd = renderPts[renderPts.length - 2];
+            var leadEnd = {
+              x: dstPort.x + dstPort.axis.x * 0.11,
+              y: Math.max(0.05, dstPort.y + dstPort.axis.y * 0.11),
+              z: dstPort.z + dstPort.axis.z * 0.11
+            };
+            if (Math.hypot(prevEnd.x - dstPort.x, (prevEnd.y || pipeYDefault) - dstPort.y, prevEnd.z - dstPort.z) > 0.16) {
+              renderPts.splice(renderPts.length - 1, 0, leadEnd);
+            }
+          }
+        }
       } else if (pipeObj.targetKey) {
         for (var dqIdx = 0; dqIdx < equip.length; dqIdx++) {
           if (equip[dqIdx].id === pipeObj.targetKey) {
-            var dqMeta = EQUIP_META[equip[dqIdx].type];
-            renderPts[renderPts.length - 1] = { x: equip[dqIdx].x, y: dqMeta ? dqMeta.yPort : 0.25, z: equip[dqIdx].z };
+            dstEqObj = equip[dqIdx];
+            var dqMeta = EQUIP_META[dstEqObj.type];
+            renderPts[renderPts.length - 1] = { x: dstEqObj.x, y: dqMeta ? dqMeta.yPort : 0.25, z: dstEqObj.z };
             break;
           }
         }
       }
       if (!showTechRoom && isPipeTech(pipeObj, renderPts)) continue;
+      if (srcPort) {
+        addCompressionFitting(srcPort.x, srcPort.y, srcPort.z, srcPort.axis.x, srcPort.axis.y, srcPort.axis.z);
+      } else if (srcEqObj && renderPts.length >= 2) {
+        var se0 = renderPts[0], se1 = renderPts[1];
+        addCompressionFitting(se0.x, se0.y, se0.z, se1.x - se0.x, (se1.y || pipeYDefault) - se0.y, se1.z - se0.z);
+      }
+      if (dstPort) {
+        addCompressionFitting(dstPort.x, dstPort.y, dstPort.z, dstPort.axis.x, dstPort.axis.y, dstPort.axis.z);
+      } else if (dstEqObj && renderPts.length >= 2) {
+        var deLast = renderPts[renderPts.length - 1], dePrev = renderPts[renderPts.length - 2];
+        addCompressionFitting(deLast.x, deLast.y, deLast.z, dePrev.x - deLast.x, (dePrev.y || pipeYDefault) - deLast.y, dePrev.z - deLast.z);
+      }
 
       if (pipeObj.teeAt && pipeObj.teeAt.pt && renderPts.length >= 2) {
         var tPtA = pipeObj.teeAt.pt;
@@ -4791,29 +5409,40 @@
       });
     }
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    var ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
     var dir = new THREE.DirectionalLight(0xffffff, 0.75);
     dir.position.set(12, 18, 10);
     scene.add(dir);
-    scene.add(new THREE.GridHelper(24, 96, 0x94a3b8, 0xe2e8f0));
+    var dayGrid = new THREE.GridHelper(24, 96, 0x94a3b8, 0xe2e8f0);
+    var nightGrid = new THREE.GridHelper(24, 96, 0x334155, 0x131d31);
+    nightGrid.visible = false;
+    scene.add(dayGrid, nightGrid);
 
     var worldGroup = new THREE.Group();
+    var poolLightsGroup = new THREE.Group();
     var pipeGroup = new THREE.Group();
     var measureGroup = new THREE.Group();
     var previewGroup = new THREE.Group();
     var effectGroup = new THREE.Group();
-    scene.add(worldGroup, pipeGroup, measureGroup, previewGroup, effectGroup);
+    scene.add(worldGroup, poolLightsGroup, pipeGroup, measureGroup, previewGroup, effectGroup);
 
     three.initialized = true;
     three.renderer = renderer;
     three.scene = scene;
     three.camera = camera;
     three.controls = controls;
+    three.ambientLight = ambientLight;
+    three.dirLight = dir;
+    three.dayGrid = dayGrid;
+    three.nightGrid = nightGrid;
     three.worldGroup = worldGroup;
+    three.poolLightsGroup = poolLightsGroup;
     three.pipeGroup = pipeGroup;
     three.measureGroup = measureGroup;
     three.previewGroup = previewGroup;
     three.effectGroup = effectGroup;
+    applyDayNightTheme();
 
     // Capture-phase Ctrl (orbit around pool) or Alt (pan) across all tools and camera modes
     var ctrlOrbit = null;
@@ -4837,10 +5466,10 @@
         return;
       }
       if (e.altKey && e.button === 0) {
-        if (cameraMode !== '3d') enterFree3DFromCurrentView();
         controls.enableRotate = true;
         controls.enablePan = true;
         controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+        renderer.domElement.style.cursor = 'grabbing';
       }
     }, true);
 
@@ -4990,6 +5619,52 @@
       return pts;
     }
 
+    /** Resolves column vs single-course erase target from pointer elevation on the topmost vs lower part of a block. */
+    function resolveEraseBlockIntent(hit, meta, singleCellOnly) {
+      var courses = getCourseCount();
+      var visC = Math.max(1, Math.min(courses, visibleCourses));
+      var c = cells[keyOf(meta.subX, meta.subY)];
+      var cm = c ? (getCellCourseMask(c, courses) & ((1 << visC) - 1)) : ((1 << visC) - 1);
+      var topCourse = 0;
+      for (var cr = visC - 1; cr >= 0; cr--) {
+        if (cm & (1 << cr)) { topCourse = cr; break; }
+      }
+      var pts = buildBlockCoursePts(meta, singleCellOnly);
+      if (cameraMode === 'top' || typeof meta.course !== 'number') {
+        return { mode: 'column', course: topCourse, topCourse: topCourse, pts: pts };
+      }
+      var hitY = (hit && hit.point) ? hit.point.y : (meta.course * CELL_M + CELL_M * 0.5);
+      if (meta.course === topCourse && hitY >= topCourse * CELL_M + CELL_M * 0.52) {
+        return { mode: 'column', course: topCourse, topCourse: topCourse, pts: pts };
+      }
+      return { mode: 'course', course: meta.course, topCourse: topCourse, pts: pts };
+    }
+
+    /** Locks continuous paint/erase drag along the initial X or Z axis with clean corner switching. */
+    function applyPaintAxisLock(pm, tx, ty, tieOrient) {
+      var adx = Math.abs(tx - pm.startX);
+      var ady = Math.abs(ty - pm.startY);
+      if (!pm.lockAxis && (adx >= 1 || ady >= 1)) {
+        if (adx > ady) pm.lockAxis = 'x';
+        else if (ady > adx) pm.lockAxis = 'z';
+        else pm.lockAxis = (tieOrient === 'h') ? 'x' : 'z';
+      }
+      if (pm.lockAxis === 'x') {
+        if (ady <= 1) ty = pm.startY;
+        else if (ady >= 3) {
+          pm.startY = ty;
+          pm.lockAxis = (ady > adx) ? 'z' : 'x';
+        }
+      } else if (pm.lockAxis === 'z') {
+        if (adx <= 1) tx = pm.startX;
+        else if (adx >= 3) {
+          pm.startX = tx;
+          pm.lockAxis = (adx > ady) ? 'x' : 'z';
+        }
+      }
+      return { x: tx, y: ty };
+    }
+
     var _sideDefaultAnchor = new THREE.Vector3(0, 0.5, 0);
     function getSidePlacementHit(evt) {
       var rect = renderer.domElement.getBoundingClientRect();
@@ -5128,68 +5803,292 @@
       return true;
     }
 
+    function collectBlockGroupPts(blockId) {
+      var pts = [];
+      var allK = Object.keys(cells);
+      for (var i = 0; i < allK.length; i++) {
+        var c = cells[allK[i]];
+        if (c && c.blockId === blockId) pts.push({ x: c.x, y: c.y });
+      }
+      return pts;
+    }
+
+    function collectBlockGroupCells(blockId) {
+      var items = [];
+      var allK = Object.keys(cells);
+      for (var i = 0; i < allK.length; i++) {
+        var c = cells[allK[i]];
+        if (c && c.blockId === blockId) items.push(c);
+      }
+      return items;
+    }
+
+    function collectFixtureCellsPts(cellKey) {
+      var fKeys = getFixtureGroupKeys(cellKey);
+      var fPts = [];
+      for (var i = 0; i < fKeys.length; i++) {
+        var fc = cells[fKeys[i]];
+        if (fc) fPts.push({ x: fc.x, y: fc.y });
+      }
+      return fPts;
+    }
+
+    function syncRaycasterPointer(evt) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.032;
+    }
+
+    // Single source of truth for picking the interactive target under the pointer.
+    // Guarantees tooltip, hover highlight, move, and erase always target the exact same object.
+    function resolveInteractiveTarget(evt, actionMode, gHit, isCtrlPressed) {
+      if (!actionMode) return null;
+      syncRaycasterPointer(evt);
+
+      var fxPrio = pickDirectFixtureHit();
+      if (fxPrio) {
+        return { kind: 'fixture', cellKey: fxPrio.ud.cellKey, anchorPt: fxPrio.hit.point.clone() };
+      }
+
+      if (actionMode === 'info' && showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
+        var rebarHits = raycaster.intersectObjects(three.rebarMeshes, false);
+        if (rebarHits.length > 0 && rebarHits[0].object.userData && rebarHits[0].object.userData.rebarBarIdx !== undefined) {
+          return { kind: 'rebar', barIdx: rebarHits[0].object.userData.rebarBarIdx, ud: rebarHits[0].object.userData };
+        }
+      }
+
+      var rHits = raycaster.intersectObjects(three.raycastTargets || [], false);
+      for (var hi = 0; hi < rHits.length; hi++) {
+        var ud = resolveFixtureMeta(rHits[hi]);
+        var blkMeta = resolveBlockHitMeta(rHits[hi]);
+        var anchorPt = rHits[hi].point ? rHits[hi].point.clone() : null;
+
+        if ((ud.stairId || ud.stairModel) && showComponents) {
+          return { kind: 'stair', id: ud.stairId || null, stairModel: ud.stairModel || null, anchorPt: anchorPt };
+        }
+        if (ud.teePipeId && showComponents) {
+          var tPipeObj = null;
+          for (var tpi = 0; tpi < pipes.length; tpi++) {
+            if (pipes[tpi].id === ud.teePipeId) { tPipeObj = pipes[tpi]; break; }
+          }
+          return { kind: 'tee', id: ud.teePipeId, pt: tPipeObj && tPipeObj.teeAt ? tPipeObj.teeAt.pt : (anchorPt || (gHit && gHit.world) || null), anchorPt: anchorPt };
+        }
+        if ((ud.pipeId || ud.pipeLabel) && showComponents) {
+          return { kind: 'pipe', id: ud.pipeId || null, pipeLabel: ud.pipeLabel || null, anchorPt: anchorPt };
+        }
+        if ((ud.hatchId || ud.hatchLabel) && showComponents) {
+          return { kind: 'hatch', id: ud.hatchId || null, hatchLabel: ud.hatchLabel || 'Inspektionslucka', anchorPt: anchorPt };
+        }
+        if ((ud.equipId || ud.equipType) && showTechRoom) {
+          return { kind: 'equip', id: ud.equipId || null, equipType: ud.equipType || null, anchorPt: anchorPt };
+        }
+        if (ud.cellKey && ud.fixture && showComponents && cells[ud.cellKey]) {
+          return { kind: 'fixture', cellKey: ud.cellKey, anchorPt: anchorPt };
+        }
+        if (ud.bIron && showBIrons && actionMode === 'info') {
+          var visTopY = Math.max(1, Math.min(Math.round(heightM / 0.25), visibleCourses)) * CELL_M;
+          if (anchorPt && anchorPt.y >= visTopY - 0.02) {
+            return { kind: 'bIron' };
+          }
+        }
+        if (blkMeta) {
+          var rCell = cells[keyOf(blkMeta.subX, blkMeta.subY)];
+          if (!rCell) return null;
+          if (rCell.fixture && showComponents && (actionMode === 'move' || (actionMode === 'info' && cameraMode !== 'side'))) {
+            return { kind: 'fixture', cellKey: keyOf(rCell.x, rCell.y), anchorPt: anchorPt };
+          }
+          return {
+            kind: 'block',
+            cell: rCell,
+            pt: { x: rCell.x, y: rCell.y },
+            blkMeta: blkMeta,
+            hit: rHits[hi],
+            anchorPt: anchorPt,
+            eraseIntent: actionMode === 'delete' ? resolveEraseBlockIntent(rHits[hi], blkMeta, Boolean(isCtrlPressed)) : null
+          };
+        }
+      }
+
+      var wFallback = gHit ? gHit.world : null;
+      if (wFallback) {
+        if (showTechRoom) {
+          var eqNearH = findEquipNear(wFallback, 0.5);
+          if (eqNearH) return { kind: 'equip', id: eqNearH.id, equipType: eqNearH.type, anchorPt: null };
+        }
+        if (showComponents) {
+          var htNearH = findHatchNear(wFallback, 0.55);
+          if (htNearH) return { kind: 'hatch', id: htNearH.id, hatchLabel: htNearH.label || 'Inspektionslucka', anchorPt: null };
+        }
+        if (showComponents && (actionMode === 'move' || actionMode === 'delete')) {
+          var teeNearF = findTeePipeNear(wFallback, 0.45);
+          if (teeNearF) return { kind: 'tee', id: teeNearF.id, pt: teeNearF.teeAt ? teeNearF.teeAt.pt : wFallback, anchorPt: null };
+          var pNearF = findPipeHandleNear(wFallback, actionMode === 'delete' ? 0.35 : 0.45);
+          if (pNearF) return { kind: 'pipe', id: pNearF.pipe.id, pipeHandle: pNearF, pipeLabel: '50 mm PEM-slang', anchorPt: null };
+        }
+      }
+
+      if (cameraMode !== 'side' && gHit && gHit.pt) {
+        var cFall = cells[keyOf(gHit.pt.x, gHit.pt.y)];
+        if (cFall) {
+          if (cFall.fixture && showComponents) {
+            return { kind: 'fixture', cellKey: keyOf(cFall.x, cFall.y), anchorPt: null };
+          }
+          return { kind: 'block', cell: cFall, pt: { x: cFall.x, y: cFall.y }, blkMeta: null, hit: null, anchorPt: null };
+        }
+      }
+      return null;
+    }
+
+    function buildHoverTargetFromResolved(target) {
+      if (!target) return null;
+      if (target.kind === 'rebar') return { kind: 'rebar', barIdx: target.barIdx };
+      if (target.kind === 'stair') return target.id ? { kind: 'stair', id: target.id } : null;
+      if (target.kind === 'tee') return { kind: 'tee', id: target.id, pt: target.pt || target.anchorPt };
+      if (target.kind === 'pipe') return target.id ? { kind: 'pipe', id: target.id } : null;
+      if (target.kind === 'hatch') return target.id ? { kind: 'hatch', id: target.id } : null;
+      if (target.kind === 'equip') return target.id ? { kind: 'equip', id: target.id } : null;
+      if (target.kind === 'fixture') {
+        var fPts = collectFixtureCellsPts(target.cellKey);
+        return fPts.length > 0 ? { kind: 'cells', pts: fPts } : null;
+      }
+      if (target.kind === 'block') {
+        if (target.eraseIntent) {
+          if (target.eraseIntent.mode === 'course') {
+            return { kind: 'blockCourse', pts: target.eraseIntent.pts, course: target.eraseIntent.course };
+          }
+          return { kind: 'cells', pts: target.eraseIntent.pts };
+        }
+        var blkPts = collectBlockGroupPts(target.cell.blockId);
+        return { kind: 'cells', pts: blkPts.length ? blkPts : [{ x: target.cell.x, y: target.cell.y }] };
+      }
+      return null;
+    }
+
+    function buildTooltipFromResolved(target, actionMode) {
+      if (!target || !actionMode) return null;
+      if (target.kind === 'rebar') {
+        return buildTooltipPayload('Skiftarmering Ø10 mm', 'Järn ' + target.ud.rebarBarId, [
+          target.ud.rebarCutPlan,
+          'Klicka för att visa och markera raden i kap- & bocklistan'
+        ], 'block', '', 'info');
+      }
+      if (target.kind === 'bIron') return formatBIronTooltip();
+      if (target.kind === 'stair') {
+        var stModel = target.stairModel;
+        if (!stModel && target.id) {
+          for (var si = 0; si < stairsItems.length; si++) {
+            if (stairsItems[si].id === target.id) { stModel = stairsItems[si].model; break; }
+          }
+        }
+        return formatComponentTooltip('stairs', { model: stModel || 'gaveltrappa' }, actionMode);
+      }
+      if (target.kind === 'fixture') {
+        var fxCell = cells[target.cellKey];
+        if (!fxCell || !fxCell.fixture) return null;
+        var fixNames = { skimmer: 'bräddavlopp', inlet: 'inlopp', light: 'lampa', jetstream: 'jetstream', stairs: 'trappblock' };
+        var fixNote = actionMode === 'move' ? ('Dra för att flytta ' + fixNames[fxCell.fixture]) :
+          (actionMode === 'delete' ? ('Klicka för att radera ' + fixNames[fxCell.fixture]) : undefined);
+        return formatComponentTooltip(fxCell.fixture, fxCell, actionMode, fixNote);
+      }
+      if (target.kind === 'equip') {
+        return EQUIP_META[target.equipType] ? formatEquipTooltip(target.equipType, actionMode) : null;
+      }
+      if (target.kind === 'hatch') return formatHatchTooltip(target.hatchLabel, actionMode);
+      if (target.kind === 'tee') return formatTeeTooltip(actionMode);
+      if (target.kind === 'pipe') return formatPipeTooltip(target.pipeLabel, actionMode, target.id);
+      if (target.kind === 'block') {
+        if (actionMode === 'info') {
+          if (cameraMode === 'side' && target.hit) return formatThermoBlockTooltip();
+          return formatBlockRebarTooltip(target.pt, 'info');
+        }
+        if (actionMode === 'move') return formatBlockRebarTooltip(target.pt, 'move', 'Dra för att flytta block');
+        if (actionMode === 'delete') {
+          if (target.cell && target.cell.fixture && showComponents) {
+            var dFixNames = { skimmer: 'bräddavlopp', inlet: 'inlopp', light: 'lampa', jetstream: 'jetstream', stairs: 'trappblock' };
+            return formatComponentTooltip(target.cell.fixture, target.cell, 'delete', 'Klicka för att radera ' + dFixNames[target.cell.fixture]);
+          }
+          return formatBlockRebarTooltip(target.pt, 'delete', 'Klicka för att radera block (Ctrl = enstaka cell)');
+        }
+      }
+      return null;
+    }
+
+    function beginMoveFromTarget(target, moveGround, isSide) {
+      if (!target) return false;
+      var anchor = target.anchorPt || null;
+      if (target.kind === 'fixture') {
+        if (!cells[target.cellKey]) return false;
+        pushHistory();
+        beginFixtureDrag(target.cellKey, anchor);
+        rebuildPreviewGroup();
+        return true;
+      }
+      if (target.kind === 'hatch') {
+        for (var hi = 0; hi < hatches.length; hi++) {
+          if (hatches[hi].id === target.id) {
+            pushHistory();
+            dragState = isSide ? { kind: 'hatch', hatch: hatches[hi], sideAnchor: anchor } : { kind: 'hatch', hatch: hatches[hi] };
+            return true;
+          }
+        }
+      }
+      if (target.kind === 'equip') {
+        for (var qi = 0; qi < equip.length; qi++) {
+          if (equip[qi].id === target.id) {
+            pushHistory();
+            dragState = isSide ? { kind: 'equip', eq: equip[qi], sideAnchor: anchor } : { kind: 'equip', eq: equip[qi] };
+            return true;
+          }
+        }
+      }
+      if (target.kind === 'stair') {
+        for (var si = 0; si < stairsItems.length; si++) {
+          if (stairsItems[si].id === target.id) {
+            pushHistory();
+            dragState = isSide ? { kind: 'stair', stair: stairsItems[si], sideAnchor: anchor } : { kind: 'stair', stair: stairsItems[si] };
+            return true;
+          }
+        }
+      }
+      if (target.kind === 'tee') {
+        for (var tpi = 0; tpi < pipes.length; tpi++) {
+          if (pipes[tpi].id === target.id) {
+            pushHistory();
+            dragState = isSide ? { kind: 'tee', pipe: pipes[tpi], sideAnchor: anchor } : { kind: 'tee', pipe: pipes[tpi] };
+            return true;
+          }
+        }
+      }
+      if (target.kind === 'pipe') {
+        var pipeHit = target.pipeHandle || (moveGround ? findPipeHandleNear(moveGround, isSide ? 0.55 : 0.45) : null);
+        if (pipeHit) {
+          if (isSide) pushHistory();
+          dragState = isSide
+            ? { kind: 'pipePt', pipe: pipeHit.pipe, ptIdx: pipeHit.ptIdx, sideAnchor: anchor }
+            : { kind: 'pipePt', pipe: pipeHit.pipe, ptIdx: pipeHit.ptIdx };
+          return true;
+        }
+      }
+      if (target.kind === 'block' && target.cell) {
+        var c = target.cell;
+        var group = collectBlockGroupCells(c.blockId);
+        dragState = isSide
+          ? { kind: 'block', blockId: c.blockId, originPt: { x: c.x, y: c.y }, items: group, sideAnchor: anchor }
+          : { kind: 'block', blockId: c.blockId, originPt: { x: c.x, y: c.y }, items: group };
+        rebuildPreviewGroup();
+        return true;
+      }
+      return false;
+    }
+
     function raycastComponentTooltip(evt) {
       if (tool === 'pan' || tool === 'select') return null;
       var actionMode = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : (tool === 'info' || tool === null ? 'info' : null));
       if (!actionMode) return null;
-      if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.032;
-      var fxPrioTip = pickDirectFixtureHit();
-      if (fxPrioTip) {
-        return formatComponentTooltip(fxPrioTip.ud.fixture, cells[fxPrioTip.ud.cellKey], actionMode);
-      }
-      var targets = (showRebarOverlay && actionMode === 'info' && three.raycastTargetsWithRebar)
-        ? three.raycastTargetsWithRebar
-        : (three.raycastTargets || []);
-      var hits = raycaster.intersectObjects(targets, false);
-      var sawBlockHit = false;
-      for (var hi = 0; hi < hits.length; hi++) {
-        var ud = resolveFixtureMeta(hits[hi]);
-        var blkMeta = resolveBlockHitMeta(hits[hi]);
-        if (ud.rebarBarIdx !== undefined && showRebarOverlay && actionMode === 'info') {
-          return buildTooltipPayload('Skiftarmering Ø10 mm', 'Järn ' + ud.rebarBarId, [
-            ud.rebarCutPlan,
-            'Klicka för att visa och markera raden i kap- & bocklistan'
-          ], 'block', '', 'info');
-        }
-        if (ud.stairModel) {
-          if (!showComponents) continue;
-          return formatComponentTooltip('stairs', { model: ud.stairModel }, actionMode);
-        }
-        if (ud.fixture) {
-          if (!showComponents) continue;
-          return formatComponentTooltip(ud.fixture, ud.cellKey ? cells[ud.cellKey] : null, actionMode);
-        }
-        if (ud.equipType && EQUIP_META[ud.equipType]) {
-          if (!showTechRoom) continue;
-          return formatEquipTooltip(ud.equipType, actionMode);
-        }
-        if (ud.hatchLabel) {
-          if (!showComponents) continue;
-          return formatHatchTooltip(ud.hatchLabel, actionMode);
-        }
-        if (ud.teePipeId) {
-          if (!showComponents) continue;
-          return formatTeeTooltip(actionMode);
-        }
-        if (ud.pipeLabel) {
-          if (!showComponents) continue;
-          return formatPipeTooltip(ud.pipeLabel, actionMode, ud.pipeId);
-        }
-        if (ud.bIron && showBIrons && actionMode === 'info' && !sawBlockHit) {
-          var visTopY = Math.max(1, Math.min(Math.round(heightM / 0.25), visibleCourses)) * CELL_M;
-          if (hits[hi].point.y >= visTopY - 0.02) {
-            return formatBIronTooltip();
-          }
-        }
-        if (blkMeta) {
-          sawBlockHit = true;
-          if (actionMode === 'info') {
-            if (cameraMode === 'side') return formatThermoBlockTooltip();
-            return formatBlockRebarTooltip({ x: blkMeta.subX, y: blkMeta.subY }, 'info');
-          }
-        }
-      }
-      return null;
+      var resolved = resolveInteractiveTarget(evt, actionMode, null, Boolean(evt && (evt.ctrlKey || evt.metaKey)));
+      return buildTooltipFromResolved(resolved, actionMode);
     }
 
     var _tmpSelProj = new THREE.Vector3();
@@ -5407,28 +6306,9 @@
 
       if (paintMode && (e.buttons & 1) === 1) {
         if (paintMode.tool === 'block') {
-          var tx = gHit.pt.x;
-          var ty = gHit.pt.y;
-          var adx = Math.abs(tx - paintMode.startX);
-          var ady = Math.abs(ty - paintMode.startY);
-          if (!paintMode.lockAxis && (adx >= 1 || ady >= 1)) {
-            if (adx > ady) paintMode.lockAxis = 'x';
-            else if (ady > adx) paintMode.lockAxis = 'z';
-            else paintMode.lockAxis = (orientation === 'h') ? 'x' : 'z';
-          }
-          if (paintMode.lockAxis === 'x') {
-            if (ady <= 1) ty = paintMode.startY;
-            else if (ady >= 3) {
-              paintMode.startY = ty;
-              paintMode.lockAxis = (ady > adx) ? 'z' : 'x';
-            }
-          } else if (paintMode.lockAxis === 'z') {
-            if (adx <= 1) tx = paintMode.startX;
-            else if (adx >= 3) {
-              paintMode.startX = tx;
-              paintMode.lockAxis = (adx > ady) ? 'x' : 'z';
-            }
-          }
+          var snappedB = applyPaintAxisLock(paintMode, gHit.pt.x, gHit.pt.y, orientation);
+          var tx = snappedB.x;
+          var ty = snappedB.y;
           var pk = keyOf(tx, ty);
           if (pk !== paintMode.lastKey) {
             var steps = Math.max(1, Math.max(Math.abs(tx - paintMode.lastX), Math.abs(ty - paintMode.lastY)));
@@ -5447,18 +6327,28 @@
                 paintMode.rafPending = true;
                 requestAnimationFrame(function () {
                   if (paintMode) paintMode.rafPending = false;
-                  rebuildWorldGroup(false, { deferFluid: true });
+                  rebuildWorldGroup(false);
+                  needsRender = true;
                 });
               }
             }
           }
           return;
         }
-        var ex = gHit.pt.x;
-        var ey = gHit.pt.y;
-        var pkE = keyOf(ex, ey);
-        if (pkE !== paintMode.lastKey) {
-          if (paintMode.tool === 'erase') {
+        if (paintMode.tool === 'erase') {
+          var dragWorldE = null;
+          if (cameraMode === 'side' || Math.abs(raycaster.ray.direction.y) < 0.18) {
+            var sdDrag = getSideDragHit(e, paintMode.anchorWorld || _sideDefaultAnchor);
+            if (sdDrag) dragWorldE = sdDrag.world;
+          } else {
+            dragWorldE = getGroundHit(e, paintMode.planeY || 0);
+          }
+          var rawEPt = dragWorldE ? worldToCell(dragWorldE.x, dragWorldE.z) : gHit.pt;
+          var snappedE = applyPaintAxisLock(paintMode, rawEPt.x, rawEPt.y, orientation);
+          var ex = snappedE.x;
+          var ey = snappedE.y;
+          var pkE = keyOf(ex, ey);
+          if (pkE !== paintMode.lastKey) {
             var eSteps = Math.max(1, Math.max(Math.abs(ex - paintMode.lastX), Math.abs(ey - paintMode.lastY)));
             var erasedAny = false;
             for (var es = 1; es <= eSteps; es++) {
@@ -5466,20 +6356,28 @@
               var esy = Math.round(paintMode.lastY + ((ey - paintMode.lastY) * es) / eSteps);
               var esk = keyOf(esx, esy);
               if (cells[esk]) {
-                eraseAt(esx, esy, paintMode.singleCell);
-                dismissTooltipErase();
-                erasedAny = true;
+                if (paintMode.eraseMode === 'course' && typeof paintMode.eraseCourse === 'number') {
+                  if (eraseCourseAt([{ x: esx, y: esy }], paintMode.eraseCourse)) {
+                    dismissTooltipErase();
+                    erasedAny = true;
+                  }
+                } else {
+                  eraseAt(esx, esy, paintMode.singleCell);
+                  dismissTooltipErase();
+                  erasedAny = true;
+                }
               }
             }
             if (!erasedAny) {
-              var eqDragDel = findEquipNear(gHit.world, 0.55);
+              var wProbe = dragWorldE || gHit.world;
+              var eqDragDel = findEquipNear(wProbe, 0.55);
               if (eqDragDel) {
                 equip = equip.filter(function (q) { return q.id !== eqDragDel.id; });
                 pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDragDel.id; });
                 dismissTooltipErase();
                 erasedAny = true;
               } else {
-                var pDragDel = findPipeHandleNear(gHit.world, 0.35);
+                var pDragDel = findPipeHandleNear(wProbe, 0.35);
                 if (pDragDel) {
                   removePipeById(pDragDel.pipe.id);
                   dismissTooltipErase();
@@ -5496,7 +6394,8 @@
                 paintMode.rafPending = true;
                 requestAnimationFrame(function () {
                   if (paintMode) paintMode.rafPending = false;
-                  rebuildWorldGroup(false, { deferFluid: true });
+                  rebuildWorldGroup(false);
+                  needsRender = true;
                 });
               }
             }
@@ -5508,7 +6407,7 @@
       hoverPt = gHit.pt;
       hoverCorner = gHit.corner;
       hoverWorld = gHit.world;
-      if (three.fluid && three.fluid.active && three.fluid.visible && showWater && cameraMode !== 'side') {
+      if (three.fluid && three.fluid.active && three.fluid.visible && showWater) {
         var wHovHit = raycastFluidPointer(e);
         if (wHovHit) {
           var fmx = wHovHit.x + three.centerOffset.x;
@@ -5544,102 +6443,20 @@
       if (tool === 'block' && typeof gHit.holeCourse === 'number') {
         hoverTarget = { kind: 'hole', x: gHit.pt.x, y: gHit.pt.y, course: gHit.holeCourse };
       }
-      if (tool === 'info' || tool === null || tool === 'move' || tool === 'erase') {
-        var prioFxHover = pickDirectFixtureHit();
-        if (prioFxHover) {
-          var pGKeys = getFixtureGroupKeys(prioFxHover.ud.cellKey);
-          var pPts = [];
-          for (var pgi = 0; pgi < pGKeys.length; pgi++) {
-            var pgc = cells[pGKeys[pgi]];
-            if (pgc) pPts.push({ x: pgc.x, y: pgc.y });
-          }
-          if (pPts.length > 0) hoverTarget = { kind: 'cells', pts: pPts };
-        }
-        if (!hoverTarget && (tool === 'info' || tool === null) && showRebarOverlay && three.rebarMeshes && three.rebarMeshes.length > 0) {
-          if (raycaster.params && raycaster.params.Line) raycaster.params.Line.threshold = 0.032;
-          var rebarHits = raycaster.intersectObjects(three.rebarMeshes, false);
-          if (rebarHits.length > 0 && rebarHits[0].object.userData && rebarHits[0].object.userData.rebarBarIdx !== undefined) {
-            hoverTarget = { kind: 'rebar', barIdx: rebarHits[0].object.userData.rebarBarIdx };
-          }
-        }
-        var rTargets = three.raycastTargets || [];
-        var rHits = hoverTarget ? [] : raycaster.intersectObjects(rTargets, false);
-        for (var rhi = 0; rhi < rHits.length; rhi++) {
-          var rud = resolveFixtureMeta(rHits[rhi]);
-          var rBlkMeta = resolveBlockHitMeta(rHits[rhi]);
-          if (rud.stairId && showComponents) { hoverTarget = { kind: 'stair', id: rud.stairId }; break; }
-          if (rud.teePipeId && showComponents) {
-            var tPipeObj = null;
-            for (var tpi = 0; tpi < pipes.length; tpi++) { if (pipes[tpi].id === rud.teePipeId) { tPipeObj = pipes[tpi]; break; } }
-            hoverTarget = { kind: 'tee', id: rud.teePipeId, pt: tPipeObj && tPipeObj.teeAt ? tPipeObj.teeAt.pt : gHit.world };
-            break;
-          }
-          if (rud.pipeId && showComponents) { hoverTarget = { kind: 'pipe', id: rud.pipeId }; break; }
-          if (rud.hatchId && showComponents) { hoverTarget = { kind: 'hatch', id: rud.hatchId }; break; }
-          if (rud.equipId && showTechRoom) { hoverTarget = { kind: 'equip', id: rud.equipId }; break; }
-          if (rud.cellKey && rud.fixture && showComponents && cells[rud.cellKey]) {
-            var rfKeys = getFixtureGroupKeys(rud.cellKey);
-            var rfPts = [];
-            for (var rfi = 0; rfi < rfKeys.length; rfi++) {
-              var rfc = cells[rfKeys[rfi]];
-              if (rfc) rfPts.push({ x: rfc.x, y: rfc.y });
-            }
-            if (rfPts.length > 0) { hoverTarget = { kind: 'cells', pts: rfPts }; break; }
-          }
-          if (rBlkMeta) {
-            var rCell = cells[keyOf(rBlkMeta.subX, rBlkMeta.subY)];
-            if (rCell) {
-              if (rCell.fixture && showComponents) {
-                var rbKeys = getFixtureGroupKeys(keyOf(rCell.x, rCell.y));
-                var rbPts = [];
-                for (var rbi = 0; rbi < rbKeys.length; rbi++) {
-                  var rbcFx = cells[rbKeys[rbi]];
-                  if (rbcFx) rbPts.push({ x: rbcFx.x, y: rbcFx.y });
-                }
-                hoverTarget = { kind: 'cells', pts: rbPts.length ? rbPts : [{ x: rCell.x, y: rCell.y }] };
-              } else if (tool === 'erase' && cameraMode !== 'top' && typeof rBlkMeta.course === 'number') {
-                hoverTarget = { kind: 'blockCourse', pts: buildBlockCoursePts(rBlkMeta, Boolean(e.ctrlKey || e.metaKey)), course: rBlkMeta.course };
-              } else {
-                var rBlkPts = [];
-                var rAllK = Object.keys(cells);
-                for (var rbki = 0; rbki < rAllK.length; rbki++) {
-                  var rbc = cells[rAllK[rbki]];
-                  if (rbc.blockId === rCell.blockId) rBlkPts.push({ x: rbc.x, y: rbc.y });
-                }
-                hoverTarget = { kind: 'cells', pts: rBlkPts.length ? rBlkPts : [{ x: rCell.x, y: rCell.y }] };
-              }
-              break;
-            }
-          }
-        }
-        if (!hoverTarget && showTechRoom) {
-          var eqNearH = findEquipNear(gHit.world, 0.5);
-          if (eqNearH) hoverTarget = { kind: 'equip', id: eqNearH.id };
-        }
-        if (!hoverTarget && showComponents) {
-          var htNearH = findHatchNear(gHit.world, 0.6);
-          if (htNearH) hoverTarget = { kind: 'hatch', id: htNearH.id };
-        }
-        if (!hoverTarget) {
-          var hCell = cells[keyOf(hoverPt.x, hoverPt.y)];
-          if (hCell) {
-            if (hCell.fixture && showComponents) {
-              var hgKeys = getFixtureGroupKeys(keyOf(hCell.x, hCell.y));
-              var hgPts = [];
-              for (var hgi = 0; hgi < hgKeys.length; hgi++) {
-                var hgc = cells[hgKeys[hgi]];
-                if (hgc) hgPts.push({ x: hgc.x, y: hgc.y });
-              }
-              hoverTarget = { kind: 'cells', pts: hgPts.length ? hgPts : [{ x: hCell.x, y: hCell.y }] };
-            } else {
-              var blkPts = [];
-              var allK = Object.keys(cells);
-              for (var bki = 0; bki < allK.length; bki++) {
-                var bc = cells[allK[bki]];
-                if (bc.blockId === hCell.blockId) blkPts.push({ x: bc.x, y: bc.y });
-              }
-              hoverTarget = { kind: 'cells', pts: blkPts.length ? blkPts : [{ x: hCell.x, y: hCell.y }] };
-            }
+      var actionModeHov = tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : ((tool === 'info' || tool === null) ? 'info' : null));
+      if (actionModeHov && !dragState && !measureDrag && !selectBox) {
+        var resolvedHov = resolveInteractiveTarget(e, actionModeHov, gHit, Boolean(e.ctrlKey || e.metaKey));
+        hoverTarget = buildHoverTargetFromResolved(resolvedHov);
+        rayTip = buildTooltipFromResolved(resolvedHov, actionModeHov);
+      } else if (actionModeHov) {
+        var fxHovCell = cells[keyOf(hoverPt.x, hoverPt.y)];
+        if (fxHovCell) {
+          if (fxHovCell.fixture && showComponents) {
+            var hgPts = collectFixtureCellsPts(keyOf(fxHovCell.x, fxHovCell.y));
+            hoverTarget = { kind: 'cells', pts: hgPts.length ? hgPts : [{ x: fxHovCell.x, y: fxHovCell.y }] };
+          } else {
+            var blkPts = collectBlockGroupPts(fxHovCell.blockId);
+            hoverTarget = { kind: 'cells', pts: blkPts.length ? blkPts : [{ x: fxHovCell.x, y: fxHovCell.y }] };
           }
         }
       }
@@ -5653,19 +6470,26 @@
         var pCellH = cells[keyOf(hoverPt.x, hoverPt.y)];
         var pFixH = (pCellH && (pCellH.fixture === 'inlet' || pCellH.fixture === 'skimmer')) ? pCellH : null;
         var pSnapH = (pipeDraft && pipeDraft.sourceType === 'inlet') ? findInletPipeSnap(pipeGround, pipeDraft.id) : null;
-        var isPipeHoverValid = Boolean(pTeeH || pEqH || pFixH || pSnapH);
+        var pOpenTeeH = null;
+        if (pipeDraft && (pipeDraft.sourceType === 'heatpump' || pipeDraft.sourceType === 'chlorinator')) {
+          var pOpenTeeCand = findPipeHandleNear(pipeGround, 0.45);
+          if (pOpenTeeCand && pOpenTeeCand.pipe.sourceType === 'tee' && !pOpenTeeCand.pipe.targetType && !pOpenTeeCand.pipe.teeAt && !pOpenTeeCand.pipe.isBackwash) {
+            pOpenTeeH = pOpenTeeCand;
+          }
+        }
+        var isPipeHoverValid = Boolean(pTeeH || pEqH || pFixH || pSnapH || pOpenTeeH);
         if (isPipeHoverValid) {
-          var targetType = pSnapH ? 'inlet' : pTeeH ? 'tee' : pEqH ? pEqH.type : pFixH.fixture;
+          var targetType = pSnapH ? 'inlet' : (pOpenTeeH ? 'tee' : (pTeeH ? 'tee' : (pEqH ? pEqH.type : pFixH.fixture)));
           var targetLabel = pSnapH ? 'Inloppsslang (T-koppling)' : getPipeComponentLabel(targetType);
           var targetKey = pEqH ? pEqH.id : (pFixH ? keyOf(hoverPt.x, hoverPt.y) : null);
-          var targetWorld = pEqH ? pEqH : (pTeeH ? pTeeH : null);
+          var targetWorld = pEqH ? pEqH : (pTeeH ? pTeeH : (pOpenTeeH ? pOpenTeeH.pipe.pts[0] : null));
           var isSameSrc = pipeDraft && (
             (pEqH && pEqH.id === pipeDraft.sourceKey) ||
             (pFixH && keyOf(hoverPt.x, hoverPt.y) === pipeDraft.sourceKey)
           );
           if (pipeDraft && !isSameSrc) {
             var srcLabel = getPipeComponentLabel(pipeDraft.sourceType);
-            var blockMsg = pSnapH ? null : getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, targetType, targetKey, targetWorld);
+            var blockMsg = (pSnapH || pOpenTeeH) ? null : getConnectPipeBlockReason(pipeDraft.sourceType, pipeDraft.sourceKey, targetType, targetKey, targetWorld);
             if (!blockMsg) {
               renderer.domElement.style.cursor = getCursorForTool('block');
               showTooltipText(e, buildTooltipPayload('Slangdragning', '50 mm PEM-slang', [
@@ -5706,6 +6530,9 @@
             ], 'pipe', '', 'info'));
           }
         }
+      } else if (actionModeHov && !dragState && !measureDrag && !selectBox) {
+        showTooltipText(e, rayTip);
+        syncCanvasCursorForPayload(rayTip);
       } else if (rayTip) {
         showTooltipText(e, rayTip);
         syncCanvasCursorForPayload(rayTip);
@@ -5897,7 +6724,7 @@
     var _lastFluidDrag = { x: 0, z: 0, active: false };
     function raycastFluidPointer(evt) {
       var f = three.fluid;
-      if (!f || !f.active || !f.visible || cameraMode === 'side') return null;
+      if (!f || !f.active || !f.visible) return null;
       var rect = renderer.domElement.getBoundingClientRect();
       mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((evt.clientY - rect.top) / rect.height) * 2 + 1;
@@ -5906,7 +6733,7 @@
     }
     three.triggerSplash = function (wx, wz, strength) {
       var f = three.fluid;
-      if (!f || !f.active || !f.visible || cameraMode === 'side') return;
+      if (!f || !f.active || !f.visible) return;
       f.splash(wx + three.centerOffset.x, wz + three.centerOffset.z, strength || 1.0);
       playSplashSound(1.0);
       needsRender = true;
@@ -5920,9 +6747,25 @@
         if (Math.hypot(aPt.x - bPt.x, aPt.z - bPt.z) < 0.04) pipeDraft.pts.pop();
         else break;
       }
+      if (pipeDraft.pts.length === 1 && pipeDraft.sourceType === 'tee') {
+        var t0 = pipeDraft.pts[0];
+        var sxT = 0, szT = 0;
+        for (var tiS = 0; tiS < pipes.length; tiS++) {
+          var tpS = pipes[tiS];
+          if (tpS.teeAt && tpS.teeAt.pt && Math.hypot(tpS.teeAt.pt.x - t0.x, tpS.teeAt.pt.z - t0.z) < 0.25 && tpS.pts && tpS.pts.length >= 2) {
+            var pvS = tpS.pts[tpS.pts.length - 2];
+            var dxS = t0.x - pvS.x, dzS = t0.z - pvS.z;
+            var lnS = Math.hypot(dxS, dzS) || 1;
+            sxT += dxS / lnS; szT += dzS / lnS;
+          }
+        }
+        var sLen = Math.hypot(sxT, szT);
+        if (sLen < 0.05) { sxT = 0; szT = 1; sLen = 1; }
+        pipeDraft.pts.push({ x: t0.x + (sxT / sLen) * 0.30, y: typeof t0.y === 'number' ? t0.y : 0.12, z: t0.z + (szT / sLen) * 0.30 });
+      }
       if (pipeDraft.pts.length < 2) return false;
-      if (pipeDraft.sourceType !== 'filter' && pipeDraft.sourceType !== 'inlet') {
-        showToast('Endast backspolning från Filter eller inloppsslang (för T-koppling) kan avslutas löst. Anslut till nästa komponent.', 'warn');
+      if (pipeDraft.sourceType !== 'filter' && pipeDraft.sourceType !== 'inlet' && pipeDraft.sourceType !== 'tee') {
+        showToast('Endast backspolning från Filter, inloppsslang eller T-koppling kan avslutas löst. Anslut till nästa komponent.', 'warn');
         return false;
       }
       if (pipeDraft.sourceType === 'filter') {
@@ -5951,7 +6794,9 @@
       renderAll(false);
       showToast(finishedSrc === 'filter'
         ? 'Backspolningsslang (WASTE) tillagd'
-        : 'Inloppsslang placerad — dra från nästa inlopp till denna slang för T-koppling');
+        : (finishedSrc === 'tee'
+          ? 'T-koppling avslutad — anslut till Värmepump eller Klorinator senare'
+          : 'Inloppsslang placerad — dra från nästa inlopp till denna slang för T-koppling'));
       return true;
     }
     three.finishLoosePipeDraft = finishLoosePipeDraft;
@@ -5976,7 +6821,7 @@
         }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && cameraMode === '3d' && e.button === 0) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.button === 0) {
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
@@ -5986,11 +6831,11 @@
         rebuildPreviewGroup();
         updateMeasureOverlay();
       }
-      if (tool === 'pan' && (cameraMode === 'top' || cameraMode === 'side') && e.button === 0) {
+      if (tool === 'pan' && e.button === 0 && !e.altKey) {
         renderer.domElement.style.cursor = 'grabbing';
         return;
       }
-      if (three.fluid && three.fluid.active && three.fluid.visible && showWater && cameraMode !== 'side' && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (three.fluid && three.fluid.active && three.fluid.visible && showWater && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         var wClickHit = raycastFluidPointer(e);
         if (wClickHit && three.triggerSplash) {
           three.triggerSplash(wClickHit.x, wClickHit.z, 1.0);
@@ -6051,7 +6896,7 @@
         if (ePrioFx && cells[ePrioFx.ud.cellKey]) {
           var eFxC = cells[ePrioFx.ud.cellKey];
           pushHistory();
-          eraseAt(eFxC.x, eFxC.y, true);
+          eraseAt(eFxC.x, eFxC.y, true, true);
           dismissTooltipErase();
           saveToCookie();
           renderAll(false);
@@ -6064,7 +6909,7 @@
           if (eud.cellKey && eud.fixture && showComponents && cells[eud.cellKey]) {
             var eCellF = cells[eud.cellKey];
             pushHistory();
-            eraseAt(eCellF.x, eCellF.y, true);
+            eraseAt(eCellF.x, eCellF.y, true, true);
             dismissTooltipErase();
             saveToCookie();
             renderAll(false);
@@ -6118,22 +6963,32 @@
           }
           if (eBlk) {
             pushHistory();
-            if (cameraMode !== 'top' && typeof eBlk.course === 'number') {
-              var coursePts = buildBlockCoursePts(eBlk, Boolean(e.ctrlKey || e.metaKey));
-              eraseCourseAt(coursePts, eBlk.course);
+            var singleCellE = Boolean(e.ctrlKey || e.metaKey);
+            var eIntent = resolveEraseBlockIntent(eHits[ehi], eBlk, singleCellE);
+            var planeYE = ((eIntent.mode === 'course' ? eIntent.course : eIntent.topCourse) + 0.5) * CELL_M;
+            var eAnchorW = eHits[ehi].point ? eHits[ehi].point.clone() : new THREE.Vector3(cellToWorld(eBlk.subX, eBlk.subY).x, planeYE, cellToWorld(eBlk.subX, eBlk.subY).z);
+            paintMode = {
+              tool: 'erase',
+              eraseMode: eIntent.mode,
+              eraseCourse: eIntent.course,
+              planeY: planeYE,
+              anchorWorld: eAnchorW,
+              startX: eBlk.subX,
+              startY: eBlk.subY,
+              lastX: eBlk.subX,
+              lastY: eBlk.subY,
+              lastKey: keyOf(eBlk.subX, eBlk.subY),
+              lockAxis: null,
+              singleCell: singleCellE,
+              dirtyStats: false,
+              rafPending: false
+            };
+            if (eIntent.mode === 'course') {
+              eraseCourseAt(eIntent.pts, eIntent.course);
             } else {
-              paintMode = {
-                tool: 'erase',
-                startX: eBlk.subX,
-                startY: eBlk.subY,
-                lastX: eBlk.subX,
-                lastY: eBlk.subY,
-                lastKey: keyOf(eBlk.subX, eBlk.subY),
-                singleCell: Boolean(e.ctrlKey || e.metaKey),
-                dirtyStats: false,
-                rafPending: false
-              };
-              eraseAt(eBlk.subX, eBlk.subY, paintMode.singleCell);
+              for (var epi = 0; epi < eIntent.pts.length; epi++) {
+                eraseAt(eIntent.pts[epi].x, eIntent.pts[epi].y, true);
+              }
             }
             dismissTooltipErase();
             saveToCookie();
@@ -6143,85 +6998,8 @@
         }
       }
       if (cameraMode === 'side' && tool === 'move') {
-        var sRect = renderer.domElement.getBoundingClientRect();
-        mouse.x = ((e.clientX - sRect.left) / sRect.width) * 2 - 1;
-        mouse.y = -((e.clientY - sRect.top) / sRect.height) * 2 + 1;
-        raycaster.setFromCamera(mouse, camera);
-        var sPrioFx = pickDirectFixtureHit();
-        if (sPrioFx && cells[sPrioFx.ud.cellKey]) {
-          pushHistory();
-          beginFixtureDrag(sPrioFx.ud.cellKey, sPrioFx.hit.point.clone());
-          rebuildPreviewGroup();
-          return;
-        }
-        var sideHits = raycaster.intersectObjects(three.raycastTargets || [], false);
-        for (var shi = 0; shi < sideHits.length; shi++) {
-          var sud = sideHits[shi].object.userData || {};
-          var sAnchorPt = sideHits[shi].point.clone();
-          if (sud.hatchId && showComponents) {
-            for (var hi = 0; hi < hatches.length; hi++) {
-              if (hatches[hi].id === sud.hatchId) {
-                pushHistory();
-                dragState = { kind: 'hatch', hatch: hatches[hi], sideAnchor: sAnchorPt };
-                return;
-              }
-            }
-          }
-          if (sud.equipId && showTechRoom) {
-            for (var qi = 0; qi < equip.length; qi++) {
-              if (equip[qi].id === sud.equipId) {
-                pushHistory();
-                dragState = { kind: 'equip', eq: equip[qi], sideAnchor: sAnchorPt };
-                return;
-              }
-            }
-          }
-          if (sud.stairId && showComponents) {
-            for (var si2 = 0; si2 < stairsItems.length; si2++) {
-              if (stairsItems[si2].id === sud.stairId) {
-                pushHistory();
-                dragState = { kind: 'stair', stair: stairsItems[si2], sideAnchor: sAnchorPt };
-                return;
-              }
-            }
-          }
-          if (sud.teePipeId && showComponents) {
-            for (var tpi2 = 0; tpi2 < pipes.length; tpi2++) {
-              if (pipes[tpi2].id === sud.teePipeId) {
-                pushHistory();
-                dragState = { kind: 'tee', pipe: pipes[tpi2], sideAnchor: sAnchorPt };
-                return;
-              }
-            }
-          }
-          if (sud.pipeId && showComponents) {
-            var pSideH = findPipeHandleNear(sAnchorPt, 0.55);
-            if (pSideH) {
-              pushHistory();
-              dragState = { kind: 'pipePt', pipe: pSideH.pipe, ptIdx: pSideH.ptIdx, sideAnchor: sAnchorPt };
-              return;
-            }
-          }
-          var sBlk = resolveBlockHitMeta(sideHits[shi]);
-          if (sBlk) {
-            var sc = cells[keyOf(sBlk.subX, sBlk.subY)];
-            if (sc) {
-              if (sc.fixture && showComponents) {
-                pushHistory();
-                beginFixtureDrag(keyOf(sc.x, sc.y), sAnchorPt);
-              } else {
-                var sGroup = [];
-                var scKeys = Object.keys(cells);
-                for (var sci = 0; sci < scKeys.length; sci++) {
-                  if (cells[scKeys[sci]].blockId === sc.blockId) sGroup.push(cells[scKeys[sci]]);
-                }
-                dragState = { kind: 'block', blockId: sc.blockId, originPt: { x: sc.x, y: sc.y }, items: sGroup, sideAnchor: sAnchorPt };
-              }
-              rebuildPreviewGroup();
-              return;
-            }
-          }
-        }
+        var sMoveTarget = resolveInteractiveTarget(e, 'move', null, false);
+        beginMoveFromTarget(sMoveTarget, sMoveTarget && sMoveTarget.anchorPt ? sMoveTarget.anchorPt : null, true);
         return;
       }
       if (tool === 'pan') {
@@ -6347,9 +7125,25 @@
             showToast(cellBlk, 'warn');
             return;
           }
-          var cw = cellToWorld(pt.x, pt.y);
-          var portY = scCell.fixture === 'skimmer' ? (coursesNow - 0.5) * CELL_M : (coursesNow - 1.5) * CELL_M;
-          pipeDraft = { id: 'p' + (pipeSeq++), sourceKey: scKey, sourceType: scCell.fixture, pts: [{ x: cw.x, y: portY, z: cw.z }], teeAt: null };
+          var startPortInfo = (function () {
+            var gkS = getFixtureGroupKeys(scKey);
+            var axS = 0, ayS = 0, cnS = 0;
+            for (var giS = 0; giS < gkS.length; giS++) {
+              var gCS = cells[gkS[giS]];
+              if (gCS) { axS += gCS.x; ayS += gCS.y; cnS++; }
+            }
+            var wS = cellToWorld(cnS ? axS / cnS : pt.x, cnS ? ayS / cnS : pt.y);
+            var nS = getFixtureWallNormal((cells[gkS[0]] || scCell).x, (cells[gkS[0]] || scCell).y, getInnerWallTopology());
+            var spS = getModelSpec3D(scCell.fixture, scCell.model);
+            var wHS = coursesNow * CELL_M;
+            var cYS = Math.max(0.06, wHS - (spS.centerFromTopMm || 350) / 1000);
+            if (scCell.fixture === 'skimmer') {
+              var hHS = (spS.housingHmm || 340) / 1000, hDS = (spS.housingDmm || 300) / 1000;
+              return { x: wS.x - nS.x * (hDS / 2 + 0.02), y: Math.max(0.05, Math.min(wHS - hHS / 2, cYS - 0.04) - hHS / 2), z: wS.z - nS.z * (hDS / 2 + 0.02) };
+            }
+            return { x: wS.x - nS.x * 0.14, y: cYS, z: wS.z - nS.z * 0.14 };
+          })();
+          pipeDraft = { id: 'p' + (pipeSeq++), sourceKey: scKey, sourceType: scCell.fixture, pts: [startPortInfo], teeAt: null };
           setPipeFinishBtnVisible(true);
           rebuildPreviewGroup();
           return;
@@ -6398,8 +7192,24 @@
         }
 
         var teeEnd = findTeeNear(pipeGround, 0.45);
+        if (!teeEnd && (pipeDraft.sourceType === 'heatpump' || pipeDraft.sourceType === 'chlorinator')) {
+          var openTeeH = findPipeHandleNear(pipeGround, 0.45);
+          if (openTeeH && openTeeH.pipe.sourceType === 'tee' && !openTeeH.pipe.targetType && !openTeeH.pipe.teeAt && !openTeeH.pipe.isBackwash) {
+            pushHistory();
+            var eqFwdPts = pipeDraft.pts.slice().reverse();
+            openTeeH.pipe.targetType = pipeDraft.sourceType;
+            openTeeH.pipe.targetKey = pipeDraft.sourceKey;
+            for (var oqi = 0; oqi < eqFwdPts.length; oqi++) {
+              openTeeH.pipe.pts.push(eqFwdPts[oqi]);
+            }
+            clearPipeDraft();
+            saveToCookie();
+            renderAll(false);
+            return;
+          }
+        }
         if (teeEnd && !isAllowedPipeConnection(pipeDraft.sourceType, 'tee')) {
-          showToast('Otillåten koppling! Endast Värmepump eller Inlopp kan anslutas till T-koppling.', 'warn');
+          showToast('Otillåten koppling! Endast Värmepump, Klorinator eller Inlopp kan anslutas till T-koppling.', 'warn');
           return;
         }
         if (teeEnd) {
@@ -6498,56 +7308,8 @@
           return;
         }
         var moveGround = getGroundHit(e, 0) || gHit.world;
-        var hatchMove = findHatchNear(moveGround, 0.55);
-        if (hatchMove) {
-          pushHistory();
-          dragState = { kind: 'hatch', hatch: hatchMove };
-          return;
-        }
-        var stMove = findStairNear(moveGround, 1.35);
-        if (stMove) {
-          pushHistory();
-          dragState = { kind: 'stair', stair: stMove };
-          return;
-        }
-        var eqMove = findEquipNear(moveGround, 0.55);
-        if (eqMove) {
-          pushHistory();
-          dragState = { kind: 'equip', eq: eqMove };
-          return;
-        }
-        var teeMovePipe = findTeePipeNear(moveGround, 0.45);
-        if (teeMovePipe) {
-          pushHistory();
-          dragState = { kind: 'tee', pipe: teeMovePipe };
-          return;
-        }
-        var pipeHit = findPipeHandleNear(moveGround, 0.45);
-        if (pipeHit) {
-          dragState = { kind: 'pipePt', pipe: pipeHit.pipe, ptIdx: pipeHit.ptIdx };
-          return;
-        }
-        var mPrioFx = pickDirectFixtureHit();
-        if (mPrioFx && cells[mPrioFx.ud.cellKey]) {
-          pushHistory();
-          beginFixtureDrag(mPrioFx.ud.cellKey, mPrioFx.hit.point.clone());
-          rebuildPreviewGroup();
-          return;
-        }
-        var c = cells[keyOf(pt.x, pt.y)];
-        if (!c) return;
-        if (c.fixture) {
-          pushHistory();
-          beginFixtureDrag(keyOf(pt.x, pt.y), null);
-        } else {
-          var group = [];
-          var keys = Object.keys(cells);
-          for (var i = 0; i < keys.length; i++) {
-            if (cells[keys[i]].blockId === c.blockId) group.push(cells[keys[i]]);
-          }
-          dragState = { kind: 'block', blockId: c.blockId, originPt: pt, items: group };
-        }
-        rebuildPreviewGroup();
+        var moveTarget = resolveInteractiveTarget(e, 'move', { pt: pt, corner: gHit.corner, world: moveGround }, false);
+        beginMoveFromTarget(moveTarget, moveGround, false);
         return;
       }
 
@@ -6568,6 +7330,7 @@
         pushHistory();
         stNew.id = 'st' + (stairSeq++);
         stairsItems.push(stNew);
+        hideModelPicker(true);
         playPlaceSound();
         saveToCookie();
         renderAll(false);
@@ -6575,71 +7338,117 @@
         return;
       }
       else if (tool === 'erase') {
-        pushHistory();
-        paintMode = { tool: 'erase', startX: pt.x, startY: pt.y, lastX: pt.x, lastY: pt.y, lastKey: keyOf(pt.x, pt.y), singleCell: Boolean(e.ctrlKey || e.metaKey), dirtyStats: false, rafPending: false };
-        var stDel = findStairNear(gHit.world, 1.35);
-        if (stDel) {
-          stairsItems = stairsItems.filter(function (ss) { return ss.id !== stDel.id; });
+        var singleCellTop = Boolean(e.ctrlKey || e.metaKey);
+        var eraseTarget = resolveInteractiveTarget(e, 'delete', gHit, singleCellTop);
+        if (eraseTarget && eraseTarget.kind === 'fixture' && cells[eraseTarget.cellKey]) {
+          var eFxCell = cells[eraseTarget.cellKey];
+          pushHistory();
+          eraseAt(eFxCell.x, eFxCell.y, singleCellTop, true);
           dismissTooltipErase();
           saveToCookie();
           renderAll(false);
           return;
         }
-        var cellUnder = cells[keyOf(pt.x, pt.y)];
-        if (!cellUnder) {
-          var hatchDel = findHatchNear(gHit.world, 0.55);
-          if (hatchDel) {
-            hatches = hatches.filter(function (hh) { return hh.id !== hatchDel.id; });
-            pipes = pipes.filter(function (pp) { return pp.sourceKey !== hatchDel.id; });
-            dismissTooltipErase();
-            saveToCookie();
-            renderAll(false);
-            return;
-          }
-          var eqDel = findEquipNear(gHit.world, 0.55);
-          if (eqDel) {
-            equip = equip.filter(function (q) { return q.id !== eqDel.id; });
-            pipes = pipes.filter(function (pp) { return pp.sourceKey !== eqDel.id; });
-            dismissTooltipErase();
-            saveToCookie();
-            renderAll(false);
-            return;
-          }
-          var teeDelPipe = findTeePipeNear(gHit.world, 0.45);
-          if (teeDelPipe) {
-            teeDelPipe.teeAt = null;
-            if (teeDelPipe.pts && teeDelPipe.pts.length >= 2) {
-              var lp = teeDelPipe.pts[teeDelPipe.pts.length - 1];
-              var pp = teeDelPipe.pts[teeDelPipe.pts.length - 2];
-              var dxT = lp.x - pp.x, dzT = lp.z - pp.z;
-              var lenT = Math.hypot(dxT, dzT);
-              if (lenT > 0.45) {
-                lp.x -= (dxT / lenT) * 0.35;
-                lp.z -= (dzT / lenT) * 0.35;
-              }
-            }
-            dismissTooltipErase();
-            saveToCookie();
-            renderAll(false);
-            return;
-          }
-          var pHit = findPipeHandleNear(gHit.world, 0.35);
-          if (pHit) {
-            removePipeById(pHit.pipe.id);
-            dismissTooltipErase();
-            saveToCookie();
-            renderAll(false);
-            return;
-          }
-        }
-        if (cellUnder) {
-          eraseAt(pt.x, pt.y, Boolean(e.ctrlKey || e.metaKey));
+        if (eraseTarget && eraseTarget.kind === 'stair' && eraseTarget.id) {
+          pushHistory();
+          stairsItems = stairsItems.filter(function (ss) { return ss.id !== eraseTarget.id; });
           dismissTooltipErase();
+          saveToCookie();
+          renderAll(false);
+          return;
         }
+        if (eraseTarget && eraseTarget.kind === 'hatch' && eraseTarget.id) {
+          pushHistory();
+          hatches = hatches.filter(function (hh) { return hh.id !== eraseTarget.id; });
+          pipes = pipes.filter(function (pp) { return pp.sourceKey !== eraseTarget.id && pp.targetKey !== eraseTarget.id; });
+          dismissTooltipErase();
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+        if (eraseTarget && eraseTarget.kind === 'equip' && eraseTarget.id) {
+          pushHistory();
+          equip = equip.filter(function (q) { return q.id !== eraseTarget.id; });
+          pipes = pipes.filter(function (pp) { return pp.sourceKey !== eraseTarget.id && pp.targetKey !== eraseTarget.id; });
+          dismissTooltipErase();
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+        if (eraseTarget && eraseTarget.kind === 'tee' && eraseTarget.id) {
+          for (var tpiTop = 0; tpiTop < pipes.length; tpiTop++) {
+            if (pipes[tpiTop].id === eraseTarget.id) {
+              pushHistory();
+              pipes[tpiTop].teeAt = null;
+              if (pipes[tpiTop].pts && pipes[tpiTop].pts.length >= 2) {
+                var lp = pipes[tpiTop].pts[pipes[tpiTop].pts.length - 1];
+                var pp = pipes[tpiTop].pts[pipes[tpiTop].pts.length - 2];
+                var dxT = lp.x - pp.x, dzT = lp.z - pp.z;
+                var lenT = Math.hypot(dxT, dzT);
+                if (lenT > 0.45) {
+                  lp.x -= (dxT / lenT) * 0.35;
+                  lp.z -= (dzT / lenT) * 0.35;
+                }
+              }
+              dismissTooltipErase();
+              saveToCookie();
+              renderAll(false);
+              return;
+            }
+          }
+        }
+        if (eraseTarget && eraseTarget.kind === 'pipe' && eraseTarget.id) {
+          pushHistory();
+          removePipeById(eraseTarget.id);
+          dismissTooltipErase();
+          saveToCookie();
+          renderAll(false);
+          return;
+        }
+        var cellUnder = (eraseTarget && eraseTarget.kind === 'block' && eraseTarget.cell) ? eraseTarget.cell : cells[keyOf(pt.x, pt.y)];
+        if (!cellUnder) {
+          paintMode = {
+            tool: 'erase',
+            eraseMode: 'column',
+            eraseCourse: 0,
+            planeY: Math.max(CELL_M * 0.5, (Math.max(1, visibleCourses) - 0.5) * CELL_M),
+            anchorWorld: gHit.world ? gHit.world.clone() : new THREE.Vector3(0, 0.5, 0),
+            startX: pt.x,
+            startY: pt.y,
+            lastX: pt.x,
+            lastY: pt.y,
+            lastKey: keyOf(pt.x, pt.y),
+            lockAxis: null,
+            singleCell: singleCellTop,
+            dirtyStats: false,
+            rafPending: false
+          };
+          return;
+        }
+        pushHistory();
+        paintMode = {
+          tool: 'erase',
+          eraseMode: 'column',
+          eraseCourse: 0,
+          planeY: Math.max(CELL_M * 0.5, (Math.max(1, visibleCourses) - 0.5) * CELL_M),
+          anchorWorld: gHit.world ? gHit.world.clone() : new THREE.Vector3(0, 0.5, 0),
+          startX: cellUnder.x,
+          startY: cellUnder.y,
+          lastX: cellUnder.x,
+          lastY: cellUnder.y,
+          lastKey: keyOf(cellUnder.x, cellUnder.y),
+          lockAxis: null,
+          singleCell: singleCellTop,
+          dirtyStats: false,
+          rafPending: false
+        };
+        eraseAt(cellUnder.x, cellUnder.y, singleCellTop);
+        dismissTooltipErase();
       }
       else {
         pushHistory();
         if (!placeFixtureAt(pt.x, pt.y, tool)) return;
+        hideModelPicker(true);
       }
 
       saveToCookie();
@@ -6970,10 +7779,10 @@
         needsRender = true;
       }
 
-      // Unified fluid simulation: steps ONLY when active and camera is not in Side view
+      // Unified fluid simulation: steps whenever active across all camera modes (top, side, perspective)
       var fluid = three.fluid;
       if (fluid && fluid.active) {
-        var shouldShowFluid = (cameraMode !== 'side') && (showWater || fluid.isDrainingOff());
+        var shouldShowFluid = showWater || fluid.isDrainingOff();
         fluid.setVisible(shouldShowFluid);
         if (shouldShowFluid) {
           var fDtJet = Math.min(0.05, Math.max(0.001, (now - (three.fluidJetLastAt || now)) * 0.001));
@@ -7004,21 +7813,38 @@
                 if (isSub) {
                   stIn.wasSubmerged = true;
                   stIn.drainRem = 3.8;
-                  fluid.jet(fmx, fmz, ff.flowDirX, ff.flowDirZ, 1.85, fDtJet, 0.38);
+                  fluid.jet(fmx, fmz, ff.flowDirX, ff.flowDirZ, 2.55, fDtJet, 0.42);
                 } else if (!fluid.isFilling() && stIn.wasSubmerged && stIn.drainRem > 0) {
                   stIn.drainRem = Math.max(0, stIn.drainRem - fDtJet);
                   var spStr = stIn.drainRem / 3.8;
                   fluid.sputterInlet(nozX, nozZ, ff.inletY, ff.dirX, ff.dirZ, spStr, fDtJet);
                 }
+              } else if (ff.kind === 'jetstream' && !fluid.isDrainingOff() && showWater && (visCoursesNow >= Math.max(1, fullCoursesNow - 1)) && localWaterY >= ff.inletY - 0.14) {
+                fluid.jetstream(fmx, fmz, ff.flowDirX, ff.flowDirZ, fDtJet);
               } else if (ff.kind === 'skimmer' && !fluid.isDrainingOff() && showWater && (visCoursesNow >= fullCoursesNow) && localWaterY >= ff.inletY - 0.14) {
                 fluid.suction(fmx, fmz, ff.dirX, ff.dirZ, 1.25, fDtJet);
               }
             }
           }
           var movedFluid = fluid.update(now, camera, renderer.domElement.clientHeight || 600);
+          var puLoop = ensurePoolLightUniforms();
+          if (puLoop) {
+            puLoop.uLightTime.value = now * 0.001;
+            var hasLitWater = Boolean(showWater && fluid.hasWater());
+            puLoop.uWaterLit.value = hasLitWater ? Math.min(1, fluid.core.maxDepth / 0.25) : 0;
+            puLoop.uWaterLevelY.value = hasLitWater ? ((window.AIPoolFluid ? window.AIPoolFluid.BED_Y : 0.032) + Math.max(0.12, fluid.core.maxDepth)) : 0;
+            fluid.setLighting(puLoop.uPoolLights.value, puLoop.uPoolLightDirs.value, puLoop.uPoolLightCount.value, puLoop.uNightMix.value);
+            if (hasLitWater && puLoop.uPoolLightCount.value > 0) needsRender = true;
+          }
           if (fluid.drainDone) {
             fluid.drainDone = false;
             fluid.setActive(false);
+            if (showWater) {
+              showWater = false;
+              var wToggleAuto = document.getElementById('d2-toggle-water');
+              if (wToggleAuto) wToggleAuto.checked = false;
+              saveToCookie(false);
+            }
             needsRender = true;
           }
           if (movedFluid && (!fluid.core.sleeping || fluid.view.dropCount > 0 || fluid.isFilling() || fluid.isDrainingOff())) {
@@ -7034,13 +7860,21 @@
           three.fluidJetLastAt = now;
         }
       }
+      var puOff = ensurePoolLightUniforms();
+      if (puOff && (!fluid || !fluid.active || !fluid.visible)) {
+        puOff.uLightTime.value = now * 0.001;
+        puOff.uWaterLit.value = 0;
+        puOff.uWaterLevelY.value = 0;
+      }
 
-      // Animated pipe flow beads (white-tinted water pulses with even spacing & flow direction, Zero-GC)
+      // Animated pipe flow beads (lighter red/blue pulses matching pipe polarity, Zero-GC)
       if (!three.flowBeadGroup) {
         three.flowBeadGroup = new THREE.Group();
         three.effectGroup.add(three.flowBeadGroup);
-        three.flowDashGeo = new THREE.CylinderGeometry(0.043, 0.043, 0.14, 10);
-        three.flowDashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+        three.flowDashGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.14, 10);
+        three.flowDashWarmMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.92 });
+        three.flowDashColdMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.92 });
+        three.flowDashBackwashMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.88 });
         three._tmpFlowPt = new THREE.Vector3();
         three._tmpFlowTan = new THREE.Vector3();
         three._tmpFlowUp = new THREE.Vector3(0, 1, 0);
@@ -7052,6 +7886,7 @@
         var bIdx = 0;
         for (var pci = 0; pci < three.pipeCurves.length; pci++) {
           var pcObj = three.pipeCurves[pci];
+          var dashMat = pcObj.isBackwash ? three.flowDashBackwashMat : (pcObj.isWarm ? three.flowDashWarmMat : three.flowDashColdMat);
           var segCount = Math.max(1, Math.floor(pcObj.len / STEP_M) + 1);
           for (var bi = 0; bi < segCount; bi++) {
             var u = (offsetM + bi * STEP_M) / pcObj.len;
@@ -7062,9 +7897,10 @@
             if (pcObj.flowDir < 0) three._tmpFlowTan.negate();
             three._tmpFlowQuat.setFromUnitVectors(three._tmpFlowUp, three._tmpFlowTan);
             if (bIdx >= three.flowBeadGroup.children.length) {
-              three.flowBeadGroup.add(new THREE.Mesh(three.flowDashGeo, three.flowDashMat));
+              three.flowBeadGroup.add(new THREE.Mesh(three.flowDashGeo, dashMat));
             }
             var dash = three.flowBeadGroup.children[bIdx++];
+            if (dash.material !== dashMat) dash.material = dashMat;
             dash.position.copy(three._tmpFlowPt);
             dash.quaternion.copy(three._tmpFlowQuat);
             dash.visible = true;
@@ -7308,7 +8144,7 @@
       '<path d="M46 14 V48 Q46 56 54 56 H112" fill="none" stroke="#8c3b00" stroke-width="3.2" stroke-linecap="round"/>' +
       '<text x="56" y="34" font-size="9" font-weight="700" fill="#8c3b00">800 mm</text>' +
       '<text x="82" y="67" text-anchor="middle" font-size="8.5" font-weight="700" fill="#8c3b00">600 mm fot (R64)</text>' +
-      '<text x="148" y="28" font-size="9" font-weight="700" fill="#162e51">Ø12 mm · ' + (isDoubleB ? '2 st/cell' : '1 st/cell') + '</text>' +
+      '<text x="148" y="28" font-size="9" font-weight="700" fill="#162e51">Ø12 mm · ' + (isDoubleB ? '2 st/blockfack' : '1 st/blockfack') + '</text>' +
       '<text x="148" y="44" font-size="8.5" fill="#475569">Slutar 50 mm ovanför skift 3</text>' +
       '</svg></div>';
   }
@@ -7656,6 +8492,7 @@
     selectBox = null;
     if (three.updateSelectOverlay) three.updateSelectOverlay();
     tool = nextTool || 'info';
+    modelPickerDismissed = false;
     if (!window.AIPOOL_DISABLE_AUTOLOAD) {
       try { localStorage.setItem('aipool_last_tool', tool); } catch (eTool) { }
       saveToCookie(false);
@@ -7735,14 +8572,9 @@
 
   function syncOrbitMouseButtons() {
     if (!three.initialized || !three.controls || !window.THREE) return;
-    var leftRotatesIn3D = (tool === 'info' || tool === null || tool === 'pan');
-    if (cameraMode === '3d') {
-      three.controls.mouseButtons.LEFT = leftRotatesIn3D ? THREE.MOUSE.ROTATE : null;
-    } else if ((cameraMode === 'top' || cameraMode === 'side') && tool === 'pan') {
-      three.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
-    } else {
-      three.controls.mouseButtons.LEFT = null;
-    }
+    three.controls.enableRotate = true;
+    three.controls.enablePan = true;
+    three.controls.mouseButtons.LEFT = (tool === 'pan') ? THREE.MOUSE.PAN : null;
     if (three.renderer) {
       three.renderer.domElement.style.cursor = getCursorForTool(tool);
     }
@@ -7790,19 +8622,59 @@
 
   var modelPickerTool = null;
   var modelPickerTimer = null;
+  var modelPickerAutoHideTimer = null;
+  var modelPickerHovered = false;
+  var modelPickerDismissed = false;
+
+  function clearModelPickerAutoHide() {
+    if (modelPickerAutoHideTimer) {
+      clearTimeout(modelPickerAutoHideTimer);
+      modelPickerAutoHideTimer = null;
+    }
+  }
+
+  function scheduleModelPickerAutoHide() {
+    clearModelPickerAutoHide();
+    modelPickerAutoHideTimer = setTimeout(function () {
+      modelPickerAutoHideTimer = null;
+      if (!modelPickerHovered) hideModelPicker(true);
+    }, 3000);
+  }
+
+  function hideModelPicker(markDismissed) {
+    clearModelPickerAutoHide();
+    if (modelPickerTimer) {
+      clearTimeout(modelPickerTimer);
+      modelPickerTimer = null;
+    }
+    if (markDismissed) modelPickerDismissed = true;
+    var picker = document.getElementById('d2-model-picker');
+    if (picker) picker.classList.remove('is-open');
+    modelPickerTool = null;
+  }
 
   function syncModelPicker() {
     var picker = document.getElementById('d2-model-picker');
     if (!picker) return;
+    if (!picker.dataset.hoverBound) {
+      picker.dataset.hoverBound = 'true';
+      picker.addEventListener('pointerenter', function () {
+        modelPickerHovered = true;
+        clearModelPickerAutoHide();
+      });
+      picker.addEventListener('pointerleave', function () {
+        modelPickerHovered = false;
+        if (picker.classList.contains('is-open')) scheduleModelPickerAutoHide();
+      });
+    }
     if (modelPickerTimer) {
       clearTimeout(modelPickerTimer);
       modelPickerTimer = null;
     }
     var db = (window.AIPoolRules && window.AIPoolRules.DATABASE) ? window.AIPoolRules.DATABASE : null;
     var cat = (db && (tool === 'skimmer' || tool === 'inlet' || tool === 'light' || tool === 'jetstream' || tool === 'stairs')) ? db[tool] : null;
-    if (!cat || !cat.models) {
-      picker.classList.remove('is-open');
-      modelPickerTool = null;
+    if (!cat || !cat.models || modelPickerDismissed) {
+      hideModelPicker(false);
       return;
     }
     var modelKeys = Object.keys(cat.models).filter(function (k) {
@@ -7810,14 +8682,13 @@
         window.AIPoolRules.isModelForPoolType(cat.models[k], activePoolType);
     });
     if (modelKeys.length === 0) {
-      picker.classList.remove('is-open');
-      modelPickerTool = null;
+      hideModelPicker(false);
       return;
     }
 
     var targetTool = tool;
     var renderAndOpen = function (animateOpen) {
-      if (tool !== targetTool) return;
+      if (tool !== targetTool || modelPickerDismissed) return;
       var accent = cat.colorHex || '#162e51';
       picker.style.background = mixHexWithWhite(accent, 0.14);
       picker.style.border = '1px solid ' + accent;
@@ -7858,6 +8729,7 @@
         void picker.offsetWidth;
       }
       picker.classList.add('is-open');
+      if (!modelPickerHovered) scheduleModelPickerAutoHide();
     };
 
     var isOpen = picker.classList.contains('is-open');
@@ -7937,7 +8809,6 @@
         btn.style.color = '#92400e';
         btn.style.cursor = getCursorForTool('info');
       } else {
-        btn.style.borderTopColor = '';
         btn.style.cursor = '';
       }
     }
@@ -8020,7 +8891,7 @@
       cameraYawRad = sideIndex * (Math.PI / 2);
     }
     cameraMode = mode;
-    if (three.fluid) three.fluid.setVisible(cameraMode !== 'side' && (showWater || three.fluid.isDrainingOff()));
+    if (three.fluid) three.fluid.setVisible(showWater || three.fluid.isDrainingOff());
     syncCameraButtons();
     if (mode !== prevMode) {
       rebuildWorldGroup(false);
@@ -8435,7 +9306,7 @@
         deleteSelectedCells();
         return;
       }
-      if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && pipeDraft.pts.length >= 2) {
+      if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && (pipeDraft.pts.length >= 2 || pipeDraft.sourceType === 'tee')) {
         e.preventDefault();
         if (three.finishLoosePipeDraft) three.finishLoosePipeDraft();
         return;
@@ -8721,6 +9592,7 @@
           }
         } else {
           three.fluidSeedMode = 'none';
+          three.fluidHasHoleLeak = false;
           if (three.fluid && three.fluid.active && three.fluid.hasWater()) {
             three.fluid.beginDrainOff();
           }
@@ -8759,6 +9631,16 @@
         saveToCookie(false);
         rebuildPipesOnly(false);
         requestRender();
+      });
+    }
+
+    var dayNightBtn = document.getElementById('d2-daynight-btn');
+    if (dayNightBtn) {
+      applyDayNightTheme();
+      dayNightBtn.addEventListener('click', function () {
+        nightMode = !nightMode;
+        applyDayNightTheme();
+        if (hasActiveDrawing) saveToCookie(false);
       });
     }
 

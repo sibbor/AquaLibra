@@ -1422,6 +1422,53 @@ body.aipool-handbook .btn:hover {
   min-height: 280px;
 }
 
+#d2-webgl-container.is-night {
+  background-color: #080f1d;
+}
+
+#d2-daynight-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 25;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid #cbd5e1;
+  background-color: rgba(255, 255, 255, 0.96);
+  color: #d97706;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#d2-daynight-btn:hover {
+  transform: scale(1.06);
+  background-color: #fffbeb;
+}
+
+#d2-daynight-btn.is-night {
+  border-color: #475569;
+  background-color: rgba(15, 23, 42, 0.96);
+  color: #7dd3fc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+#d2-daynight-btn.is-night:hover {
+  background-color: #1e293b;
+}
+
+#d2-daynight-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
 @media (min-width: 640px) {
   #d2-webgl-container {
     min-height: 420px;

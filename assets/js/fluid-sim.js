@@ -30,7 +30,7 @@
   'use strict';
 
   var GRAV = 9.81;
-  var BED_Y = 0.014; // height of the pool slab / ground in scene units (m)
+  var BED_Y = 0.032; // height of the raised concrete pool slab / ground in scene units (m)
 
   /* ==========================================================================
    * CORE — shallow-water solver
@@ -55,6 +55,8 @@
     this.fillRate = 0.95;         // m/s, matches drain speed when filling a basin
     this.inletFillActive = false;
     this.streamActive = false;
+    this.streamHasBreach = false;
+    this.streamContinuous = false;
     this.streamLevel = 0;
     this.streamTotalVol = 0;
     this.streamRemEmitVol = 0;
@@ -63,6 +65,7 @@
     this.streamEmitRate = 0;
     this.streamInlets = null;
     this._inletBasinMask = null;
+    this._exteriorMask = null;
     this._bfsQueue = null;
     this._bfsVis = null;
     this._fallbackMask = null;
@@ -84,6 +87,9 @@
     this.candCell = new Int32Array(6);
     this.candKey = new Float32Array(6);
     this.candCount = 0;
+    this._jetCones = [];
+    for (var jci = 0; jci < 8; jci++) this._jetCones.push({ x: 0, z: 0, dx: 1, dz: 0, phase: 0 });
+    this._jetConeCount = 0;
     this.seed = 0x2545F491;
   }
 
@@ -102,11 +108,15 @@
    */
   Core.prototype.configure = function (ox, oz, W, H, dx, solid, wallTop, bedArr, holeTopArr, poolMaskArr) {
     var n = W * H, i, j, k;
+    var wasSleeping = this.sleeping;
     var same = (this.W === W && this.H === H && Math.abs(this.dx - dx) < 1e-9 &&
       Math.abs(this.ox - ox) < 1e-6 && Math.abs(this.oz - oz) < 1e-6);
     var geomChanged = !same;
+    var gridResized = !same;
     if (!same) {
-      var od = this.d, ofR = this.fR, ofL = this.fL, ofD = this.fD, ofU = this.fU, otg = this.target;
+      var oSolid = this.solid, oBed = this.bed, oHt = this.holeTop;
+      var od = this.d, ofR = this.fR, ofL = this.fL, ofD = this.fD, ofU = this.fU;
+      var ovx = this.vx, ovz = this.vz, otg = this.target, oBasin = this._inletBasinMask;
       var oW = this.W, oH = this.H, oox = this.ox, ooz = this.oz, odx = this.dx;
       this.W = W; this.H = H; this.n = n; this.dx = dx; this.ox = ox; this.oz = oz;
       this.solid = new Uint8Array(n);
@@ -119,12 +129,11 @@
       this.vx = new Float32Array(n); this.vz = new Float32Array(n);
       this.target = new Float32Array(n);
       this._inletBasinMask = new Uint8Array(n);
+      this._exteriorMask = new Uint8Array(n);
       this._bfsQueue = new Int32Array(n);
       this._bfsVis = new Uint8Array(n);
       this._fallbackMask = new Uint8Array(n);
       this._smoothBuf = new Float32Array(n);
-      this.inletFillActive = false;
-      this.streamActive = false;
       if (od && Math.abs(odx - dx) < 1e-9) {
         var sx = Math.round((oox - ox) / dx), sz = Math.round((ooz - oz) / dx);
         for (j = 0; j < oH; j++) {
@@ -134,29 +143,73 @@
             var nk = k + sx;
             if (nk < 0 || nk >= W) continue;
             var oi = j * oW + k, ni = nj * W + nk;
+            if (oSolid) this.solid[ni] = oSolid[oi];
+            if (oBed) this.bed[ni] = oBed[oi];
+            if (oHt) this.holeTop[ni] = oHt[oi];
             this.d[ni] = od[oi]; this.fR[ni] = ofR[oi]; this.fL[ni] = ofL[oi];
-            this.fD[ni] = ofD[oi]; this.fU[ni] = ofU[oi]; this.target[ni] = otg[oi];
+            this.fD[ni] = ofD[oi]; this.fU[ni] = ofU[oi];
+            this.vx[ni] = ovx[oi]; this.vz[ni] = ovz[oi];
+            this.target[ni] = otg[oi];
+            if (oBasin) this._inletBasinMask[ni] = oBasin[oi];
           }
         }
+      } else if (od && oW > 0 && oH > 0) {
+        for (j = 0; j < H; j++) {
+          var ozSrc = Math.floor((oz + (j + 0.5) * dx - ooz) / odx);
+          if (ozSrc < 0 || ozSrc >= oH) continue;
+          for (k = 0; k < W; k++) {
+            var oxSrc = Math.floor((ox + (k + 0.5) * dx - oox) / odx);
+            if (oxSrc < 0 || oxSrc >= oW) continue;
+            var oi2 = ozSrc * oW + oxSrc, ni2 = j * W + k;
+            if (oSolid) this.solid[ni2] = oSolid[oi2];
+            if (oBed) this.bed[ni2] = oBed[oi2];
+            if (oHt) this.holeTop[ni2] = oHt[oi2];
+            this.d[ni2] = od[oi2]; this.target[ni2] = otg[oi2];
+            if (oBasin) this._inletBasinMask[ni2] = oBasin[oi2];
+          }
+        }
+      } else {
+        this.inletFillActive = false;
+        this.streamActive = false;
+        this.streamContinuous = false;
       }
     }
     this.wallTop = wallTop;
     var s = this.solid, d = this.d, bed = this.bed, ht = this.holeTop, pm = this.poolMask;
+    var wetTouched = false;
+    var Wn = this.W, Hn = this.H;
     for (i = 0; i < n; i++) {
       var ns = solid[i] ? 1 : 0;
       var nb = (bedArr && !ns) ? bedArr[i] : 0;
       var nht = (holeTopArr && !ns) ? holeTopArr[i] : 0;
-      pm[i] = (poolMaskArr && poolMaskArr[i] && !ns) ? 1 : 0;
+      var npm = (poolMaskArr && poolMaskArr[i] && !ns) ? 1 : 0;
+      var cellChanged = (s[i] !== ns) || (Math.abs(bed[i] - nb) > 1e-4) || (ht[i] !== nht);
+      if (cellChanged) {
+        if (d[i] > 1e-5) wetTouched = true;
+        else {
+          var cx = i % Wn, cz = (i / Wn) | 0;
+          if ((cx > 0 && d[i - 1] > 1e-5) || (cx + 1 < Wn && d[i + 1] > 1e-5) ||
+              (cz > 0 && d[i - Wn] > 1e-5) || (cz + 1 < Hn && d[i + Wn] > 1e-5)) {
+            wetTouched = true;
+          }
+        }
+      }
+      if (pm[i] !== npm) { pm[i] = npm; geomChanged = true; }
       if (s[i] !== ns) { s[i] = ns; geomChanged = true; }
       if (Math.abs(bed[i] - nb) > 1e-4) {
-        var oldElev = bed[i] + d[i];
-        bed[i] = nb;
-        d[i] = oldElev > nb ? (oldElev - nb) : 0;
+        if (d[i] > 1e-5) {
+          var oldElev = bed[i] + d[i];
+          bed[i] = nb;
+          d[i] = oldElev > nb ? (oldElev - nb) : 0;
+        } else {
+          bed[i] = nb;
+          d[i] = 0;
+        }
         geomChanged = true;
       }
-      ht[i] = nht;
+      if (ht[i] !== nht) { ht[i] = nht; geomChanged = true; }
     }
-    var Wn = this.W, Hn = this.H, tg = this.target;
+    var tg = this.target;
     for (i = 0; i < n; i++) {
       if (!s[i]) continue;
       if (d[i] > 0) {
@@ -173,6 +226,7 @@
           if (z + 1 < Hn && !s[i + Wn]) d[i + Wn] += share;
         }
         d[i] = 0;
+        wetTouched = true;
       }
       this.fR[i] = 0; this.fL[i] = 0; this.fD[i] = 0; this.fU[i] = 0;
       tg[i] = 0;
@@ -180,9 +234,52 @@
     var sc = 0;
     for (i = 0; i < n; i++) if (tg[i] > 0) sc++;
     this.srcCount = sc;
-    if (geomChanged) this.geomVersion++;
-    this.version++;
-    this.wake();
+    if (geomChanged || !this._exteriorMask || this._exteriorMask.length !== n) {
+      if (geomChanged) {
+        this.geomVersion++;
+        if (wetTouched) this.breachOpenToGround = false;
+      }
+      this._updateExteriorMask();
+    }
+    if (wetTouched || gridResized) this.version++;
+    if (wetTouched || !wasSleeping || this.srcCount > 0 || this.streamActive || this.drainOff) {
+      this.wake();
+    } else {
+      this.sleeping = true;
+    }
+  };
+
+  /**
+   * Marks exterior open cells reachable from the domain outer perimeter without entering
+   * enclosed interior pool basins (`poolMask === 1`). Prevents interior divider walls or
+   * interior holes from ever being treated as exterior leaks.
+   */
+  Core.prototype._updateExteriorMask = function () {
+    var n = this.n, W = this.W, H = this.H;
+    if (!n) return;
+    if (!this._exteriorMask || this._exteriorMask.length !== n) this._exteriorMask = new Uint8Array(n);
+    if (!this._bfsQueue || this._bfsQueue.length !== n) this._bfsQueue = new Int32Array(n);
+    var ext = this._exteriorMask, q = this._bfsQueue;
+    var s = this.solid, pm = this.poolMask, ht = this.holeTop;
+    ext.fill(0);
+    var head = 0, tail = 0;
+    for (var x = 0; x < W; x++) {
+      var top = x, bot = (H - 1) * W + x;
+      if (!s[top] && !pm[top] && !ext[top]) { ext[top] = 1; if (ht[top] <= 0) q[tail++] = top; }
+      if (!s[bot] && !pm[bot] && !ext[bot]) { ext[bot] = 1; if (ht[bot] <= 0) q[tail++] = bot; }
+    }
+    for (var z = 1; z < H - 1; z++) {
+      var lft = z * W, rgt = z * W + (W - 1);
+      if (!s[lft] && !pm[lft] && !ext[lft]) { ext[lft] = 1; if (ht[lft] <= 0) q[tail++] = lft; }
+      if (!s[rgt] && !pm[rgt] && !ext[rgt]) { ext[rgt] = 1; if (ht[rgt] <= 0) q[tail++] = rgt; }
+    }
+    while (head < tail) {
+      var u = q[head++], ux = u % W, uz = (u / W) | 0;
+      if (ux + 1 < W) { var ur = u + 1; if (!s[ur] && !pm[ur] && !ext[ur]) { ext[ur] = 1; if (ht[ur] <= 0) q[tail++] = ur; } }
+      if (ux > 0)     { var ul = u - 1; if (!s[ul] && !pm[ul] && !ext[ul]) { ext[ul] = 1; if (ht[ul] <= 0) q[tail++] = ul; } }
+      if (uz + 1 < H) { var ud = u + W; if (!s[ud] && !pm[ud] && !ext[ud]) { ext[ud] = 1; if (ht[ud] <= 0) q[tail++] = ud; } }
+      if (uz > 0)     { var uu = u - W; if (!s[uu] && !pm[uu] && !ext[uu]) { ext[uu] = 1; if (ht[uu] <= 0) q[tail++] = uu; } }
+    }
   };
 
   Core.prototype.wake = function () { this.sleeping = false; this.quiet = 0; };
@@ -192,28 +289,34 @@
     if (!this.n) return;
     this.d.fill(0); this.fR.fill(0); this.fL.fill(0); this.fD.fill(0); this.fU.fill(0);
     this.vx.fill(0); this.vz.fill(0); this.target.fill(0);
-    this.srcCount = 0; this.drainOff = false; this.breachOpenToGround = false; this.inletFillActive = false; this.streamActive = false;
+    this.srcCount = 0; this.drainOff = false; this.breachOpenToGround = false; this.inletFillActive = false; this.streamActive = false; this.streamHasBreach = false; this.streamContinuous = false;
     this.streamRemEmitVol = 0; this.streamAirVol = 0; this.streamEmittedVol = 0; this.streamInlets = null;
     if (this._inletBasinMask) this._inletBasinMask.fill(0);
     this.volume = 0; this.maxDepth = 0; this.flow = 0; this.thinCells = 0; this.candCount = 0;
-    this.sleeping = true; this.quiet = 0;
+    this.sleeping = true; this.quiet = 0; this._floorCovered = false;
     this.version++;
   };
 
-  /** Instantly sets depth = level in all masked (non-wall) cells. */
+  /** Instantly sets elevation H = bed + d = level in all masked (non-wall) cells. */
   Core.prototype.setDepthMask = function (mask, level) {
     for (var i = 0; i < this.n; i++) {
-      if (mask[i] && !this.solid[i]) { this.d[i] = level; this.target[i] = 0; }
+      if (mask[i] && !this.solid[i]) {
+        this.d[i] = level > this.bed[i] ? (level - this.bed[i]) : 0;
+        this.target[i] = 0;
+      }
     }
     this._recount();
     this.version++; this.wake();
   };
 
-  /** Starts filling masked cells directly until they reach `level`. */
+  /** Starts filling masked cells directly until surface elevation reaches `level`. */
   Core.prototype.riseMask = function (mask, level) {
     this.drainOff = false;
     for (var i = 0; i < this.n; i++) {
-      if (mask[i] && !this.solid[i] && this.d[i] < level) this.target[i] = level;
+      if (mask[i] && !this.solid[i]) {
+        var td = level > this.bed[i] ? (level - this.bed[i]) : 0;
+        if (this.d[i] < td) this.target[i] = td;
+      }
     }
     this._recount();
     this.wake();
@@ -236,6 +339,7 @@
     var n = this.n, W = this.W, H = this.H, dx = this.dx, area = dx * dx;
     if (!this._inletBasinMask || this._inletBasinMask.length !== n) {
       this._inletBasinMask = new Uint8Array(n);
+      this._exteriorMask = new Uint8Array(n);
       this._bfsQueue = new Int32Array(n);
       this._bfsVis = new Uint8Array(n);
       this._fallbackMask = new Uint8Array(n);
@@ -250,6 +354,7 @@
     fbMask.fill(0);
 
     this.drainOff = false;
+    this._floorCovered = false;
     var head = 0, tail = 0;
     for (var k = 0; k < inlets.length; k++) {
       var inl = inlets[k];
@@ -298,24 +403,57 @@
       }
     }
 
-    var targetVol = 0, basinArea = 0, hasFallback = false;
+    var targetVol = 0, basinArea = 0, hasFallback = false, hasBreach = false, hasFloorBreach = false, hasWallHole = false;
+    var nbDx2 = [1, -1, 0, 0], nbDz2 = [0, 0, 1, -1];
+    var extMask = this._exteriorMask;
     for (var i = 0; i < n; i++) {
       if (!mask[i] || this.solid[i]) continue;
       if (vis[i]) {
         basinMask[i] = 1;
         basinArea += area;
-        if (this.d[i] < level) targetVol += (level - this.d[i]) * area;
-      } else if (this.d[i] < level) {
-        fbMask[i] = 1;
-        hasFallback = true;
+        var needD = level - this.bed[i] - this.d[i];
+        if (needD > 0) targetVol += needD * area;
+        var ix = i % W, iz = (i / W) | 0;
+        for (var nbk = 0; nbk < 4; nbk++) {
+          var nxx = ix + nbDx2[nbk], nzz = iz + nbDz2[nbk];
+          if (nxx < 0 || nxx >= W || nzz < 0 || nzz >= H) { hasBreach = true; hasFloorBreach = true; break; }
+          var nbi = nzz * W + nxx;
+          if (!this.solid[nbi] && (!mask[nbi] || this.holeTop[nbi] > 0) && (!extMask || extMask[nbi]) && this.bed[nbi] < level - 0.05) {
+            hasBreach = true;
+            if (this.holeTop[nbi] > 0) hasWallHole = true;
+            else hasFloorBreach = true;
+          }
+        }
+      } else {
+        var fbNeed = level - this.bed[i] - this.d[i];
+        if (fbNeed > 0) {
+          fbMask[i] = 1;
+          hasFallback = true;
+        }
       }
     }
     this._inletBasinArea = basinArea;
+    this.streamHasBreach = hasBreach;
 
-    if (targetVol > 1e-4) {
+    if (hasBreach && inlets.length > 0) {
+      // With a hole/opening in the pool, inlets keep continuously trying to fill while water runs out until water is toggled off or the breach is sealed
+      this.streamActive = true;
+      this.inletFillActive = true;
+      this.streamContinuous = true;
+      this.streamLevel = level;
+      this.streamEmitRate = (hasWallHole && !hasFloorBreach)
+        ? Math.min(0.28, inlets.length * 0.12)
+        : Math.min(0.55, inlets.length * 0.22);
+      this.streamTotalVol = this.streamEmitRate * 2.0;
+      this.streamRemEmitVol = this.streamTotalVol;
+      this.streamEmittedVol = 0;
+      this.streamAirVol = 0;
+      this.streamInlets = inlets;
+    } else if (targetVol > 1e-4) {
       var emitDur = Math.max(1.25, level / 0.72);
       this.streamActive = true;
       this.inletFillActive = true;
+      this.streamContinuous = false;
       this.streamLevel = level;
       this.streamTotalVol = targetVol;
       this.streamRemEmitVol = targetVol;
@@ -326,6 +464,7 @@
     } else {
       this.streamActive = false;
       this.inletFillActive = false;
+      this.streamContinuous = false;
     }
     if (hasFallback) this.riseMask(fbMask, level);
     else this._recount();
@@ -351,53 +490,144 @@
     var d = this.d, dx = this.dx;
     var streamTarget = (this.streamLevel > 0 ? this.streamLevel : this.wallTop);
     var ceiling = Math.min(this.wallTop * 0.96, streamTarget);
-    var basin = this._inletBasinMask;
-    var meanBasinD = this._inletBasinArea > 0.2 ? (this.volume / this._inletBasinArea) : this.maxDepth;
-
-    // Gentle local landing bump (~2.5 cm) so ripples radiate without wall-to-wall slosh
+    var localCeiling = Math.max(0, ceiling - this.bed[ci]);
     var dv = vol / area;
-    var localCap = Math.min(ceiling, Math.max(0.06, d[ci] + 0.025));
-    var directAdd = Math.max(0, Math.min(dv, localCap - d[ci]));
-    d[ci] += directAdd;
-    var remVol = vol - directAdd * area;
 
-    if (remVol > 1e-6) {
-      if (meanBasinD < 0.05) {
-        // Early floor wetting phase: BFS flood outward from each inlet landing spot
-        var q = this._bfsQueue, vis = this._bfsVis, solid = this.solid;
-        var floodCap = Math.min(ceiling, 0.075);
-        vis.fill(0);
-        var head = 0, tail = 0;
-        vis[ci] = 1;
-        q[tail++] = ci;
-        while (head < tail && remVol > 1e-6) {
-          var u = q[head++];
-          var capU = (u === ci) ? 0 : Math.max(0, floodCap - d[u]);
-          if (capU > 1e-5) {
-            var stepVol = Math.min(remVol, capU * area);
-            d[u] += stepVol / area;
-            remVol -= stepVol;
-            if (remVol <= 1e-6) break;
-          }
-          var ux = u % W, uz = (u / W) | 0;
-          if (ux + 1 < W && !vis[u + 1] && !solid[u + 1] && (!basin || !basin[ci] || basin[u + 1])) { vis[u + 1] = 1; q[tail++] = u + 1; }
-          if (ux > 0 && !vis[u - 1] && !solid[u - 1] && (!basin || !basin[ci] || basin[u - 1])) { vis[u - 1] = 1; q[tail++] = u - 1; }
-          if (uz + 1 < H && !vis[u + W] && !solid[u + W] && (!basin || !basin[ci] || basin[u + W])) { vis[u + W] = 1; q[tail++] = u + W; }
-          if (uz > 0 && !vis[u - W] && !solid[u - W] && (!basin || !basin[ci] || basin[u - W])) { vis[u - W] = 1; q[tail++] = u - W; }
+    if (this.streamHasBreach || this.breachOpenToGround) {
+      // Open/breached pool: distribute landed water smoothly across the local 3x3 impact footprint so no artificial column spikes form and SWE pushes a shallow sheet out the breach
+      var cx = ci % W, cz = (ci / W) | 0;
+      var wSum = 0;
+      for (var dz = -1; dz <= 1; dz++) {
+        var nz = cz + dz; if (nz < 0 || nz >= H) continue;
+        for (var dxo = -1; dxo <= 1; dxo++) {
+          var nx = cx + dxo; if (nx < 0 || nx >= W) continue;
+          var ni = nz * W + nx;
+          if (this.solid[ni] || this.bed[ni] > this.bed[ci] + 0.08) continue;
+          wSum += (dxo === 0 && dz === 0) ? 4 : ((dxo === 0 || dz === 0) ? 2 : 1);
         }
       }
-      // Distribute remaining volume evenly across the basin proportional to remaining headroom
-      if (remVol > 1e-6 && basin) {
-        var totalGap = 0;
-        for (var i = 0; i < this.n; i++) {
-          if (basin[i] && !this.solid[i] && d[i] < ceiling) totalGap += (ceiling - d[i]) * area;
+      if (wSum > 0) {
+        var bMom = Math.min(0.045, vol / Math.max(0.002, area * wSum * 0.25)) * dx;
+        for (var dz2 = -1; dz2 <= 1; dz2++) {
+          var nz2 = cz + dz2; if (nz2 < 0 || nz2 >= H) continue;
+          for (var dxo2 = -1; dxo2 <= 1; dxo2++) {
+            var nx2 = cx + dxo2; if (nx2 < 0 || nx2 >= W) continue;
+            var ni2 = nz2 * W + nx2;
+            if (this.solid[ni2] || this.bed[ni2] > this.bed[ci] + 0.08) continue;
+            var w = (dxo2 === 0 && dz2 === 0) ? 4 : ((dxo2 === 0 || dz2 === 0) ? 2 : 1);
+            var shareW = w / wSum;
+            var ceilI = Math.max(0, ceiling - this.bed[ni2]);
+            d[ni2] = Math.min(ceilI, d[ni2] + dv * shareW);
+            var mI = bMom * shareW * 3.0;
+            if (vx > 0) this.fR[ni2] += vx * mI; else if (vx < 0) this.fL[ni2] -= vx * mI;
+            if (vz > 0) this.fD[ni2] += vz * mI; else if (vz < 0) this.fU[ni2] -= vz * mI;
+          }
         }
-        if (totalGap > 1e-6) {
-          var ratio = Math.min(1, remVol / totalGap);
-          for (var j = 0; j < this.n; j++) {
-            if (basin[j] && !this.solid[j] && d[j] < ceiling) {
-              d[j] += (ceiling - d[j]) * ratio;
+      }
+      this.version++;
+      this.wake();
+      return true;
+    }
+
+    var basin = this._inletBasinMask;
+    var meanBasinD = this._inletBasinArea > 0.2 ? (this.volume / this._inletBasinArea) : this.maxDepth;
+    if (meanBasinD >= 0.045) this._floorCovered = true;
+
+    var remVol = vol;
+    if (!this._floorCovered) {
+      // Phase 1 (empty concrete floor): pool at landing zone (r <= 2 cells) + push radially outward so SWE runs across the concrete slab
+      var cxF = ci % W, czF = (ci / W) | 0;
+      var puddleCap = Math.min(localCeiling, 0.14);
+      var diskW = 0;
+      for (var fz = -2; fz <= 2; fz++) {
+        var pz = czF + fz; if (pz < 0 || pz >= H) continue;
+        for (var fx = -2; fx <= 2; fx++) {
+          var px = cxF + fx; if (px < 0 || px >= W) continue;
+          var r2f = fx * fx + fz * fz;
+          if (r2f > 5) continue;
+          var pi = pz * W + px;
+          if (this.solid[pi] || (basin && basin[ci] && !basin[pi])) continue;
+          if (this.bed[pi] > puddleCap) continue;
+          diskW += (r2f === 0 ? 4 : (r2f === 1 ? 3 : (r2f === 2 ? 2 : 1)));
+        }
+      }
+      if (diskW > 0) {
+        var fMom = Math.min(0.038, vol / Math.max(0.002, area * diskW * 0.25)) * dx;
+        for (var fz2 = -2; fz2 <= 2; fz2++) {
+          var pz2 = czF + fz2; if (pz2 < 0 || pz2 >= H) continue;
+          for (var fx2 = -2; fx2 <= 2; fx2++) {
+            var px2 = cxF + fx2; if (px2 < 0 || px2 >= W) continue;
+            var r2f2 = fx2 * fx2 + fz2 * fz2;
+            if (r2f2 > 5) continue;
+            var pi2 = pz2 * W + px2;
+            if (this.solid[pi2] || (basin && basin[ci] && !basin[pi2])) continue;
+            if (this.bed[pi2] > puddleCap) continue;
+            var wP = (r2f2 === 0 ? 4 : (r2f2 === 1 ? 3 : (r2f2 === 2 ? 2 : 1))) / diskW;
+            var roomP = Math.max(0, puddleCap - this.bed[pi2] - d[pi2]);
+            var addP = Math.min(roomP, dv * wP);
+            d[pi2] += addP;
+            var addVol = addP * area;
+            remVol -= addVol;
+            this.volume += addVol;
+            var radL = Math.hypot(fx2, fz2);
+            if (radL > 0.1) {
+              var rxN = fx2 / radL, rzN = fz2 / radL;
+              var rm = fMom * wP * 2.4;
+              if (rxN > 0) this.fR[pi2] += rxN * rm; else if (rxN < 0) this.fL[pi2] -= rxN * rm;
+              if (rzN > 0) this.fD[pi2] += rzN * rm; else if (rzN < 0) this.fU[pi2] -= rzN * rm;
             }
+          }
+        }
+      }
+      if (remVol > 1e-6) {
+        var qL = this._bfsQueue, visL = this._bfsVis, solidL = this.solid;
+        var capL = Math.min(ceiling, 0.11);
+        visL.fill(0);
+        var hL = 0, tL = 0;
+        visL[ci] = 1; qL[tL++] = ci;
+        while (hL < tL && remVol > 1e-6 && tL < 96) {
+          var uL = qL[hL++];
+          var maxUL = Math.max(0, capL - this.bed[uL]);
+          var availL = Math.max(0, maxUL - d[uL]);
+          if (availL > 1e-5) {
+            var svL = Math.min(remVol, availL * area);
+            d[uL] += svL / area;
+            remVol -= svL;
+            this.volume += svL;
+          }
+          var uxL = uL % W, uzL = (uL / W) | 0;
+          if (uxL + 1 < W && !visL[uL + 1] && !solidL[uL + 1] && (!basin || !basin[ci] || basin[uL + 1])) { visL[uL + 1] = 1; qL[tL++] = uL + 1; }
+          if (uxL > 0 && !visL[uL - 1] && !solidL[uL - 1] && (!basin || !basin[ci] || basin[uL - 1])) { visL[uL - 1] = 1; qL[tL++] = uL - 1; }
+          if (uzL + 1 < H && !visL[uL + W] && !solidL[uL + W] && (!basin || !basin[ci] || basin[uL + W])) { visL[uL + W] = 1; qL[tL++] = uL + W; }
+          if (uzL > 0 && !visL[uL - W] && !solidL[uL - W] && (!basin || !basin[ci] || basin[uL - W])) { visL[uL - W] = 1; qL[tL++] = uL - W; }
+        }
+      }
+      if ((this._inletBasinArea > 0.2 && this.volume / this._inletBasinArea >= 0.045) || remVol > 1e-6) {
+        this._floorCovered = true;
+      }
+    } else {
+      // Phase 2 (floor covered): local landing ripple + smooth rising water column across the basin
+      var localCap = Math.min(localCeiling, Math.max(0.06, d[ci] + 0.025));
+      var directAdd = Math.max(0, Math.min(dv, localCap - d[ci]));
+      d[ci] += directAdd;
+      remVol = vol - directAdd * area;
+      this.volume += directAdd * area;
+    }
+
+    if (remVol > 1e-6 && basin && this._floorCovered) {
+      var totalGap = 0;
+      for (var i = 0; i < this.n; i++) {
+        var roomI = ceiling - this.bed[i] - d[i];
+        if (basin[i] && !this.solid[i] && roomI > 0) totalGap += roomI * area;
+      }
+      if (totalGap > 1e-6) {
+        var ratio = Math.min(1, remVol / totalGap);
+        for (var j = 0; j < this.n; j++) {
+          var roomJ = ceiling - this.bed[j] - d[j];
+          if (basin[j] && !this.solid[j] && roomJ > 0) {
+            var addR = roomJ * ratio;
+            d[j] += addR;
+            this.volume += addR * area;
           }
         }
       }
@@ -433,8 +663,11 @@
     if (ns > 10) ns = 10;
     if (ns < 1) ns = 1;
     var dt = rem / ns;
-    for (var s = 0; s < ns; s++) this._sub(dt);
-    this._dampCheckerboard();
+    for (var s = 0; s < ns; s++) {
+      this._sub(dt);
+      this._dampCheckerboard(0.058);
+    }
+    this._dampCheckerboard(0.075);
     this._stepBreachAssist(rem);
     this._velocities();
     this.stepped = true;
@@ -448,16 +681,16 @@
   };
 
   /**
-   * Mass-conserving symmetric filter that suppresses sub-grid odd-even (checkerboard) spikes
-   * without damping macro gravity waves or losing a single drop of volume.
+   * Mass-conserving symmetric filter that suppresses sub-grid dispersive (2*dx sawtooth)
+   * ringing every sub-step without damping smooth macro gravity waves or losing volume.
    */
-  Core.prototype._dampCheckerboard = function () {
+  Core.prototype._dampCheckerboard = function (epsVal) {
     var W = this.W, H = this.H, d = this.d, solid = this.solid, bed = this.bed;
     if (!this.n || W < 3 || H < 3) return;
     if (!this._smoothBuf || this._smoothBuf.length !== this.n) this._smoothBuf = new Float32Array(this.n);
     var tmp = this._smoothBuf;
+    var eps = epsVal || 0.045;
     tmp.set(d);
-    var eps = 0.095;
     for (var z = 0; z < H; z++) {
       for (var x = 0; x < W; x++) {
         var i = z * W + x;
@@ -484,7 +717,7 @@
   Core.prototype._stepBreachAssist = function (dt) {
     if (this.streamActive || this.srcCount > 0 || this.drainOff || !this.poolMask) return;
     var W = this.W, H = this.H, n = this.n, pm = this.poolMask, solid = this.solid;
-    var d = this.d, bed = this.bed, dx = this.dx;
+    var d = this.d, bed = this.bed, dx = this.dx, ext = this._exteriorMask;
     var leakCells = 0, minSill = 1e9, spillIdx = -1, spillCount = 0;
     for (var z = 1; z < H - 1; z++) {
       for (var x = 1; x < W - 1; x++) {
@@ -495,7 +728,7 @@
         var nbs = [i + 1, i - 1, i + W, i - W];
         for (var k = 0; k < 4; k++) {
           var nb = nbs[k];
-          if (!solid[nb] && !pm[nb]) {
+          if (!solid[nb] && !pm[nb] && (!ext || ext[nb])) {
             var sill = bed[i] > bed[nb] ? bed[i] : bed[nb];
             if (elev > sill + 0.015) {
               leakCells++;
@@ -523,10 +756,10 @@
     var drop = dropRate * dt;
     var removedVol = 0, area = dx * dx, tot = 0, maxD = 0;
     for (var i3 = 0; i3 < n; i3++) {
-      if (!solid[i3] && pm[i3] && d[i3] > 0) {
-        var minDepth = minSill > bed[i3] ? (minSill - bed[i3]) : 0;
-        if (d[i3] > minDepth) {
-          var dd = Math.min(drop, d[i3] - minDepth);
+      // Elevated stairs/ledges drain physically by cascading step-by-step down into the floor, never vertically through concrete
+      if (!solid[i3] && pm[i3] && bed[i3] <= 0.02 && d[i3] > 0) {
+        if (d[i3] > minSill) {
+          var dd = Math.min(drop, d[i3] - minSill);
           d[i3] -= dd;
           removedVol += dd * area;
         }
@@ -645,6 +878,7 @@
     var thinD = this.thinDepth, evB = this.evapBase * dt, evK = this.evapK * dt;
     var target = this.target, src = this.srcCount, fillDt = this.fillRate * dt;
     var drainOff = this.drainOff, drainDt = this.drainRate * dt;
+    var ext = this._exteriorMask, allowFloorEvap = drainOff || this.breachOpenToGround || !ext;
     var maxD = 0, tot = 0, thin = 0, nd, inn, tg;
     for (z = 0; z < H; z++) {
       for (x = 0; x < W; x++) {
@@ -656,7 +890,7 @@
         if (z > 0) inn += fD[i - W];
         if (z + 1 < H) inn += fU[i + W];
         nd = d[i] + dt * (inn - (fR[i] + fL[i] + fD[i] + fU[i])) / area;
-        if (nd < thinD && nd > 0) nd -= evB + evK * nd;   // thin film seeps away
+        if (nd < thinD && nd > 0 && (allowFloorEvap || ext[i])) nd -= evB + evK * nd;   // thin film seeps away outside pool or when draining
         if (src > 0) {
           tg = target[i];
           if (tg > 0) {
@@ -664,7 +898,10 @@
             if (nd >= tg - 1e-5) { target[i] = 0; this.srcCount--; src--; }
           }
         }
-        if (drainOff && nd > 0) nd -= drainDt;
+        if (drainOff && nd > 0) {
+          // On stairs/ledges (bed > 0.04 without a wall hole roof), let water cascade naturally down the steps first
+          nd -= (bed[i] > 0.04 && ht[i] <= 0) ? (drainDt * 0.12) : drainDt;
+        }
         if (nd < 0) nd = 0;
         d[i] = nd;
         if (nd > maxD) maxD = nd;
@@ -716,6 +953,37 @@
         }
       }
     }
+    if (this._jetConeCount > 0) {
+      var reach = 3.45;
+      for (var jc = 0; jc < this._jetConeCount; jc++) {
+        var cn = this._jetCones[jc];
+        var pxDir = -cn.dz, pzDir = cn.dx;
+        var minX = Math.max(1, Math.floor((cn.x - Math.max(1.5, reach) - this.ox) / dx));
+        var maxX = Math.min(W - 2, Math.ceil((cn.x + Math.max(1.5, reach) - this.ox) / dx));
+        var minZ = Math.max(1, Math.floor((cn.z - Math.max(1.5, reach) - this.oz) / dx));
+        var maxZ = Math.min(H - 2, Math.ceil((cn.z + Math.max(1.5, reach) - this.oz) / dx));
+        for (var jz = minZ; jz <= maxZ; jz++) {
+          var wz = this.oz + (jz + 0.5) * dx - cn.z;
+          for (var jx = minX; jx <= maxX; jx++) {
+            var ji = jz * W + jx;
+            if (solid[ji] || d[ji] < 0.06) continue;
+            var wx = this.ox + (jx + 0.5) * dx - cn.x;
+            var sAlong = wx * cn.dx + wz * cn.dz;
+            if (sAlong < -0.05 || sAlong > reach) continue;
+            var uPerp = wx * pxDir + wz * pzDir;
+            var wCone = 0.24 + Math.max(0, sAlong) * 0.34;
+            var latGauss = Math.exp(-(uPerp * uPerp) / (2 * wCone * wCone));
+            var axial = Math.sin(Math.min(1, Math.max(0, (sAlong + 0.05) / 0.42)) * Math.PI * 0.5) * Math.max(0, 1 - sAlong / reach);
+            var wavePulse = 0.72 + 0.28 * Math.sin(sAlong * 5.2 - cn.phase * 7.5);
+            var vCone = 3.65 * axial * latGauss * wavePulse;
+            if (vCone > 0.05) {
+              vx[ji] = Math.max(-8, Math.min(8, vx[ji] + cn.dx * vCone - pxDir * (uPerp * 0.20 * axial * latGauss)));
+              vz[ji] = Math.max(-8, Math.min(8, vz[ji] + cn.dz * vCone - pzDir * (uPerp * 0.20 * axial * latGauss)));
+            }
+          }
+        }
+      }
+    }
     var cnt = 0;
     for (m = 0; m < K; m++) if (cc[m] >= 0) cnt++;
     this.candCount = cnt;
@@ -731,7 +999,7 @@
   Core.prototype.impulse = function (mx, mz, amp, sigma) {
     if (!this.n) return;
     var dx = this.dx, W = this.W, H = this.H;
-    var safeSigma = sigma > dx * 1.35 ? sigma : dx * 1.35;
+    var safeSigma = sigma > dx * 2.5 ? sigma : dx * 2.5;
     var cx = (mx - this.ox) / dx - 0.5, cz = (mz - this.oz) / dx - 0.5;
     var R = Math.ceil(3 * safeSigma / dx) + 1;
     var i0 = Math.max(0, Math.floor(cx) - R), i1 = Math.min(W - 1, Math.ceil(cx) + R);
@@ -756,11 +1024,12 @@
   Core.prototype.push = function (mx, mz, dirX, dirZ, speed, sigma) {
     if (!this.n) return;
     var dx = this.dx, W = this.W, H = this.H;
+    var safeSig = sigma > dx * 2.4 ? sigma : dx * 2.4;
     var cx = (mx - this.ox) / dx - 0.5, cz = (mz - this.oz) / dx - 0.5;
-    var R = Math.ceil(2.5 * sigma / dx) + 1;
+    var R = Math.ceil(2.5 * safeSig / dx) + 1;
     var i0 = Math.max(0, Math.floor(cx) - R), i1 = Math.min(W - 1, Math.ceil(cx) + R);
     var j0 = Math.max(0, Math.floor(cz) - R), j1 = Math.min(H - 1, Math.ceil(cz) + R);
-    var s2 = sigma * sigma;
+    var s2 = safeSig * safeSig;
     for (var j = j0; j <= j1; j++) {
       for (var i = i0; i <= i1; i++) {
         var idx = j * W + i;
@@ -808,21 +1077,21 @@
     return m;
   };
 
-  /** Net flow (m^3/s) leaving the masked region across its open boundary. */
+  /** Net flow (m^3/s) leaving the masked region toward exterior ground. */
   Core.prototype.fluxOut = function (mask) {
-    var W = this.W, H = this.H, q = 0;
+    var W = this.W, H = this.H, ext = this._exteriorMask, q = 0;
     for (var z = 0; z < H; z++) {
       for (var x = 0; x < W; x++) {
         var i = z * W + x;
         if (!mask[i] || this.solid[i]) continue;
         var j;
-        if (x + 1 < W) { j = i + 1; if (!mask[j] && !this.solid[j]) q += this.fR[i] - this.fL[j]; }
+        if (x + 1 < W) { j = i + 1; if (!mask[j] && !this.solid[j] && (!ext || ext[j])) q += this.fR[i] - this.fL[j]; }
         else q += this.fR[i];
-        if (x > 0) { j = i - 1; if (!mask[j] && !this.solid[j]) q += this.fL[i] - this.fR[j]; }
+        if (x > 0) { j = i - 1; if (!mask[j] && !this.solid[j] && (!ext || ext[j])) q += this.fL[i] - this.fR[j]; }
         else q += this.fL[i];
-        if (z + 1 < H) { j = i + W; if (!mask[j] && !this.solid[j]) q += this.fD[i] - this.fU[j]; }
+        if (z + 1 < H) { j = i + W; if (!mask[j] && !this.solid[j] && (!ext || ext[j])) q += this.fD[i] - this.fU[j]; }
         else q += this.fD[i];
-        if (z > 0) { j = i - W; if (!mask[j] && !this.solid[j]) q += this.fU[i] - this.fD[j]; }
+        if (z > 0) { j = i - W; if (!mask[j] && !this.solid[j] && (!ext || ext[j])) q += this.fU[i] - this.fD[j]; }
         else q += this.fU[i];
       }
     }
@@ -860,7 +1129,7 @@
     if (dir === 0) nx = x + 1; else if (dir === 1) nx = x - 1; else if (dir === 2) nz = z + 1; else nz = z - 1;
     if (nx < 0 || nz < 0 || nx >= W || nz >= H) return true;
     var j = nz * W + nx;
-    return !mask[j] && !this.solid[j];
+    return !mask[j] && !this.solid[j] && (!this._exteriorMask || this._exteriorMask[j]);
   };
 
   /**
@@ -924,6 +1193,52 @@
     '}'
   ].join('\n');
 
+  var WATER_LIGHT_GLSL = [
+    '#define MAX_WATER_LIGHTS 8',
+    'uniform vec4 uPoolLights[MAX_WATER_LIGHTS];',
+    'uniform vec4 uPoolLightDirs[MAX_WATER_LIGHTS];',
+    'uniform int uPoolLightCount;',
+    'uniform float uNightMix;',
+    'float evalPoolWaterCaustic(vec3 wp, vec2 flowVel, float t) {',
+    '  vec2 q = wp.xz * 2.6 + vec2(wp.y * 0.9, -wp.y * 0.7) - flowVel * 0.16;',
+    '  float w1 = 0.5 * (sin(q.x + sin(q.y * 0.9 - t * 1.25) * 0.9 + t * 1.15)',
+    '                  + sin(q.x + cos(q.y * 1.1 + t * 1.10) * 0.9 - t * 1.15));',
+    '  float w2 = 0.5 * (cos(q.y * 1.15 + cos(q.x * 0.85 + t * 1.20) * 0.9 - t * 1.10)',
+    '                  + cos(q.y * 1.15 + sin(q.x * 0.95 - t * 1.35) * 0.9 + t * 1.10));',
+    '  float net = pow(clamp(1.0 - abs(w1 + w2) * 0.62, 0.0, 1.0), 3.2);',
+    '  float rib = pow(abs(w1 * w2), 1.85);',
+    '  return net * 0.82 + rib * 0.70;',
+    '}',
+    'vec3 evalPoolWaterGlow(vec3 wp, vec3 nrm, vec2 flowVel, float t, float isSurface) {',
+    '  if (uPoolLightCount <= 0) return vec3(0.0);',
+    '  vec3 total = vec3(0.0);',
+    '  float cPat = evalPoolWaterCaustic(wp, flowVel, t);',
+    '  float vis = mix(0.75, 1.65, uNightMix);',
+    '  vec3 Vcam = normalize(cameraPosition - wp);',
+    '  for (int li = 0; li < MAX_WATER_LIGHTS; li++) {',
+    '    if (li >= uPoolLightCount) break;',
+    '    vec4 lp = uPoolLights[li];',
+    '    vec4 ld = uPoolLightDirs[li];',
+    '    vec3 Lvec = lp.xyz - wp;',
+    '    float dist = length(Lvec);',
+    '    vec3 L = Lvec / max(0.001, dist);',
+    '    float dirH = dot(normalize(vec3(-L.x, 0.0, -L.z) + vec3(0.0, 0.0, 1e-5)), normalize(vec3(ld.x, 0.0, ld.z) + vec3(0.0, 0.0, 1e-5)));',
+    '    float cone = max(smoothstep(-0.24, 0.36, dirH), exp(-dist * 1.15) * 0.45);',
+    '    float ndl = max(0.0, dot(nrm, L) * 0.70 + 0.30);',
+    '    float atten = (1.0 / (1.0 + 0.08 * dist + 0.03 * dist * dist)) * smoothstep(lp.w, 1.5, dist);',
+    '    float e = cone * ndl * atten * ld.w * vis;',
+    '    float crest = 0.0;',
+    '    if (isSurface > 0.5) {',
+    '      vec3 Hl = normalize(L + Vcam);',
+    '      crest = pow(max(dot(nrm, Hl), 0.0), 18.0) * 0.85 + max(0.0, dot(nrm.xz, normalize(L.xz + vec2(1e-5)))) * 0.65;',
+    '    }',
+    '    float patWeight = mix(0.48 + cPat * 0.85, 0.16 + cPat * 0.28 + crest * 0.95, isSurface);',
+    '    total += vec3(0.44, 0.92, 1.0) * (e * patWeight);',
+    '  }',
+    '  return total;',
+    '}'
+  ].join('\n');
+
   var SURF_FS = [
     'uniform float uTime;',
     'uniform vec3 uSunDir;',
@@ -933,6 +1248,7 @@
     'varying vec4 vInfo;',
     'varying vec2 vXZ;',
     NOISE_GLSL,
+    WATER_LIGHT_GLSL,
     'void main() {',
     '  float d = vInfo.x;',
     '  float cover = smoothstep(0.004, 0.032, d);',
@@ -942,31 +1258,44 @@
     '  vec2 g = (vXZ - uGrid.xy) / uGrid.zw;',
     '  float edge = min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y));',
     '  float edgeFade = smoothstep(0.0, 0.05, edge);',
-    // two-phase flow map: texture is carried along with the water velocity
+    // two-phase flow map: texture advances strictly along real water velocity with symmetric standing shimmer when calm
     '  float ph1 = fract(uTime * 0.75), ph2 = fract(uTime * 0.75 + 0.5);',
     '  float bw = abs(2.0 * ph1 - 1.0);',
     '  float n1 = vnoise(vXZ * 7.0 - vel * ph1 * 1.1);',
     '  float n2 = vnoise(vXZ * 7.0 - vel * ph2 * 1.1 + 17.3);',
     '  float fl = mix(n1, n2, bw);',
-    '  float amb = sin(vXZ.x * 3.1 + uTime * 1.3) * cos(vXZ.y * 2.7 - uTime * 1.1) * 0.05 + sin((vXZ.x + vXZ.y) * 6.3 - uTime * 2.0) * 0.025;',
-    '  vec3 N = normalize(vN + vec3(amb + (fl - 0.5) * 0.12 * min(spd, 3.0), 0.0, amb * 0.8 + (n2 - 0.5) * 0.12 * min(spd, 3.0)));',
+    '  float n1b = vnoise(vXZ * 7.0 + vec2(7.1, 3.7) - vel * ph1 * 1.1);',
+    '  float n2b = vnoise(vXZ * 7.0 + vec2(7.1, 3.7) - vel * ph2 * 1.1 + 17.3);',
+    '  float flb = mix(n1b, n2b, bw);',
+    '  float ax = sin(dot(vXZ, vec2(3.7, 1.9)) + uTime * 1.05) * 0.012 + sin(dot(vXZ, vec2(-2.9, 4.3)) - uTime * 1.15) * 0.010;',
+    '  float az = cos(dot(vXZ, vec2(2.1, -3.9)) + uTime * 1.10) * 0.012 + cos(dot(vXZ, vec2(4.4, 2.7)) - uTime * 1.20) * 0.010;',
+    '  float flowW = smoothstep(0.04, 0.75, spd);',
+    '  vec3 N = normalize(vN + vec3(ax + (fl - 0.5) * 0.16 * flowW, 0.0, az + (flb - 0.5) * 0.16 * flowW));',
     '  vec3 V = normalize(cameraPosition - vWorld);',
     '  vec3 H = normalize(uSunDir + V);',
     '  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);',
-    '  float spec = pow(max(dot(N, H), 0.0), 42.0);',
+    '  float specBroad = pow(max(dot(N, H), 0.0), 14.0);',
+    '  float specSharp = pow(max(dot(N, H), 0.0), 52.0);',
     '  float depthT = smoothstep(0.03, 1.1, d);',
     '  vec3 col = mix(vec3(0.30, 0.82, 0.96), vec3(0.05, 0.47, 0.80), depthT);',
-    '  float waveShade = dot(vN.xz, normalize(uSunDir.xz));',
-    '  col += vec3(0.28, 0.42, 0.48) * clamp(waveShade * 1.8, -0.35, 0.55);',
-    '  col = mix(col, vec3(0.82, 0.96, 1.0), clamp(fres * 0.65, 0.0, 0.78));',
+    '  col = mix(col, col * vec3(0.24, 0.38, 0.58), uNightMix * 0.72);',
+    '  float waveRelief = dot(N.xz, normalize(uSunDir.xz));',
+    '  float slopeAmt = clamp(length(vN.xz) * 5.0 + flowW * 0.55, 0.15, 1.0);',
+    '  col += vec3(0.24, 0.42, 0.52) * clamp(waveRelief * 2.4, -0.22, 0.72) * slopeAmt * mix(1.0, 0.65, uNightMix);',
+    '  col = mix(col, mix(vec3(0.82, 0.96, 1.0), vec3(0.45, 0.74, 0.98), uNightMix), clamp(fres * (0.55 + length(N.xz) * 1.4), 0.0, 0.82) * mix(1.0, 0.62, uNightMix));',
     '  float steep = length(vN.xz);',
-    '  float foam = smoothstep(0.07, 0.28, steep) * (0.55 + 0.45 * fl);',
-    '  foam += smoothstep(0.95, 2.8, spd) * (0.35 + 0.65 * n1);',
-    '  foam += (1.0 - smoothstep(0.006, 0.07, d)) * 0.5 * (0.5 + 0.5 * n2);',
+    '  float foam = smoothstep(0.068, 0.25, steep) * (0.52 + 0.48 * fl);',
+    '  foam += smoothstep(0.75, 2.5, spd) * (0.38 + 0.62 * fl);',
+    '  float wallEdge = smoothstep(0.22, 0.78, vInfo.w) * smoothstep(0.025, 0.14, d);',
+    '  float edgeNoise = vnoise(vXZ * 7.5 - vec2(uTime * 0.16, -uTime * 0.13) + vec2(fl * 0.6, flb * 0.6));',
+    '  foam += wallEdge * smoothstep(0.26, 0.76, edgeNoise) * 0.64;',
+    '  foam += (1.0 - smoothstep(0.006, 0.07, d)) * 0.5 * (0.5 + 0.5 * flb);',
     '  foam = clamp(foam, 0.0, 1.0);',
-    '  col = mix(col, vec3(0.95, 0.99, 1.0), foam * 0.85);',
-    '  col += vec3(0.95, 0.99, 1.0) * spec * 0.8;',
-    '  float alpha = (0.34 + 0.36 * depthT + fres * 0.2 + foam * 0.38 + spec * 0.25 + clamp(abs(waveShade) * 0.35, 0.0, 0.22)) * cover * edgeFade;',
+    '  col = mix(col, mix(vec3(0.95, 0.99, 1.0), vec3(0.68, 0.84, 0.98), uNightMix * 0.55), foam * 0.85);',
+    '  col += mix(vec3(0.95, 0.99, 1.0), vec3(0.68, 0.88, 1.0), uNightMix) * (specBroad * 0.26 + specSharp * 0.78) * mix(1.0, 0.62, uNightMix);',
+    '  vec3 lGlow = evalPoolWaterGlow(vWorld, N, vel, uTime, 1.0);',
+    '  col += lGlow;',
+    '  float alpha = (0.34 + 0.36 * depthT + fres * 0.22 + foam * 0.38 + specSharp * 0.25 + clamp(abs(waveRelief) * 0.35, 0.0, 0.22) + min(0.22, length(lGlow) * 0.28)) * cover * edgeFade;',
     '  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));',
     '}'
   ].join('\n');
@@ -975,10 +1304,12 @@
     'attribute vec4 aInfo;',
     'varying vec4 vInfo;',
     'varying vec2 vXZ;',
+    'varying vec3 vWorld;',
     'void main() {',
     '  vInfo = aInfo;',
     '  vXZ = position.xz;',
-    '  vec4 wp = modelMatrix * vec4(position.x, ' + (BED_Y + 0.003).toFixed(4) + ', position.z, 1.0);',
+    '  vec4 wp = modelMatrix * vec4(position.x, ' + (BED_Y + 0.006).toFixed(4) + ', position.z, 1.0);',
+    '  vWorld = wp.xyz;',
     '  gl_Position = projectionMatrix * viewMatrix * wp;',
     '}'
   ].join('\n');
@@ -988,6 +1319,9 @@
     'uniform vec4 uGrid;',
     'varying vec4 vInfo;',
     'varying vec2 vXZ;',
+    'varying vec3 vWorld;',
+    NOISE_GLSL,
+    WATER_LIGHT_GLSL,
     'void main() {',
     '  float d = vInfo.x;',
     '  float a = smoothstep(0.012, 0.22, d);',
@@ -997,10 +1331,13 @@
     '  float edgeFade = smoothstep(0.0, 0.05, edge);',
     '  float depthT = smoothstep(0.03, 1.2, d);',
     '  vec3 col = mix(vec3(0.22, 0.76, 0.94), vec3(0.03, 0.36, 0.68), depthT);',
-    '  float c1 = sin(vXZ.x * 5.5 + uTime * 1.4 + sin(vXZ.y * 4.5 - uTime));',
-    '  float c2 = cos(vXZ.y * 5.8 - uTime * 1.2 + cos(vXZ.x * 4.2 + uTime));',
-    '  col += vec3(0.10, 0.22, 0.28) * pow(abs(c1 * c2), 2.2) * 0.14 * depthT;',
-    '  gl_FragColor = vec4(col, a * (0.34 + 0.32 * depthT) * edgeFade);',
+    '  col = mix(col, col * vec3(0.22, 0.36, 0.56), uNightMix * 0.74);',
+    '  float fn1 = vnoise(vXZ * 1.65 + vec2(sin(uTime * 0.45), cos(uTime * 0.38)) * 0.35);',
+    '  float fn2 = vnoise(vXZ * 3.10 + vec2(fn1 * 1.4 - cos(uTime * 0.52) * 0.25, fn1 * 1.1 + sin(uTime * 0.48) * 0.25));',
+    '  col += vec3(0.08, 0.19, 0.25) * smoothstep(0.52, 0.88, fn2) * 0.12 * depthT * mix(1.0, 0.32, uNightMix);',
+    '  vec3 lGlow = evalPoolWaterGlow(vWorld, vec3(0.0, 1.0, 0.0), vInfo.yz, uTime, 0.0);',
+    '  col += lGlow;',
+    '  gl_FragColor = vec4(col, clamp(a * (0.34 + 0.32 * depthT + min(0.25, length(lGlow) * 0.30)) * edgeFade, 0.0, 0.92));',
     '}'
   ].join('\n');
 
@@ -1009,21 +1346,28 @@
     'attribute float aDepth;',
     'varying float vFrac;',
     'varying float vDepth;',
+    'varying vec3 vWorld;',
     'void main() {',
     '  vFrac = aFrac;',
     '  vDepth = aDepth;',
     '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+    '  vWorld = wp.xyz;',
     '  gl_Position = projectionMatrix * viewMatrix * wp;',
     '}'
   ].join('\n');
 
   var WALL_FS = [
+    'uniform float uTime;',
     'varying float vFrac;',
     'varying float vDepth;',
+    'varying vec3 vWorld;',
+    WATER_LIGHT_GLSL,
     'void main() {',
     '  float a = smoothstep(0.012, 0.08, vDepth);',
     '  if (a < 0.01) discard;',
     '  vec3 col = mix(vec3(0.04, 0.42, 0.74), vec3(0.20, 0.76, 0.95), vFrac);',
+    '  col = mix(col, col * vec3(0.22, 0.36, 0.56), uNightMix * 0.74);',
+    '  col += evalPoolWaterGlow(vWorld, vec3(0.0, 1.0, 0.0), vec2(0.0), uTime, 0.0);',
     '  gl_FragColor = vec4(col, a * (0.66 - 0.32 * vFrac));',
     '}'
   ].join('\n');
@@ -1085,11 +1429,20 @@
     this.root = new THREE.Group();
     this.root.visible = false;
     parent.add(this.root);
+    var wLights = [], wLightDirs = [];
+    for (var li = 0; li < 8; li++) {
+      wLights.push(new THREE.Vector4());
+      wLightDirs.push(new THREE.Vector4(0, 0, 1, 0));
+    }
     this.uniforms = {
       uTime: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.45, 0.82, 0.35).normalize() },
       uGrid: { value: new THREE.Vector4(0, 0, 1, 1) },
-      uPx: { value: 700 }
+      uPx: { value: 700 },
+      uPoolLights: { value: wLights },
+      uPoolLightDirs: { value: wLightDirs },
+      uPoolLightCount: { value: 0 },
+      uNightMix: { value: 0 }
     };
     this.geo = null; this.surface = null; this.floor = null;
     this.wallGeo = null; this.walls = null; this.faceCell = null; this.faceCount = 0;
@@ -1160,17 +1513,30 @@
     this.materials = {
       surface: new T.ShaderMaterial({
         transparent: true, depthWrite: false, side: T.DoubleSide,
-        uniforms: { uTime: u.uTime, uSunDir: u.uSunDir, uGrid: u.uGrid },
+        uniforms: {
+          uTime: u.uTime, uSunDir: u.uSunDir, uGrid: u.uGrid,
+          uPoolLights: u.uPoolLights, uPoolLightDirs: u.uPoolLightDirs,
+          uPoolLightCount: u.uPoolLightCount, uNightMix: u.uNightMix
+        },
         vertexShader: SURF_VS, fragmentShader: SURF_FS
       }),
       floor: new T.ShaderMaterial({
         transparent: true, depthWrite: false, side: T.DoubleSide,
-        uniforms: { uTime: u.uTime, uGrid: u.uGrid },
+        uniforms: {
+          uTime: u.uTime, uGrid: u.uGrid,
+          uPoolLights: u.uPoolLights, uPoolLightDirs: u.uPoolLightDirs,
+          uPoolLightCount: u.uPoolLightCount, uNightMix: u.uNightMix
+        },
         vertexShader: FLOOR_VS, fragmentShader: FLOOR_FS
       }),
       wall: new T.ShaderMaterial({
         transparent: true, depthWrite: false, side: T.DoubleSide,
-        uniforms: {}, vertexShader: WALL_VS, fragmentShader: WALL_FS
+        uniforms: {
+          uTime: u.uTime,
+          uPoolLights: u.uPoolLights, uPoolLightDirs: u.uPoolLightDirs,
+          uPoolLightCount: u.uPoolLightCount, uNightMix: u.uNightMix
+        },
+        vertexShader: WALL_VS, fragmentShader: WALL_FS
       })
     };
     return this.materials;
@@ -1289,20 +1655,26 @@
         } else {
           dv = d[i];
           elev = bed[i] + dv;
-          info[i * 4 + 1] = vx[i]; info[i * 4 + 2] = vz[i]; info[i * 4 + 3] = 0;
+          var nearWall = (x > 0 && solid[i - 1]) || (x + 1 < W && solid[i + 1]) || (z > 0 && solid[i - W]) || (z + 1 < H && solid[i + W]);
+          info[i * 4 + 1] = vx[i]; info[i * 4 + 2] = vz[i]; info[i * 4 + 3] = nearWall ? 0.45 : 0.0;
         }
         info[i * 4] = dv;
         pos[i * 3 + 1] = BED_Y + elev;
       }
     }
-    var inv = 1 / (2 * dx), hl, hr, hu, hd, nx, nz, len;
+    var inv = 1 / (8 * dx), hl, hr, hu, hd, nx, nz, len;
+    var ym1, yp1, xm1, xp1;
     for (z = 0; z < H; z++) {
+      ym1 = z > 0 ? z - 1 : 0;
+      yp1 = z + 1 < H ? z + 1 : H - 1;
       for (x = 0; x < W; x++) {
+        xm1 = x > 0 ? x - 1 : 0;
+        xp1 = x + 1 < W ? x + 1 : W - 1;
         i = z * W + x;
-        hl = pos[(x > 0 ? i - 1 : i) * 3 + 1];
-        hr = pos[(x + 1 < W ? i + 1 : i) * 3 + 1];
-        hu = pos[(z > 0 ? i - W : i) * 3 + 1];
-        hd = pos[(z + 1 < H ? i + W : i) * 3 + 1];
+        hl = pos[(ym1 * W + xm1) * 3 + 1] + 2 * pos[(z * W + xm1) * 3 + 1] + pos[(yp1 * W + xm1) * 3 + 1];
+        hr = pos[(ym1 * W + xp1) * 3 + 1] + 2 * pos[(z * W + xp1) * 3 + 1] + pos[(yp1 * W + xp1) * 3 + 1];
+        hu = pos[(ym1 * W + xm1) * 3 + 1] + 2 * pos[(ym1 * W + x) * 3 + 1] + pos[(ym1 * W + xp1) * 3 + 1];
+        hd = pos[(yp1 * W + xm1) * 3 + 1] + 2 * pos[(yp1 * W + x) * 3 + 1] + pos[(yp1 * W + xp1) * 3 + 1];
         nx = (hl - hr) * inv; nz = (hu - hd) * inv;
         len = Math.sqrt(nx * nx + 1 + nz * nz);
         nor[i * 3] = nx / len; nor[i * 3 + 1] = 1 / len; nor[i * 3 + 2] = nz / len;
@@ -1441,10 +1813,25 @@
             if (pktVol > 0) {
               core.depositVolume(ci, pktVol, v[b], v[b + 2]);
               core.streamAirVol = Math.max(0, core.streamAirVol - pktVol);
-              if (core.d[ci] > 0.03) core.impulse(p[b], p[b + 2], 0.005, 0.20);
-              if (core.rand() < 0.22) {
-                var angS = core.rand() * 6.2832, spS = 0.40 + core.rand() * 0.85;
-                this.spawnDrop(p[b], sy + 0.015, p[b + 2], Math.cos(angS) * spS, 0.55 + core.rand() * 0.85, Math.sin(angS) * spS, 0.024 + core.rand() * 0.022, 0);
+              var onShallowSlab = core.d[ci] <= 0.08;
+              if (core.d[ci] > 0.012) {
+                core.impulse(p[b], p[b + 2], 0.016, 0.22);
+              }
+              var spCount = onShallowSlab ? (3 + ((core.rand() * 2) | 0)) : (core.rand() < 0.78 ? (1 + ((core.rand() * 2) | 0)) : 0);
+              for (var spk = 0; spk < spCount; spk++) {
+                var angS = core.rand() * 6.2832;
+                var spS = (onShallowSlab ? 0.62 : 0.44) + core.rand() * 1.05;
+                var vyS = (onShallowSlab ? 0.72 : 0.54) + core.rand() * 0.90;
+                this.spawnDrop(
+                  p[b] + (core.rand() - 0.5) * 0.06,
+                  sy + 0.018,
+                  p[b + 2] + (core.rand() - 0.5) * 0.06,
+                  Math.cos(angS) * spS + v[b] * 0.18,
+                  vyS,
+                  Math.sin(angS) * spS + v[b + 2] * 0.18,
+                  0.020 + core.rand() * 0.022,
+                  0
+                );
               }
             }
             dead = true;
@@ -1499,24 +1886,48 @@
   };
 
   /**
-   * Emits ONE wide cohesive waterfall sheet per contiguous hole opening plus pressure-scaled
-   * splashes at the mouth and impact zone. Both throw distance and splash intensity fade with pressure.
+   * Emits ONE wide cohesive waterfall sheet per contiguous wall-hole opening (`holeTop > 0`)
+   * plus gentle step-edge dripping droplets off exposed stair ledges (`holeTop === 0 && bed > 0`).
    */
   View.prototype._updateHoleOutflows = function (dt) {
-    var core = this.core, W = core.W, H = core.H, bed = core.bed, d = core.d, solid = core.solid, dx = core.dx;
+    var core = this.core, W = core.W, H = core.H, bed = core.bed, ht = core.holeTop, d = core.d, solid = core.solid, dx = core.dx;
     if (!bed || !core.n) return;
 
-    var emitRun = function (self, runSumX, runSumZ, runCount, outX, outZ, sumBed, sumHead, maxHead) {
-      if (runCount === 0 || maxHead <= 0.008) return;
+    var emitRun = function (self, runSumX, runSumZ, runCount, outX, outZ, sumBed, sumHead, maxHead, isWallHole) {
+      if (runCount === 0 || maxHead <= 0.004) return;
       var cx = core.ox + (runSumX / runCount + 0.5) * dx + outX * dx * 0.45;
       var cz = core.oz + (runSumZ / runCount + 0.5) * dx + outZ * dx * 0.45;
       var avgBed = sumBed / runCount;
       var avgHead = sumHead / runCount;
+      var spanW = runCount * dx;
+      var perpX = -outZ, perpZ = outX;
+
+      if (!isWallHole) {
+        // Stair / ledge edge dripping briefly as water flows down off the exposed step lip
+        if (avgHead > 0.006 && core.rand() < dt * 28 * Math.min(1, avgHead / 0.12)) {
+          var dripCnt = 1 + ((core.rand() * Math.min(4, spanW * 1.5)) | 0);
+          var syDrip = BED_Y + avgBed - 0.01;
+          for (var dk = 0; dk < dripCnt; dk++) {
+            var dOff = (core.rand() - 0.5) * spanW * 0.9;
+            self.spawnDrop(
+              cx + perpX * dOff,
+              syDrip,
+              cz + perpZ * dOff,
+              outX * (0.12 + core.rand() * 0.18),
+              -0.08 - core.rand() * 0.15,
+              outZ * (0.12 + core.rand() * 0.18),
+              0.014 + core.rand() * 0.014,
+              0
+            );
+          }
+        }
+        return;
+      }
+
       // Torricelli head factor [0..1] drives horizontal throw velocity AND splash energy
       var pFactor = Math.min(1.0, Math.sqrt(Math.max(0, maxHead) / 0.85));
       var sy = BED_Y + avgBed + Math.min(avgHead, 0.25) * 0.48;
       var spd = 0.22 + 2.45 * pFactor;
-      var spanW = runCount * dx;
       var hw0 = Math.max(dx * 0.5, spanW * 0.50);
       var hw1 = hw0 * (1.03 + 0.06 * pFactor);
       var thick0 = Math.max(0.022, Math.min(0.08, avgHead * 0.32));
@@ -1526,7 +1937,6 @@
       var pEnergy = pFactor * pFactor;
       if (pEnergy > 0.05 && core.rand() < dt * 95 * pEnergy) {
         var mouthCount = 1 + ((core.rand() * 3.5 * pEnergy) | 0);
-        var perpX = -outZ, perpZ = outX;
         var baseAng = Math.atan2(outZ, outX);
         for (var k = 0; k < mouthCount; k++) {
           var offAlong = (core.rand() - 0.5) * spanW * 0.92;
@@ -1546,49 +1956,67 @@
       }
     };
 
-    // Pass A: Horizontal runs (z constant, pouring out +Z or -Z exterior face)
+    // Pass A: Horizontal runs (z constant, pouring/dripping out +Z or -Z face)
     for (var z = 1; z < H - 1; z++) {
       for (var passDirZ = -1; passDirZ <= 1; passDirZ += 2) {
-        var runSX = 0, runSZ = 0, runCnt = 0, sumB = 0, sumH = 0, maxH = 0;
+        var runSX = 0, runSZ = 0, runCnt = 0, sumB = 0, sumH = 0, maxH = 0, runIsHole = false;
         for (var x = 1; x < W - 1; x++) {
           var i = z * W + x;
           var nbOut = i + passDirZ * W;
           var nbIn = i - passDirZ * W;
-          var isExit = !solid[i] && bed[i] > 0.02 && d[i] > 0.004 && !solid[nbOut] && bed[nbOut] < bed[i] - 0.05;
-          if (isExit) {
+          var isExit = !solid[i] && bed[i] > 0.02 && d[i] > 0.004 && !solid[nbOut] && (bed[nbOut] + d[nbOut]) < bed[i] - 0.04;
+          var cellIsHole = isExit && ht[i] > 0;
+          if (isExit && (runCnt === 0 || cellIsHole === runIsHole)) {
+            if (runCnt === 0) runIsHole = cellIsHole;
             var hBack = !solid[nbIn] ? Math.max(0, bed[nbIn] + d[nbIn] - bed[i]) : 0;
             var localH = Math.max(d[i], hBack);
             runSX += x; runSZ += z; runCnt++; sumB += bed[i]; sumH += localH;
             if (localH > maxH) maxH = localH;
-          } else if (runCnt > 0) {
-            emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH);
-            runSX = 0; runSZ = 0; runCnt = 0; sumB = 0; sumH = 0; maxH = 0;
+          } else {
+            if (runCnt > 0) emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH, runIsHole);
+            if (isExit) {
+              runIsHole = cellIsHole;
+              var hBack2 = !solid[nbIn] ? Math.max(0, bed[nbIn] + d[nbIn] - bed[i]) : 0;
+              var localH2 = Math.max(d[i], hBack2);
+              runSX = x; runSZ = z; runCnt = 1; sumB = bed[i]; sumH = localH2; maxH = localH2;
+            } else {
+              runSX = 0; runSZ = 0; runCnt = 0; sumB = 0; sumH = 0; maxH = 0;
+            }
           }
         }
-        if (runCnt > 0) emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH);
+        if (runCnt > 0) emitRun(this, runSX, runSZ, runCnt, 0, passDirZ, sumB, sumH, maxH, runIsHole);
       }
     }
 
-    // Pass B: Vertical runs (x constant, pouring out +X or -X exterior face)
+    // Pass B: Vertical runs (x constant, pouring/dripping out +X or -X face)
     for (var vx = 1; vx < W - 1; vx++) {
       for (var passDirX = -1; passDirX <= 1; passDirX += 2) {
-        var vSX = 0, vSZ = 0, vCnt = 0, vSumB = 0, vSumH = 0, vMaxH = 0;
+        var vSX = 0, vSZ = 0, vCnt = 0, vSumB = 0, vSumH = 0, vMaxH = 0, vRunIsHole = false;
         for (var vz = 1; vz < H - 1; vz++) {
           var vi = vz * W + vx;
           var vOut = vi + passDirX;
           var vIn = vi - passDirX;
-          var vExit = !solid[vi] && bed[vi] > 0.02 && d[vi] > 0.004 && !solid[vOut] && bed[vOut] < bed[vi] - 0.05;
-          if (vExit) {
+          var vExit = !solid[vi] && bed[vi] > 0.02 && d[vi] > 0.004 && !solid[vOut] && (bed[vOut] + d[vOut]) < bed[vi] - 0.04;
+          var vCellIsHole = vExit && ht[vi] > 0;
+          if (vExit && (vCnt === 0 || vCellIsHole === vRunIsHole)) {
+            if (vCnt === 0) vRunIsHole = vCellIsHole;
             var vhBack = !solid[vIn] ? Math.max(0, bed[vIn] + d[vIn] - bed[vi]) : 0;
             var vLocalH = Math.max(d[vi], vhBack);
             vSX += vx; vSZ += vz; vCnt++; vSumB += bed[vi]; vSumH += vLocalH;
             if (vLocalH > vMaxH) vMaxH = vLocalH;
-          } else if (vCnt > 0) {
-            emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH);
-            vSX = 0; vSZ = 0; vCnt = 0; vSumB = 0; vSumH = 0; vMaxH = 0;
+          } else {
+            if (vCnt > 0) emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH, vRunIsHole);
+            if (vExit) {
+              vRunIsHole = vCellIsHole;
+              var vhBack2 = !solid[vIn] ? Math.max(0, bed[vIn] + d[vIn] - bed[vi]) : 0;
+              var vLocalH2 = Math.max(d[vi], vhBack2);
+              vSX = vx; vSZ = vz; vCnt = 1; vSumB = bed[vi]; vSumH = vLocalH2; vMaxH = vLocalH2;
+            } else {
+              vSX = 0; vSZ = 0; vCnt = 0; vSumB = 0; vSumH = 0; vMaxH = 0;
+            }
           }
         }
-        if (vCnt > 0) emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH);
+        if (vCnt > 0) emitRun(this, vSX, vSZ, vCnt, passDirX, 0, vSumB, vSumH, vMaxH, vRunIsHole);
       }
     }
   };
@@ -1667,7 +2095,10 @@
     if (spec.setMask) {
       this.core.inletFillActive = false;
       this.core.streamActive = false;
+      this.core.streamContinuous = false;
       this.core.breachOpenToGround = false;
+      if (this.core.target) this.core.target.fill(0);
+      this.core.srcCount = 0;
       this.core.setDepthMask(spec.setMask, spec.level);
       this.core.lostTotal = 0;
       this.hadBreachDrain = false;
@@ -1709,6 +2140,11 @@
 
   Fluid.prototype.beginDrainOff = function () {
     this.core.drainOff = true;
+    this.core.streamContinuous = false;
+    this.core.streamActive = false;
+    this.core.inletFillActive = false;
+    if (this.core.target) this.core.target.fill(0);
+    this.core.srcCount = 0;
     this.drainDone = false;
     this.core.wake();
   };
@@ -1728,6 +2164,7 @@
     if (view && view.jetGeo) view.jetCount = 0;
     this.core.step(dt);
     if (this.core.lostTotal > 0.002 || this.core.breachOpenToGround) this.hadBreachDrain = true;
+    this.core._jetConeCount = 0;
     if (this.hadBreachDrain && !this.isFilling() && this.core.maxDepth > 0 && this.core.maxDepth < 0.045) {
       this.core.drainOff = true;
     }
@@ -1737,14 +2174,24 @@
     var core = this.core;
     if (core.streamActive && core.streamInlets && core.streamInlets.length > 0 && !core.drainOff) {
       var inls = core.streamInlets;
+      if (core.streamContinuous && core.streamRemEmitVol < core.streamEmitRate * 0.5) {
+        core.streamRemEmitVol = core.streamEmitRate;
+      }
       if (core.streamRemEmitVol > 1e-5) {
-        var stepVol = Math.min(core.streamRemEmitVol, core.streamEmitRate * dt);
+        var effRate = core.breachOpenToGround
+          ? Math.min(core.streamEmitRate, Math.min(0.55, inls.length * 0.22))
+          : (core.streamHasBreach
+            ? Math.min(core.streamEmitRate, Math.min(0.28, inls.length * 0.12))
+            : core.streamEmitRate);
+        var stepVol = Math.min(core.streamRemEmitVol, effRate * dt);
         var perVol = stepVol / inls.length;
         for (var ii = 0; ii < inls.length; ii++) {
           var inl = inls[ii];
           var nozX = inl.x + inl.dirX * 0.14;
           var nozZ = inl.z + inl.dirZ * 0.14;
-          var waterY = BED_Y + core.depthAt(inl.x + inl.dirX * 0.28, inl.z + inl.dirZ * 0.28);
+          var chkX = inl.x + inl.dirX * 0.28, chkZ = inl.z + inl.dirZ * 0.28;
+          var chkIdx = core.indexAt(chkX, chkZ);
+          var waterY = BED_Y + (chkIdx >= 0 ? core.bed[chkIdx] : 0) + core.depthAt(chkX, chkZ);
           var spawnY = Math.max(BED_Y + 0.06, inl.inletY);
           if (waterY < spawnY - 0.03) {
             var baseSpd = 2.05;
@@ -1792,13 +2239,16 @@
         core.streamRemEmitVol -= stepVol;
         core.streamEmittedVol += stepVol;
       }
-      if (core.streamRemEmitVol <= 1e-5 && core.streamAirVol <= 1e-5) {
-        // Reconcile any tiny film evaporation loss only if basin is not visibly draining
-        if (!this.hadBreachDrain && core.streamEmittedVol < core.streamTotalVol * 1.06 && core._inletBasinMask) {
+      if (!core.streamContinuous && core.streamRemEmitVol <= 1e-5 && core.streamAirVol <= 1e-5) {
+        // Reconcile any tiny film evaporation loss only if closed basin is not draining/breached
+        if (!this.hadBreachDrain && !core.streamHasBreach && !core.breachOpenToGround && core.streamEmittedVol < core.streamTotalVol * 1.06 && core._inletBasinMask) {
           var bMask = core._inletBasinMask, area = core.dx * core.dx, deficit = 0;
           for (var bi = 0; bi < core.n; bi++) {
-            if (bMask[bi] && !core.solid[bi] && core.d[bi] < core.streamLevel) {
-              deficit += (core.streamLevel - core.d[bi]) * area;
+            if (bMask[bi] && !core.solid[bi]) {
+              var tgtD = core.streamLevel - core.bed[bi];
+              if (tgtD > 0 && core.d[bi] < tgtD) {
+                deficit += (tgtD - core.d[bi]) * area;
+              }
             }
           }
           if (deficit > 0.08) {
@@ -1828,7 +2278,7 @@
 
   Fluid.prototype.splash = function (mx, mz, strength) {
     var s = strength || 1;
-    this.core.impulse(mx, mz, 0.11 * s, 0.24);
+    this.core.impulse(mx, mz, 0.11 * s, 0.30);
     if (!this.view) return;
     var n = 22 + ((14 * s) | 0), c = this.core;
     var y = BED_Y + c.depthAt(mx, mz) + 0.03;
@@ -1839,11 +2289,11 @@
     }
   };
 
-  Fluid.prototype.hover = function (mx, mz) { this.core.impulse(mx, mz, 0.015, 0.13); };
+  Fluid.prototype.hover = function (mx, mz) { this.core.impulse(mx, mz, 0.015, 0.28); };
 
   Fluid.prototype.drag = function (mx, mz, dirX, dirZ) {
-    this.core.push(mx, mz, dirX, dirZ, 0.85, 0.24);
-    this.core.impulse(mx - dirX * 0.18, mz - dirZ * 0.18, 0.024, 0.15);
+    this.core.push(mx, mz, dirX, dirZ, 0.85, 0.32);
+    this.core.impulse(mx - dirX * 0.18, mz - dirZ * 0.18, 0.022, 0.30);
     if (!this.view) return;
     var c = this.core, y = BED_Y + c.depthAt(mx, mz) + 0.02;
     for (var i = 0; i < 3; i++) {
@@ -1852,18 +2302,130 @@
     }
   };
 
-  /** Continuous push (accel in m/s^2) used for inlet jets / directed pool circulation. */
+  /** Continuous push (accel in m/s^2) used for inlet jets / directed pool circulation + ripples & bubbles. */
   Fluid.prototype.jet = function (mx, mz, dirX, dirZ, accel, dt, sigma) {
-    this.core.push(mx, mz, dirX, dirZ, accel * dt, sigma || 0.36);
+    this.core.push(mx, mz, dirX, dirZ, accel * dt, sigma || 0.46);
+    var c = this.core;
+    if (c.rand() < dt * 5.0) {
+      c.impulse(mx + dirX * (0.30 + c.rand() * 0.45), mz + dirZ * (0.30 + c.rand() * 0.45), 0.0045, 0.34);
+    }
+    if (this.view && c.rand() < dt * 20.0) {
+      var jAng = Math.atan2(dirZ, dirX) + (c.rand() - 0.5) * 0.45;
+      var jSp = 0.45 + c.rand() * 0.65;
+      var jy = BED_Y + c.depthAt(mx, mz);
+      this.view.spawnDrop(
+        mx + (c.rand() - 0.5) * 0.08,
+        jy + 0.015,
+        mz + (c.rand() - 0.5) * 0.08,
+        Math.cos(jAng) * jSp,
+        0.35 + c.rand() * 0.45,
+        Math.sin(jAng) * jSp,
+        0.016 + c.rand() * 0.016,
+        0
+      );
+    }
   };
 
-  /** Subtle extra surface swirl around submerged/falling inlets during rapid fill. */
+  /** High-power swim counter-current jetstream (+50% boost): conical wave train & bubbles ahead of nozzle. */
+  Fluid.prototype.jetstream = function (mx, mz, dirX, dirZ, dt) {
+    var c = this.core;
+    if (!c.n) return;
+    var timeSec = (this.last || 0) * 0.001;
+    if (c._jetConeCount < 8) {
+      var slot = c._jetCones[c._jetConeCount++];
+      slot.x = mx; slot.z = mz; slot.dx = dirX; slot.dz = dirZ; slot.phase = timeSec;
+    }
+    // Conical mass-conserving recirculation: stronger forward wave cone + flanking return & bubbles
+    var dx = c.dx, W = c.W, H = c.H, pxDir = -dirZ, pzDir = dirX, reach = 3.45;
+    var minX = Math.max(0, Math.floor((mx - 3.6 - c.ox) / dx));
+    var maxX = Math.min(W - 1, Math.ceil((mx + 3.6 - c.ox) / dx));
+    var minZ = Math.max(0, Math.floor((mz - 3.6 - c.oz) / dx));
+    var maxZ = Math.min(H - 1, Math.ceil((mz + 3.6 - c.oz) / dx));
+    var pulse = 0.76 + 0.24 * Math.sin(timeSec * 7.5);
+    for (var j = minZ; j <= maxZ; j++) {
+      var wz = c.oz + (j + 0.5) * dx - mz;
+      for (var i = minX; i <= maxX; i++) {
+        var idx = j * W + i;
+        if (c.solid[idx] || c.d[idx] < 0.06) continue;
+        var wx = c.ox + (i + 0.5) * dx - mx;
+        var s = wx * dirX + wz * dirZ;
+        if (s < -0.05 || s > reach) continue;
+        var u = wx * pxDir + wz * pzDir;
+        var w = 0.24 + Math.max(0, s) * 0.34;
+        var au = Math.abs(u);
+        if (au > w * 2.4) continue;
+        var depthScale = c.d[idx] * dx * dt;
+        if (au <= w * 1.05) {
+          var ramp = Math.min(1, Math.max(0, s / 0.70)) * (1 - s / reach);
+          var lat = Math.exp(-(u * u) / (2 * w * w));
+          var fFwd = 2.20 * ramp * lat * pulse * depthScale;
+          if (dirX > 0) c.fR[idx] += dirX * fFwd; else c.fL[idx] -= dirX * fFwd;
+          if (dirZ > 0) c.fD[idx] += dirZ * fFwd; else c.fU[idx] -= dirZ * fFwd;
+          if (s < 0.75 && au > 0.05) {
+            var inSign = u > 0 ? -1 : 1;
+            var fIn = 1.75 * (1 - s / 0.75) * depthScale;
+            var ix = pxDir * inSign, iz = pzDir * inSign;
+            if (ix > 0) c.fR[idx] += ix * fIn; else c.fL[idx] -= ix * fIn;
+            if (iz > 0) c.fD[idx] += iz * fIn; else c.fU[idx] -= iz * fIn;
+          }
+        } else {
+          var flank = Math.exp(-((au - w * 1.55) * (au - w * 1.55)) / (2 * w * w * 0.35)) * (1 - s / reach);
+          var fRet = 0.92 * flank * depthScale;
+          if (-dirX > 0) c.fR[idx] += -dirX * fRet; else c.fL[idx] -= -dirX * fRet;
+          if (-dirZ > 0) c.fD[idx] += -dirZ * fRet; else c.fU[idx] -= -dirZ * fRet;
+        }
+      }
+    }
+    if (c.rand() < dt * 20.0) {
+      var ws = 0.25 + c.rand() * 1.95;
+      var wLat = (c.rand() - 0.5) * (0.22 + ws * 0.44);
+      c.impulse(mx + dirX * ws + pxDir * wLat, mz + dirZ * ws + pzDir * wLat, 0.010, 0.30);
+    }
+    if (this.view && c.rand() < dt * 38.0) {
+      var bCnt = 1 + ((c.rand() * 2) | 0);
+      var baseSurfY = BED_Y + c.depthAt(mx, mz);
+      for (var bi = 0; bi < bCnt; bi++) {
+        var bs = 0.15 + c.rand() * 1.45;
+        var bLat = (c.rand() - 0.5) * (0.16 + bs * 0.34);
+        var bSp = 0.70 + c.rand() * 1.15;
+        this.view.spawnDrop(
+          mx + dirX * bs + pxDir * bLat,
+          baseSurfY + 0.018,
+          mz + dirZ * bs + pzDir * bLat,
+          dirX * bSp + pxDir * ((c.rand() - 0.5) * 0.35),
+          0.42 + c.rand() * 0.65,
+          dirZ * bSp + pzDir * ((c.rand() - 0.5) * 0.35),
+          0.018 + c.rand() * 0.020,
+          0
+        );
+      }
+    }
+    c.wake();
+  };
+
+  /** Zero-GC sync of underwater pool lights and day/night intensity factor into water shaders. */
+  Fluid.prototype.setLighting = function (lights, dirs, count, nightMix) {
+    if (!this.view) return;
+    var u = this.view.uniforms;
+    var cnt = Math.min(8, count || 0);
+    u.uPoolLightCount.value = cnt;
+    u.uNightMix.value = nightMix || 0;
+    for (var i = 0; i < cnt; i++) {
+      u.uPoolLights.value[i].copy(lights[i]);
+      u.uPoolLightDirs.value[i].copy(dirs[i]);
+    }
+  };
+
+  /** Subtle extra surface swirl & small surface ripples around submerged/falling inlets. */
   Fluid.prototype.sprayInletFill = function (nozX, nozZ, inletY, dirX, dirZ, flowDirX, flowDirZ, waterY, dt) {
     var c = this.core;
     if (waterY >= inletY - 0.04) {
       this.core.push(nozX + dirX * 0.35, nozZ + dirZ * 0.35, flowDirX, flowDirZ, 1.85 * dt, 0.44);
-    } else if (c.rand() < dt * 8.0) {
-      this.core.impulse(nozX + dirX * 0.95, nozZ + dirZ * 0.95, 0.008, 0.16);
+      if (c.rand() < dt * 7.5) {
+        this.core.impulse(nozX + dirX * (0.40 + c.rand() * 0.35), nozZ + dirZ * (0.40 + c.rand() * 0.35), 0.0085, 0.20);
+      }
+    } else if (c.rand() < dt * 11.0) {
+      this.core.impulse(nozX + dirX * (0.75 + c.rand() * 0.35), nozZ + dirZ * (0.75 + c.rand() * 0.35), 0.013, 0.20);
     }
   };
 

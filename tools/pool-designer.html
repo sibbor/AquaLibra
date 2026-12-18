@@ -10,7 +10,7 @@
     rel="stylesheet">
   <link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201a">
   <script src="../assets/js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261218p">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261218q">
 </head>
 
 <body class="bg-canvas text-ink font-sans antialiased">
@@ -510,6 +510,8 @@
           </section>
           <div id="d2-measure-overlay" class="absolute inset-0 z-10 pointer-events-none"></div>
           <div id="d2-select-overlay" class="d2-select-overlay" aria-hidden="true"></div>
+          <button type="button" id="d2-daynight-btn" data-tooltip="Växla till nattläge"
+            aria-label="Växla mellan dag och natt" aria-pressed="false" class="aipool-ripple"></button>
           <div id="d2-rules-overlay" class="hidden absolute bottom-3 right-3 z-20">
             <div id="d2-rules-popover"
               class="aipool-rules-popover absolute bottom-full right-0 mb-2.5 w-80 sm:w-96 max-h-[430px] overflow-y-auto bg-white/95 backdrop-blur-sm border border-slate-300 border-t-4 border-t-[#162e51] rounded p-3 flex flex-col gap-2"
@@ -599,43 +601,44 @@
     <div id="d2-results-wrap" class="hidden">
       <div id="d2-materials-section" data-floating-section data-floating-kicker="Beräkning 1"
         data-floating-title="Uppskattad materialåtgång">
-        <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 pt-2 border-b-2 border-slate-200">Uppskattad materialåtgång</h2>
-      <section class="aqualibra-kpi-grid d2-material-grid mb-6">
-        <div class="aqualibra-kpi-card aqualibra-kpi-card--primary">
-          <span class="aqualibra-kpi-label">Poolblock (25×100 cm)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-cells">0 st block</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-blocks">0 st/skift × 6 skift</div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Installationer</span>
-          <div class="d2-fixtures-list" id="d2-kpi-fixtures"></div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">B-järn (Ø12 mm)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-birons">0 st</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-birons-sub">1 st/cell</div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Skiftesarmering (Ø10 mm)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-wallrods">0 stänger</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-wallrods-sub">2 st/skift • 60 cm överlapp</div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Armeringsnät (+15 %)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-mesh">0 m²</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-mesh-sub">Inkl. 15 % överlapp (platta)</div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Betong: Platta (C30/37 S4)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-slab">0,00 m³</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-slab-sub">12 cm platta (0 mm utstick)</div>
-        </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Betong: Väggar (S5)</span>
-          <div class="aqualibra-kpi-value" id="d2-kpi-wallconcrete">0,00 m³</div>
-          <div class="aqualibra-kpi-desc" id="d2-kpi-wallconcrete-sub">Pumpbetong för väggkärna</div>
-        </div>
-      </section>
+        <h2 class="text-xl font-extrabold mt-8 mb-3 pb-2 pt-2 border-b-2 border-slate-200">Uppskattad materialåtgång
+        </h2>
+        <section class="aqualibra-kpi-grid d2-material-grid mb-6">
+          <div class="aqualibra-kpi-card aqualibra-kpi-card--primary">
+            <span class="aqualibra-kpi-label">Poolblock (25×100 cm)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-cells">0 st block</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-blocks">0 st/skift × 6 skift</div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">Installationer</span>
+            <div class="d2-fixtures-list" id="d2-kpi-fixtures"></div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">B-järn (Ø12 mm)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-birons">0 st</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-birons-sub">1 st/blockfack</div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">Skiftesarmering (Ø10 mm)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-wallrods">0 stänger</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-wallrods-sub">2 st/skift • 60 cm överlapp</div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">Armeringsnät (+15 %)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-mesh">0 m²</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-mesh-sub">Inkl. 15 % överlapp (platta)</div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">Betong: Platta (C30/37 S4)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-slab">0,00 m³</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-slab-sub">12 cm platta (0 mm utstick)</div>
+          </div>
+          <div class="aqualibra-kpi-card">
+            <span class="aqualibra-kpi-label">Betong: Väggar (S5)</span>
+            <div class="aqualibra-kpi-value" id="d2-kpi-wallconcrete">0,00 m³</div>
+            <div class="aqualibra-kpi-desc" id="d2-kpi-wallconcrete-sub">Pumpbetong för väggkärna</div>
+          </div>
+        </section>
       </div>
 
       <!-- KAP- & BOCKLISTA -->
@@ -657,6 +660,7 @@
               <tr>
                 <th class="px-3.5 py-2.5 border-b border-slate-300">Väggsträcka</th>
                 <th class="px-3.5 py-2.5 border-b border-slate-300">Längd</th>
+                <th class="px-3.5 py-2.5 border-b border-slate-300">Antal</th>
                 <th class="px-3.5 py-2.5 border-b border-slate-300">Stål / skift</th>
                 <th class="px-3.5 py-2.5 border-b border-slate-300">Totalt (alla skift)</th>
                 <th class="px-3.5 py-2.5 border-b border-slate-300">Kap- &amp; bockförslag (6 m stång, 60 cm överlapp)
@@ -689,8 +693,7 @@
 
       <!-- BENDING GUIDE & CORNER REINFORCEMENT -->
       <section id="d2-handbook-guide-section" class="bg-white border border-slate-300 p-5 mt-8 shadow-sm"
-        data-floating-section data-floating-kicker="Hantverk"
-        data-floating-title="Armeringsguide i Handbok: Pool">
+        data-floating-section data-floating-kicker="Hantverk" data-floating-title="Armeringsguide i Handbok: Pool">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-slate-200">
           <div>
             <span class="font-mono text-xs font-bold uppercase tracking-wider text-[#0f62fe]">Hantverk &amp;
@@ -713,7 +716,8 @@
               <p class="text-xs text-slate-600 mt-1">125 mm från kant, najning i nät, liggande stöd-järn och åtgärd
                 av felgjutna järn.</p>
             </div>
-            <span class="font-mono text-sm font-bold text-[#0f62fe] shrink-0 group-hover:translate-x-0.5 transition-transform">→</span>
+            <span
+              class="font-mono text-sm font-bold text-[#0f62fe] shrink-0 group-hover:translate-x-0.5 transition-transform">→</span>
           </a>
           <a href="../handbooks/pool.html#step-03"
             class="group flex items-center justify-between gap-4 p-4 border border-slate-300 bg-slate-50 hover:border-[#0f62fe] hover:bg-white transition-colors">
@@ -725,7 +729,8 @@
               <p class="text-xs text-slate-600 mt-1">600 mm hörnben, innerhörnsförankring samt 600 mm skarv med 1 m
                 förskjutning.</p>
             </div>
-            <span class="font-mono text-sm font-bold text-[#0f62fe] shrink-0 group-hover:translate-x-0.5 transition-transform">→</span>
+            <span
+              class="font-mono text-sm font-bold text-[#0f62fe] shrink-0 group-hover:translate-x-0.5 transition-transform">→</span>
           </a>
         </div>
       </section>
@@ -745,8 +750,8 @@
   <script src="../assets/js/search-index.js"></script>
   <script src="../assets/js/nav.js?v=20261218p"></script>
   <script src="../assets/js/handbook.js?v=20261218n"></script>
-  <script src="../assets/js/fluid-sim.js?v=20261218w"></script>
-  <script src="../assets/js/pool-designer.js?v=20261218w"></script>
+  <script src="../assets/js/fluid-sim.js?v=20261218aw"></script>
+  <script src="../assets/js/pool-designer.js?v=20261218aw"></script>
 </body>
 
 </html>
