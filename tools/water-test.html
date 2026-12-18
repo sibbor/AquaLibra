@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AquaLibra | Vattensimulering — Testsida</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400..800;1,400..800&family=IBM+Plex+Mono:wght@400;500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201a">
+  <script src="../assets/js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261218k">
+  <style>
+    .wt-telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.625rem;
+    }
+    @media (max-width: 900px) {
+      .wt-telemetry-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .wt-telemetry-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-canvas text-ink font-sans antialiased">
+
+  <div id="d2-tooltip" class="aipool-tooltip" role="status" aria-live="polite"></div>
+  <div id="d2-toast" class="aipool-toast" role="status" aria-live="polite"></div>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+    <section class="aipool-hero-box p-5 sm:p-6 mb-5">
+      <div class="aipool-page-kicker">
+        Utveckling · Fysik- &amp; shadertest
+      </div>
+      <h1 class="aipool-page-title">Vattensimulering — Testsida</h1>
+      <p class="max-w-3xl text-sm sm:text-base">
+        Separat testmiljö som använder exakt samma WebGL-motor och GPU-shaders som <strong>Poolbyggaren</strong>.
+        Växla fritt mellan hel pool, smala/breda öppningar, hel väggsida och utflöde i flera riktningar samtidigt.
+      </p>
+      <div class="flex flex-wrap gap-2.5 mt-4">
+        <a href="pool-designer.html"
+          class="aipool-ripple inline-flex items-center px-4 py-2 bg-[#0f62fe] text-white font-bold text-sm rounded hover:bg-[#0353e9] transition-colors">
+          ← Öppna Poolbyggaren
+        </a>
+      </div>
+    </section>
+
+    <!-- TEST SCENARIOS -->
+    <section class="bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-4 mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <span class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0f62fe]">Testscenarier</span>
+          <h2 class="text-base font-extrabold text-[#162e51]">Välj pool &amp; öppning</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center gap-1 pr-2 mr-1 border-r border-slate-300" role="group" aria-label="Verktyg">
+            <button type="button" data-wt-tool="block"
+              class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Bygg block</button>
+            <button type="button" data-wt-tool="erase"
+              class="px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded">Radera</button>
+          </div>
+          <label class="text-xs font-bold text-slate-700" for="wt-depth">Pooldjup:</label>
+          <select id="wt-depth" class="px-2 py-1 text-xs font-semibold border border-slate-300 rounded bg-white">
+            <option value="1.0">1,0 m (4 skift)</option>
+            <option value="1.5" selected>1,5 m (6 skift)</option>
+            <option value="1.75">1,75 m (7 skift)</option>
+          </select>
+          <button type="button" data-wt-cam="3d"
+            class="px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded">Perspektiv</button>
+          <button type="button" data-wt-cam="top"
+            class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Topp</button>
+          <button type="button" data-wt-cam="side"
+            class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100">Sida</button>
+          <button type="button" id="wt-splash-btn"
+            class="px-3 py-1 text-xs font-bold bg-[#0f62fe] text-white rounded hover:bg-[#0353e9]">Plaska i mitten</button>
+        </div>
+      </div>
+
+      <!-- RAD 1: VAL AV POOLSTORLEK INKL. DELADE POOLER -->
+      <div class="flex flex-wrap items-center gap-2 mb-2.5">
+        <span class="text-xs font-bold text-slate-600 mr-1">Poolstorlek:</span>
+        <button type="button" id="wt-small-2x4"
+          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten (2×4 m)</button>
+        <button type="button" id="wt-closed-3x6"
+          class="px-3 py-1.5 text-xs font-bold bg-[#162e51] text-white rounded hover:bg-[#0f62fe]">Standard (3×6 m)</button>
+        <button type="button" id="wt-large-4x8"
+          class="px-3 py-1.5 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Stor (4×8 m)</button>
+        <button type="button" id="wt-divided-pool"
+          class="px-3 py-1.5 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Delad pool (mellanvägg, 2 slutna)</button>
+      </div>
+
+      <!-- RAD 2: ÖPPNINGAR / HÅL -->
+      <div class="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-200">
+        <span class="text-xs font-bold text-slate-600 mr-1">Öppningar / Hål:</span>
+        <button type="button" id="wt-small-hole"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Liten (1 m)</button>
+        <button type="button" id="wt-wide-hole"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Bred (3 m)</button>
+        <button type="button" id="wt-full-wall"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">Hel väggsida</button>
+        <button type="button" id="wt-merge-two"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2 hål (smälter samman)</button>
+        <button type="button" id="wt-multi-2"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">2 riktningar (Syd + Öst)</button>
+        <button type="button" id="wt-multi-3"
+          class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100">3 riktningar</button>
+        <button type="button" id="wt-open-div"
+          class="px-2.5 py-1 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Öppna mellanvägg</button>
+      </div>
+    </section>
+
+    <!-- RAD 3: LIVE TELEMETRI (1x6 GRID) -->
+    <section class="wt-telemetry-grid mb-4">
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Vattendjup</div>
+        <div class="font-mono text-lg font-extrabold text-[#162e51]" id="wt-tel-y">0,00 m</div>
+      </div>
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Poolyta</div>
+        <div class="font-mono text-lg font-extrabold text-[#162e51]" id="wt-tel-area">0,0 m²</div>
+      </div>
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Aktiva öppningar</div>
+        <div class="font-mono text-lg font-extrabold text-[#162e51]" id="wt-tel-holes">0 st</div>
+      </div>
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Total öppningsbredd</div>
+        <div class="font-mono text-lg font-extrabold text-[#162e51]" id="wt-tel-width">0,00 m</div>
+      </div>
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Utflöde Q</div>
+        <div class="font-mono text-lg font-extrabold text-[#0f62fe]" id="wt-tel-q">0,00</div>
+      </div>
+      <div class="bg-white border border-slate-300 p-3">
+        <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Status</div>
+        <div class="font-mono text-sm font-extrabold text-emerald-700 mt-1" id="wt-tel-status">Hel pool</div>
+      </div>
+    </section>
+
+    <!-- 3D VIEWPORT (SHARED WITH POOL-DESIGNER.JS) -->
+    <section id="d2-workspace" class="bg-white border border-slate-300 p-3">
+      <div id="d2-webgl-container"
+        class="relative w-full h-[540px] sm:h-[620px] bg-[#f8fafc] border border-slate-200 overflow-hidden select-none">
+        <div id="d2-measure-overlay" class="absolute inset-0 pointer-events-none"></div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">
+        Tips: Klicka eller dra på vattenytan för vågor/plask, eller använd musens högerknapp / Alt+drag för att rotera och zooma kameran. På touch: 1 finger = flytta kameran, 2 fingrar pinch/rotera = zooma &amp; rotera, tryck = använd valt verktyg.
+      </p>
+    </section>
+
+    <!-- HIDDEN COMPATIBILITY ELEMENTS REQUIRED BY POOL-DESIGNER.JS -->
+    <div class="hidden" aria-hidden="true">
+      <div id="d2-app-bar"></div>
+      <div id="d2-dimensions-bar"></div>
+      <div id="d2-results-wrap"></div>
+      <div id="d2-autosave-bar"></div>
+      <span id="d2-active-pool-badge"><span id="d2-active-pool-dot"></span><span id="d2-active-pool-name"></span><span id="d2-save-warn-icon"></span></span>
+      <input id="d2-save-name" type="text">
+      <button type="button" id="d2-save-pool-btn"></button>
+      <button type="button" id="d2-new-pool-btn"></button>
+      <button type="button" id="d2-open-load-modal-btn"></button>
+      <button type="button" id="d2-start-load-btn"></button>
+      <button type="button" id="d2-delete-selected"></button>
+      <button type="button" id="d2-clear-selected"></button>
+      <button type="button" id="d2-finish-pipe"></button>
+      <select id="d2-height"><option value="1.5" selected>1,5</option></select>
+      <input id="d2-toggle-rebar" type="checkbox">
+      <input id="d2-toggle-birons" type="checkbox">
+      <input id="d2-toggle-components" type="checkbox" checked>
+      <input id="d2-toggle-techroom" type="checkbox" checked>
+      <input id="d2-toggle-measures" type="checkbox" checked>
+      <input id="d2-toggle-water" type="checkbox" checked>
+      <button type="button" id="d2-custom-toggle"></button>
+      <div id="d2-custom-modal"></div>
+      <button type="button" id="d2-side-rotate"></button>
+      <input id="d2-custom-len" type="number" value="6">
+      <input id="d2-custom-wid" type="number" value="3">
+      <button type="button" id="d2-custom-apply"></button>
+      <button type="button" id="d2-custom-cancel"></button>
+      <div id="d2-inspector"></div>
+      <span id="d2-insp-title"></span>
+      <button type="button" id="d2-insp-details-btn"></button>
+      <div id="d2-load-modal"></div>
+      <button type="button" id="d2-load-modal-close"></button>
+      <div id="d2-saved-list"></div>
+      <div id="d2-bend-modal-sub"></div>
+      <div id="d2-bend-modal-title"></div>
+      <div id="d2-bend-modal-desc"></div>
+      <div id="d2-kpi-cells"></div>
+      <div id="d2-kpi-blocks"></div>
+      <div id="d2-kpi-birons"></div>
+      <div id="d2-kpi-birons-sub"></div>
+      <div id="d2-kpi-wallrods"></div>
+      <div id="d2-kpi-wallrods-sub"></div>
+      <div id="d2-kpi-slab"></div>
+      <div id="d2-kpi-slab-sub"></div>
+      <div id="d2-kpi-wallconcrete"></div>
+      <div id="d2-kpi-wallconcrete-sub"></div>
+      <div id="d2-kpi-mesh"></div>
+      <div id="d2-kpi-mesh-sub"></div>
+    </div>
+  </main>
+
+  <script>window.AIPOOL_DISABLE_AUTOLOAD = true;</script>
+  <script src="../assets/js/cookies.js?v=20261218h"></script>
+  <script src="../assets/js/nav.js?v=20261218n"></script>
+  <script src="../assets/js/component-rules.js"></script>
+  <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="../assets/js/fluid-sim.js?v=20261218j"></script>
+  <script src="../assets/js/pool-designer.js?v=20261218n"></script>
+  <script>
+    (function () {
+      function getDepth() {
+        var el = document.getElementById('wt-depth');
+        return el ? (Number(el.value) || 1.5) : 1.5;
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        setTimeout(function () {
+          if (window.AIPoolWaterTest) {
+            window.AIPoolWaterTest.loadPool(6, 3, getDepth());
+            window.AIPoolWaterTest.setTool('erase');
+          }
+        }, 60);
+
+        var toolBtns = document.querySelectorAll('[data-wt-tool]');
+        for (var ti = 0; ti < toolBtns.length; ti++) {
+          toolBtns[ti].addEventListener('click', function () {
+            var nextTool = this.getAttribute('data-wt-tool');
+            if (window.AIPoolWaterTest && window.AIPoolWaterTest.setTool) {
+              window.AIPoolWaterTest.setTool(nextTool);
+            }
+            for (var tj = 0; tj < toolBtns.length; tj++) {
+              var active = toolBtns[tj] === this;
+              var isErase = toolBtns[tj].getAttribute('data-wt-tool') === 'erase';
+              toolBtns[tj].className = active
+                ? (isErase
+                  ? 'px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded'
+                  : 'px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded')
+                : 'px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100';
+            }
+          });
+        }
+
+        document.getElementById('wt-closed-3x6').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth());
+        });
+        document.getElementById('wt-small-hole').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [{ side: 'south', widthCells: 4, offsetCells: 0 }]);
+        });
+        document.getElementById('wt-wide-hole').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [{ side: 'south', widthCells: 12, offsetCells: 0 }]);
+        });
+        document.getElementById('wt-full-wall').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [{ side: 'south', widthCells: 'all', offsetCells: 0 }]);
+        });
+        document.getElementById('wt-merge-two').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [
+            { side: 'south', widthCells: 4, offsetCells: -5 },
+            { side: 'south', widthCells: 4, offsetCells: 5 }
+          ]);
+        });
+        document.getElementById('wt-multi-2').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [
+            { side: 'south', widthCells: 4, offsetCells: 0 },
+            { side: 'east', widthCells: 4, offsetCells: 0 }
+          ]);
+        });
+        document.getElementById('wt-multi-3').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(6, 3, getDepth(), [
+            { side: 'south', widthCells: 4, offsetCells: 0 },
+            { side: 'east', widthCells: 4, offsetCells: 0 },
+            { side: 'west', widthCells: 4, offsetCells: 0 }
+          ]);
+        });
+        document.getElementById('wt-large-4x8').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(8, 4, getDepth());
+        });
+        document.getElementById('wt-small-2x4').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadPool(4, 2, getDepth());
+        });
+        document.getElementById('wt-divided-pool').addEventListener('click', function () {
+          window.AIPoolWaterTest.loadDividedPool(6, 3, getDepth());
+        });
+        document.getElementById('wt-open-div').addEventListener('click', function () {
+          window.AIPoolWaterTest.openDivider(4);
+        });
+
+        var camBtns = document.querySelectorAll('[data-wt-cam]');
+        for (var ci = 0; ci < camBtns.length; ci++) {
+          camBtns[ci].addEventListener('click', function () {
+            var mode = this.getAttribute('data-wt-cam');
+            window.AIPoolWaterTest.setCamera(mode);
+            for (var cj = 0; cj < camBtns.length; cj++) {
+              var active = camBtns[cj] === this;
+              camBtns[cj].className = active
+                ? 'px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded'
+                : 'px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100';
+            }
+          });
+        }
+
+        document.getElementById('wt-splash-btn').addEventListener('click', function () {
+          window.AIPoolWaterTest.splash();
+        });
+
+        function updateTelemetry() {
+          if (window.AIPoolWaterTest) {
+            var t = window.AIPoolWaterTest.getTelemetry();
+            document.getElementById('wt-tel-y').textContent = t.waterY.toFixed(2).replace('.', ',') + ' m';
+            document.getElementById('wt-tel-area').textContent = t.areaM2.toFixed(1).replace('.', ',') + ' m²';
+            document.getElementById('wt-tel-holes').textContent = t.activeBreaches + ' st';
+            document.getElementById('wt-tel-width').textContent = t.breachWidth.toFixed(2).replace('.', ',') + ' m';
+            document.getElementById('wt-tel-q').textContent = t.qOut.toFixed(2).replace('.', ',');
+            var stEl = document.getElementById('wt-tel-status');
+            if (t.draining) {
+              stEl.textContent = 'Rinner ut…';
+              stEl.className = 'font-mono text-sm font-extrabold text-amber-700 mt-1';
+            } else if (t.puddlesActive > 0) {
+              stEl.textContent = 'Pöl tunnas ut…';
+              stEl.className = 'font-mono text-sm font-extrabold text-sky-700 mt-1';
+            } else if (t.waterY > 0.05) {
+              stEl.textContent = 'Hel pool';
+              stEl.className = 'font-mono text-sm font-extrabold text-emerald-700 mt-1';
+            } else {
+              stEl.textContent = 'Tömd';
+              stEl.className = 'font-mono text-sm font-extrabold text-slate-500 mt-1';
+            }
+          }
+          requestAnimationFrame(updateTelemetry);
+        }
+        requestAnimationFrame(updateTelemetry);
+      });
+    })();
+  </script>
+</body>
+
+</html>

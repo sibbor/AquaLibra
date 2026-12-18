@@ -42,6 +42,7 @@ a {
   background-color: rgba(22, 46, 81, 0.86) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.28);
 }
 
 #aipool-topnav button.aipool-dropdown-trigger,
@@ -56,7 +57,53 @@ a {
 }
 
 #aipool-topnav button#aipool-nav-toggle {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  color: #ffffff;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+#aipool-topnav button#aipool-nav-toggle svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  #aipool-topnav button#aipool-nav-toggle,
+  #aipool-mobile-menu {
+    display: none !important;
+  }
+}
+
+#aipool-mobile-menu {
+  max-height: calc(100vh - 60px);
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.42);
+}
+
+#aipool-mobile-menu.is-searching #aipool-mobile-nav-items {
+  display: none !important;
+}
+
+#aipool-mobile-menu.is-searching #aipool-mobile-search-wrap {
+  padding-top: 0 !important;
+}
+
+#aipool-mobile-menu.is-searching #aipool-mobile-search-clear {
+  display: inline-flex !important;
+}
+
+#aipool-global-results-mobile {
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
 }
 
 #aipool-topnav a.aipool-nav-active,
@@ -108,6 +155,7 @@ a {
 }
 
 #aipool-topnav a.aipool-nav-active--knowledge #aipool-kc-bar,
+#aipool-topnav a.aipool-nav-active--knowledge #aipool-kc-bar-mobile,
 #aipool-topnav button.aipool-nav-active--knowledge #aipool-kc-bar {
   background-color: #ffffff !important;
 }
@@ -304,24 +352,28 @@ body.aipool-handbook .index-header {
   color: #0b0c0c;
 }
 
-body.aipool-handbook .aipool-module-link {
+body.aipool-handbook .aipool-module-link,
+.aipool-hero-box .aipool-module-link {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-left: 4px solid #4589ff;
   color: #f8fafc;
 }
 
-body.aipool-handbook .aipool-module-link:hover {
+body.aipool-handbook .aipool-module-link:hover,
+.aipool-hero-box .aipool-module-link:hover {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(120, 169, 255, 0.55);
   border-left-color: #78a9ff;
 }
 
-body.aipool-handbook .aipool-module-kicker {
+body.aipool-handbook .aipool-module-kicker,
+.aipool-hero-box .aipool-module-kicker {
   color: #78a9ff;
 }
 
-body.aipool-handbook .aipool-module-title {
+body.aipool-handbook .aipool-module-title,
+.aipool-hero-box .aipool-module-title {
   color: #ffffff;
 }
 
@@ -378,15 +430,6 @@ body.aipool-handbook .aipool-module-title {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
-}
-
-@media (min-width: 1024px) {
-  .aipool-dropdown:hover .aipool-dropdown-panel,
-  .aipool-dropdown:focus-within .aipool-dropdown-panel {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-  }
 }
 
 /* ---------- 3D WebGL & Tooltip ---------- */
@@ -905,6 +948,27 @@ body.aipool-handbook header.masthead {
   color: #ffffff;
 }
 
+/* Responsive Close Button for Modals & Lightboxes (Desktop: "Stäng X", Mobile: large "X") */
+.aipool-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+@media (max-width: 639px) {
+  .aipool-close-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem !important;
+    font-size: 1.1rem !important;
+    line-height: 1 !important;
+  }
+  .aipool-close-btn .aipool-close-label {
+    display: none !important;
+  }
+}
+
 /* Top-right Handbook Knowledge Check Progress Pill */
 .aqualibra-header-top-row {
   display: flex;
@@ -1271,13 +1335,19 @@ body.aipool-handbook .btn:hover {
 /* Animated Fullscreen Illustration Lightbox */
 .aqualibra-lightbox {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   z-index: 3000;
   background: rgba(11, 12, 12, 0.82);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 1rem;
   opacity: 0;
   pointer-events: none;
   transition: opacity 220ms ease;
@@ -1291,6 +1361,11 @@ body.aipool-handbook .btn:hover {
 .aqualibra-lightbox-card {
   width: 100%;
   max-width: 1200px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
   background: #ffffff;
   border: 2px solid #0b0c0c;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
@@ -1311,14 +1386,61 @@ body.aipool-handbook .btn:hover {
   padding: 0.75rem 1rem;
   background: #f1f5f9;
   border-bottom: 1px solid #cbd5e1;
+  flex-shrink: 0;
 }
 
 .aqualibra-lightbox-stage {
-  padding: 1.25rem;
+  padding: 1rem;
   background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+#d2-webgl-container {
+  min-height: 280px;
+}
+
+@media (min-width: 640px) {
+  #d2-webgl-container {
+    min-height: 420px;
+  }
+}
+
+@media (min-width: 1024px) {
+  #d2-webgl-container {
+    min-height: 520px;
+  }
+}
+
+#d2-bend-modal:not(.hidden) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0.75rem;
+}
+
+#d2-bend-modal > div {
+  width: 100%;
+  max-width: min(1024px, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  box-sizing: border-box;
+  margin: auto;
+}
+
+@media (max-width: 639px) {
+  #d2-bend-modal > div {
+    padding: 1rem !important;
+  }
+  #d2-bend-modal .flex.items-center.gap-2 {
+    flex-wrap: wrap;
+  }
 }
 
 /* ---------- Modern Surface Hierarchy, Readability & Accessibility ---------- */
@@ -1355,4 +1477,138 @@ body.aipool-handbook p {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- Poolbyggaren Unified Component Frame & Marquee ---------- */
+.d2-designer-shell {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-top: 4px solid #162e51;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.d2-header-band {
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 0.75rem 1rem;
+}
+
+.d2-title-input {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 2px solid #0f62fe;
+  background: transparent;
+  border-radius: 0;
+  line-height: 1.25;
+  min-width: 240px;
+  max-width: 360px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #162e51;
+  outline: none;
+}
+
+.d2-title-input:focus {
+  border-bottom-color: #162e51;
+}
+
+.d2-title-input::placeholder {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.d2-title-text {
+  line-height: 1.25;
+}
+
+.d2-toolbar-band {
+  border-bottom: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+
+.d2-toolbar-aside {
+  padding: 0.75rem;
+  border-top: 1px solid #cbd5e1;
+}
+
+@media (min-width: 1280px) {
+  .d2-toolbar-aside {
+    border-top: 0;
+    border-left: 1px solid #cbd5e1;
+  }
+}
+
+.d2-select-overlay {
+  position: absolute;
+  pointer-events: none;
+  border: 1.5px dashed #0f62fe;
+  background: rgba(15, 98, 254, 0.14);
+  z-index: 25;
+  display: none;
+}
+
+.d2-pool-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-shrink: 0;
+}
+
+.d2-pool-action-btn {
+  padding: 0.45rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.d2-pool-action-btn--delete:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.d2-pool-action-btn--edit:hover {
+  color: #0f62fe;
+  background: rgba(15, 98, 254, 0.08);
+}
+
+/* ---------- Material Consumption KPI Refinements ---------- */
+.d2-material-grid .aqualibra-kpi-card {
+  border-top: 2px solid #e2e8f0;
+  border-bottom: 2px solid #cbd5e1;
+  padding: 1rem 1.15rem;
+}
+
+.d2-material-grid .aqualibra-kpi-card--primary {
+  border-top-color: #162e51;
+  border-bottom-color: #0f62fe;
+}
+
+.d2-fixtures-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.d2-fixture-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: #334155;
+  line-height: 1.3;
+}
+
+.d2-fixture-chip.is-zero {
+  opacity: 0.48;
+}
+
+.d2-fixture-count {
+  font-family: var(--ai-mono);
+  font-weight: 700;
+  color: #162e51;
 }

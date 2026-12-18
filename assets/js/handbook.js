@@ -23,13 +23,15 @@
   }
 
   function initFloatingModuleBox() {
-    var sections = Array.prototype.slice.call(document.querySelectorAll('section[id^="steg-"], section[id^="modul-"]'));
+    var sections = Array.prototype.slice.call(
+      document.querySelectorAll('section[id^="steg-"], section[id^="modul-"], [data-floating-section]')
+    );
     if (sections.length === 0) return;
 
     var box = document.createElement('aside');
     box.id = 'aqualibra-floating-module';
     box.className = 'aqualibra-floating-module';
-    box.setAttribute('aria-label', 'Aktivt steg');
+    box.setAttribute('aria-label', 'Aktivt avsnitt');
     box.innerHTML =
       '<div class="aqualibra-floating-kicker" id="aqualibra-fm-kicker">Steg 1</div>' +
       '<div class="aqualibra-floating-title" id="aqualibra-fm-title"></div>' +
@@ -61,17 +63,23 @@
       }
       box.classList.add('is-visible');
 
-      var activeIdx = 0;
+      var activeIdx = -1;
       for (var i = 0; i < sections.length; i++) {
+        if (sections[i].offsetParent === null) continue;
         var rect = sections[i].getBoundingClientRect();
-        if (rect.top <= 180) activeIdx = i;
+        if (activeIdx === -1 || rect.top <= 180) activeIdx = i;
+      }
+      if (activeIdx === -1) {
+        box.classList.remove('is-visible');
+        return;
       }
 
       var sec = sections[activeIdx];
       var num = activeIdx + 1;
       var h2 = sec.querySelector('h2');
-      var titleText = h2 ? h2.textContent.trim() : ('Steg ' + num);
-      document.getElementById('aqualibra-fm-kicker').textContent = 'Steg ' + num;
+      var kickerText = sec.getAttribute('data-floating-kicker') || ('Steg ' + num);
+      var titleText = sec.getAttribute('data-floating-title') || (h2 ? h2.textContent.trim() : ('Steg ' + num));
+      document.getElementById('aqualibra-fm-kicker').textContent = kickerText;
       document.getElementById('aqualibra-fm-title').textContent = titleText;
     }
 
@@ -89,7 +97,7 @@
       '<div class="aqualibra-lightbox-card">' +
         '<div class="aqualibra-lightbox-head">' +
           '<span id="aqualibra-lb-title" class="font-bold text-sm text-[#162e51]">Illustration</span>' +
-          '<button type="button" id="aqualibra-lb-close" class="px-3 py-1 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100">Stäng (Esc) ✕</button>' +
+          '<button type="button" id="aqualibra-lb-close" aria-label="Stäng" class="aipool-close-btn px-3 py-1.5 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100"><span class="aipool-close-label">Stäng</span> <span aria-hidden="true">✕</span></button>' +
         '</div>' +
         '<div id="aqualibra-lb-stage" class="aqualibra-lightbox-stage"></div>' +
       '</div>';
@@ -111,8 +119,9 @@
       clone.removeAttribute('width');
       clone.removeAttribute('height');
       clone.style.width = '100%';
-      clone.style.height = '100%';
-      clone.style.maxHeight = '76vh';
+      clone.style.height = 'auto';
+      clone.style.maxWidth = '100%';
+      clone.style.maxHeight = '72vh';
       stage.appendChild(clone);
       titleEl.textContent = title || 'Teknisk illustration';
       overlay.classList.add('is-open');

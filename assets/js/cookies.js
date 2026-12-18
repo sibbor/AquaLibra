@@ -490,6 +490,27 @@
     return list;
   }
 
+  function renameNamedPool(oldName, newName) {
+    var cleanNew = String(newName || '').trim();
+    if (!cleanNew) return { ok: false, reason: 'empty' };
+    var list = getSavedPools();
+    var target = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name === cleanNew && list[i].name !== oldName) {
+        return { ok: false, reason: 'duplicate' };
+      }
+      if (list[i].name === oldName) {
+        target = list[i];
+      }
+    }
+    if (!target) return { ok: false, reason: 'not_found' };
+    target.name = cleanNew;
+    if (target.data && typeof target.data === 'object') target.data.n = cleanNew;
+    target.updatedAt = Date.now();
+    writeLocalJSON(KEYS.SAVED_POOLS, list);
+    return { ok: true, name: cleanNew };
+  }
+
   global.AIPoolCookies = {
     KEYS: KEYS,
     cookiesAvailable: cookiesAvailable,
@@ -523,6 +544,7 @@
     saveDesigner2D: saveDesigner2D,
     getSavedPools: getSavedPools,
     saveNamedPool: saveNamedPool,
-    deleteNamedPool: deleteNamedPool
+    deleteNamedPool: deleteNamedPool,
+    renameNamedPool: renameNamedPool
   };
 })(window);

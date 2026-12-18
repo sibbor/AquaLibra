@@ -1401,7 +1401,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261218a">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261218m">
 </head>
 
 <body class="aipool-handbook">
@@ -1499,16 +1499,21 @@
                 <li><strong>B-järn (Ø12 mm):</strong> L-bockade järn med <strong>800 mm vertikalt uppstick</strong> och
                   <strong>600 mm liggande fot</strong> i plattan (bockningsradie <strong>R64 mm</strong>). Placeras
                   exakt <strong>125 mm</strong> in från gjutformens/plattans ytterkant med <strong>c/c 250 mm</strong>
-                  runt hela omkretsen så att de prickar mitten av varje cell/hålrum i Thermoblocken. Najas fast direkt i
-                  armeringsnätet.
+                  runt hela omkretsen (<strong>1 st/cell</strong> vid 1,50 m djup, <strong>2 st/cell</strong> över
+                  1,50 m) så att de prickar mitten av varje cell i Thermoblocken. Kontrollera diagonalmåtten
+                  (kryssmätning) så att linjerna stämmer och naja fast foten direkt i armeringsnätet.
+                </li>
+                <li><strong>Stöd-järn &amp; korrigering:</strong> Naja ett liggande stöd-järn mellan de stående
+                  B-järnen innan gjutning så att de inte faller omkull. Skulle ett B-järn ändå hamna fel efter
+                  gjutning kan det kapas jämns med plattan, varefter nytt hål borras och nytt järn fästs med
+                  <strong>kemankare</strong>.
                 </li>
               </ul>
 
               <div class="inset inset--warning" style="margin-top: var(--space-md);">
                 <strong>Kritisk kontroll före gjutning av platta</strong>
-                <span>Plattan ska <strong>inte</strong> vara 10 cm större än poolens yttermått. Blockens utsida ska stå
-                  exakt i liv med plattans kant (0 mm utstick), vilket sätter B-järnen på exakt 125 mm från
-                  ytterkant.</span>
+                <span>Kontrollera gjutformens placering gentemot ritningen och kryssmät b-järnens placering samt
+                  CC-mått.</span>
               </div>
             </div>
 
@@ -1536,34 +1541,48 @@
                     <!-- Formwork batten left -->
                     <rect x="70" y="218" width="24" height="92" fill="var(--surface-container-high)"
                       stroke="var(--on-surface)" stroke-width="2" />
-                    <text x="26" y="210" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--on-surface)">Gjutform ≥120 mm</text>
+                    <text x="64" y="198" text-anchor="end" font-family="Public Sans, sans-serif" font-size="11.5"
+                      font-weight="700" fill="var(--on-surface)">Gjutform</text>
+                    <text x="64" y="212" text-anchor="end" font-family="Public Sans, sans-serif" font-size="11.5"
+                      font-weight="700" fill="var(--on-surface)">≥120 mm</text>
                     <!-- Betongplatta -->
                     <rect x="94" y="220" width="500" height="90" fill="var(--svg-concrete)" stroke="var(--on-surface)"
                       stroke-width="2" />
-                    <text x="330" y="295" font-family="Public Sans, sans-serif" font-size="14" font-weight="700"
+                    <text x="330" y="298" font-family="Public Sans, sans-serif" font-size="14" font-weight="700"
                       fill="var(--on-surface)">Betongplatta C30/37 S4 (minst 120 mm)</text>
                     <!-- Thermoblock (streckad placering i liv) -->
                     <rect x="94" y="95" width="160" height="125" fill="var(--svg-foam)" stroke="var(--tertiary)"
                       stroke-width="2.5" stroke-dasharray="7 4" />
-                    <text x="104" y="120" font-family="Public Sans, sans-serif" font-size="13" font-weight="700"
+                    <text x="264" y="122" font-family="Public Sans, sans-serif" font-size="13" font-weight="700"
                       fill="var(--tertiary)">Thermoblock 250 mm</text>
-                    <text x="104" y="138" font-family="Public Sans, sans-serif" font-size="12"
+                    <text x="264" y="140" font-family="Public Sans, sans-serif" font-size="12"
                       fill="var(--on-surface-variant)">(i liv = 0 mm utstick)</text>
                     <!-- Rebar mesh + spacers -->
                     <line x1="115" y1="268" x2="580" y2="268" stroke="var(--on-surface)" stroke-width="3" />
                     <rect x="200" y="268" width="14" height="42" fill="var(--on-surface-variant)" />
                     <rect x="440" y="268" width="14" height="42" fill="var(--on-surface-variant)" />
-                    <text x="305" y="258" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--on-surface)">Armeringsnät på distans (≥3 rutor överlapp)</text>
+                    <text x="580" y="258" text-anchor="end" font-family="Public Sans, sans-serif" font-size="12"
+                      font-weight="700" fill="var(--on-surface)">Armeringsnät på distans (≥3 rutor överlapp)</text>
                     <!-- B-iron L-bent Ø12 -->
-                    <path d="M 174 42 L 174 246 Q 174 266 194 266 L 410 266" fill="none" stroke="var(--svg-rebar)"
+                    <path d="M 174 30 L 174 246 Q 174 266 194 266 L 410 266" fill="none" stroke="var(--svg-rebar)"
                       stroke-width="6" stroke-linecap="round" />
-                    <text x="190" y="65" font-family="Public Sans, sans-serif" font-size="14" font-weight="800"
+                    <!-- Horizontal bracing rebar + tie marks -->
+                    <circle cx="174" cy="84" r="5" fill="var(--tertiary)" stroke="var(--on-surface)" stroke-width="1.5" />
+                    <line x1="166" y1="78" x2="182" y2="90" stroke="var(--on-surface)" stroke-width="2" />
+                    <text x="190" y="88" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
+                      fill="var(--tertiary)">Liggande stöd-järn najas mellan B-järn</text>
+                    <!-- Tie-wire marks connecting foot to mesh -->
+                    <line x1="224" y1="259" x2="236" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <line x1="236" y1="259" x2="224" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <line x1="304" y1="259" x2="316" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <line x1="316" y1="259" x2="304" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <line x1="378" y1="259" x2="390" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <line x1="390" y1="259" x2="378" y2="275" stroke="var(--on-surface)" stroke-width="2" />
+                    <text x="190" y="46" font-family="Public Sans, sans-serif" font-size="14" font-weight="800"
                       fill="var(--svg-rebar)">B-järn Ø12 mm</text>
-                    <text x="190" y="83" font-family="Public Sans, sans-serif" font-size="13" font-weight="700"
+                    <text x="190" y="64" font-family="Public Sans, sans-serif" font-size="13" font-weight="700"
                       fill="var(--svg-rebar)">800 mm uppstick • c/c 250 mm</text>
-                    <text x="275" y="284" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
+                    <text x="188" y="238" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
                       fill="var(--svg-rebar)">600 mm fot (R64 mm) najas i nät</text>
                     <!-- Dimension line 125 mm -->
                     <line x1="94" y1="186" x2="174" y2="186" stroke="var(--on-surface)" stroke-width="2" />
@@ -1660,12 +1679,16 @@
                   och obehindrat betongflöde.</li>
                 <li><strong>Liggande armering:</strong> Lägg <strong>2 st Ø10 mm</strong> armeringsjärn i bredd i varje
                   blockvarv/skift runtom hela poolen.</li>
-                <li><strong>Hörnlösning:</strong> Inga separata hörnbockar används! Bocka de två liggande 6-metersjärnen
-                  runt hörnet så att det <strong>innersta järnet går runt hörnet och blir ytterst</strong>, medan det
-                  <strong>yttersta järnet korsar och blir innerst</strong>.
+                <li><strong>Hörnlösning (minst 600 mm skänkel):</strong> Inga separata hörnbockar används! Bocka de två
+                  liggande 6-metersjärnen runt hörnet (minst <strong>600 mm</strong> in på anslutande vägg) så att det
+                  <strong>innersta järnet går runt hörnet och blir ytterst</strong>, medan det
+                  <strong>yttersta järnet korsar och blir innerst</strong>. Vid innerhörn (L-form eller nisch) ska
+                  järnen fortsätta minst <strong>600 mm</strong> förbi innerhörnet in i anslutande vägg.
                 </li>
-                <li><strong>Överlapp vid skarvning:</strong> Skarva med minst <strong>600 mm överlapp</strong>
-                  (<strong>1 200 mm omlottzon</strong>) och naja ihop med najtråd.</li>
+                <li><strong>Skarvning på raksträcka (Ø10 mm):</strong> Skarva 6 m-stänger med minst
+                  <strong>600 mm</strong> överlapp, najat ihop med najtråd på <strong>två punkter</strong>. Förskjut
+                  alltid skarvarna minst <strong>1 meter</strong> mellan skiften så att två skarvar aldrig hamnar rakt
+                  ovanför varandra.</li>
               </ul>
             </div>
 
@@ -1702,11 +1725,11 @@
                     <circle cx="350" cy="130" r="8" fill="var(--on-surface)" />
                     <circle cx="460" cy="130" r="8" fill="var(--on-surface)" />
                     <!-- Crossing rebar 1: Inner -> Outer -->
-                    <path d="M 560 144 L 116 144 L 116 370" fill="none" stroke="var(--tertiary)" stroke-width="5"
-                      stroke-linecap="round" />
+                    <path d="M 560 144 L 132 144 Q 116 144 116 160 L 116 370" fill="none" stroke="var(--tertiary)"
+                      stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
                     <!-- Crossing rebar 2: Outer -> Inner -->
-                    <path d="M 560 116 L 144 116 L 144 370" fill="none" stroke="var(--svg-rebar)" stroke-width="5"
-                      stroke-linecap="round" />
+                    <path d="M 560 116 L 164 116 Q 144 116 144 136 L 144 370" fill="none" stroke="var(--svg-rebar)"
+                      stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
                     <!-- Legend -->
                     <rect x="230" y="245" width="370" height="145" fill="var(--surface-container-low)"
                       stroke="var(--on-surface)" stroke-width="1.5" />
@@ -1720,7 +1743,7 @@
                     <text x="302" y="350" font-family="Public Sans, sans-serif" font-size="13" font-weight="700"
                       fill="var(--on-surface)">Stående B-järn Ø12 mm (c/c 250 mm)</text>
                     <text x="250" y="376" font-family="Public Sans, sans-serif" font-size="12" font-weight="700"
-                      fill="var(--on-surface-variant)">Överlapp vid skarv: minst 600 mm (1 200 mm omlottzon)</text>
+                      fill="var(--on-surface-variant)">Skarv: min 600 mm (2 najpunkter) • förskjut min 1 m/skift</text>
                   </svg>
                 </span>
               </button>
@@ -2114,8 +2137,10 @@
     <div class="lightbox-dialog">
       <div class="lightbox-header">
         <strong id="lightbox-title">Teknisk skiss</strong>
-        <button type="button" class="button button--secondary" id="lightbox-close-btn" onclick="closeLightbox()">
-          <i data-lucide="x" style="width:18px;height:18px;" aria-hidden="true"></i> Stäng (Esc)
+        <button type="button" class="button button--secondary aipool-close-btn" id="lightbox-close-btn"
+          onclick="closeLightbox()" aria-label="Stäng">
+          <span class="aipool-close-label">Stäng</span>
+          <i data-lucide="x" style="width:18px;height:18px;" aria-hidden="true"></i>
         </button>
       </div>
       <div class="lightbox-stage" id="lightbox-stage"></div>
@@ -3730,7 +3755,7 @@
   <script src="../assets/js/knowledge-data.js"></script>
   <script src="../assets/js/search-index.js"></script>
   <script src="../assets/js/handbook.js"></script>
-  <script src="../assets/js/nav.js?v=20261201a"></script>
+  <script src="../assets/js/nav.js?v=20261218k"></script>
 </body>
 
 </html>

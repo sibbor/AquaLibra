@@ -169,15 +169,11 @@
           '</span>' +
         '</a>' +
 
-        '<button type="button" id="aipool-nav-toggle" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 border border-white/35 rounded text-sm font-bold text-white" aria-expanded="false" aria-controls="aipool-nav-list">' +
-          'Meny ☰' +
-        '</button>' +
-
-        '<ul id="aipool-nav-list" class="hidden lg:flex lg:items-center lg:gap-1 list-none m-0 p-0 absolute lg:static top-full left-0 right-0 bg-[#162e51] lg:bg-transparent border-b-[3px] border-[#0f62fe] lg:border-0 px-4 py-3 lg:p-0 shadow-xl lg:shadow-none flex-col lg:flex-row gap-1.5">' +
+        '<ul id="aipool-nav-list" class="hidden lg:flex lg:items-center lg:gap-1 list-none m-0 p-0">' +
           '<li><a href="' + base + 'index.html" class="' + linkCls(isOverview, 'overview') + '"' + (isOverview ? ' aria-current="page"' : '') + '>Översikt</a></li>' +
 
           '<li class="aipool-dropdown relative">' +
-            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isHandbook, 'handbook') + ' w-full lg:w-auto justify-between" aria-expanded="false">' +
+            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isHandbook, 'handbook') + '" aria-expanded="false">' +
               '<span>Handböcker</span><span class="text-xs opacity-80">▾</span>' +
             '</button>' +
             '<div class="aipool-dropdown-panel lg:absolute lg:left-0 lg:top-full lg:pt-1.5 lg:min-w-[220px] z-50">' +
@@ -191,7 +187,7 @@
           '</li>' +
 
           '<li class="aipool-dropdown relative">' +
-            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isTools, 'tools') + ' w-full lg:w-auto justify-between" aria-expanded="false">' +
+            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isTools, 'tools') + '" aria-expanded="false">' +
               '<span>Verktyg</span><span class="text-xs opacity-80">▾</span>' +
             '</button>' +
             '<div class="aipool-dropdown-panel lg:absolute lg:left-0 lg:top-full lg:pt-1.5 lg:min-w-[220px] z-50">' +
@@ -203,7 +199,7 @@
           '</li>' +
 
           '<li class="aipool-dropdown relative">' +
-            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isKnowledge || isKnowledgeBase, 'knowledge') + ' w-full lg:w-auto justify-between relative pb-2.5" aria-expanded="false">' +
+            '<button type="button" class="aipool-dropdown-trigger ' + linkCls(isKnowledge || isKnowledgeBase, 'knowledge') + ' relative pb-2.5" aria-expanded="false">' +
               '<span>Kunskap</span><span class="text-xs opacity-80">▾</span>' +
               '<span class="absolute left-2 right-2 bottom-1 h-1 bg-white/25 rounded-full overflow-hidden" aria-hidden="true">' +
                 '<span id="aipool-kc-bar" class="block h-full bg-emerald-400 transition-all duration-300" style="width:0%"></span>' +
@@ -218,55 +214,113 @@
           '</li>' +
         '</ul>' +
 
-        '<div class="flex items-center gap-2 shrink-0">' +
+        '<div class="hidden lg:flex items-center gap-2 shrink-0">' +
           '<a href="' + base + 'settings.html" title="Inställningar" aria-label="Inställningar"' + (isSettings ? ' aria-current="page"' : '') + ' class="aipool-ripple inline-flex items-center justify-center w-9 h-9 rounded transition-colors ' + (isSettings ? 'bg-[#0f62fe] text-white' : 'text-slate-200 hover:bg-white/10 hover:text-white') + '">' +
             '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
               '<circle cx="12" cy="12" r="3"/>' +
               '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
             '</svg>' +
           '</a>' +
-          '<span class="hidden md:inline-block h-6 w-px bg-white/25" aria-hidden="true"></span>' +
-          '<div class="hidden md:block relative w-44 lg:w-52">' +
+          '<span class="inline-block h-6 w-px bg-white/25" aria-hidden="true"></span>' +
+          '<div class="relative w-44 lg:w-52">' +
             '<input type="search" id="aipool-global-search" placeholder="Sök t.ex. b-järn, pH, klorinator…" ' +
               'class="w-full px-3 py-1.5 text-xs sm:text-sm rounded bg-white/10 text-white placeholder-slate-300 border border-white/25 focus:bg-white focus:text-[#0b0c0c] focus:placeholder-slate-500 focus:outline-none">' +
             '<div id="aipool-global-results" class="hidden absolute right-0 top-full mt-1.5 w-80 bg-white text-[#0b0c0c] border border-slate-300 rounded shadow-xl overflow-hidden z-50"></div>' +
           '</div>' +
+        '</div>' +
+
+        '<button type="button" id="aipool-nav-toggle" class="lg:hidden inline-flex items-center justify-center w-11 h-11 border border-white/35 rounded text-white hover:bg-white/10 ml-auto shrink-0" aria-expanded="false" aria-controls="aipool-mobile-menu" aria-label="Öppna meny">' +
+          '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">' +
+            '<line x1="4" y1="7" x2="20" y2="7"/>' +
+            '<line x1="4" y1="12" x2="20" y2="12"/>' +
+            '<line x1="4" y1="17" x2="20" y2="17"/>' +
+          '</svg>' +
+        '</button>' +
+      '</div>' +
+
+      '<div id="aipool-mobile-menu" class="lg:hidden hidden absolute top-full left-0 right-0 bg-[#162e51] border-b-[3px] border-[#0f62fe] shadow-2xl px-4 py-3 z-50 max-h-[calc(100vh-60px)] overflow-y-auto">' +
+        '<div id="aipool-mobile-nav-items" class="flex flex-col gap-1">' +
+          '<a href="' + base + 'index.html" class="' + linkCls(isOverview, 'overview') + ' w-full justify-start"' + (isOverview ? ' aria-current="page"' : '') + '>Översikt</a>' +
+
+          '<div class="pt-2 pb-0.5 px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-300">Handböcker</div>' +
+          '<a href="' + base + 'handbooks/pool.html" class="' + linkCls(route === 'handbook-pool', 'handbook') + ' w-full justify-start"' + (route === 'handbook-pool' ? ' aria-current="page"' : '') + '>Handbok: Pool</a>' +
+          '<a href="' + base + 'handbooks/technical-room.html" class="' + linkCls(route === 'handbook-tech', 'handbook') + ' w-full justify-start"' + (route === 'handbook-tech' ? ' aria-current="page"' : '') + '>Handbok: Poolteknik</a>' +
+          '<a href="' + base + 'handbooks/liner.html" class="' + linkCls(route === 'handbook-liner', 'handbook') + ' w-full justify-start"' + (route === 'handbook-liner' ? ' aria-current="page"' : '') + '>Handbok: Liner</a>' +
+          '<a href="' + base + 'handbooks/pool-cover.html" class="' + linkCls(route === 'handbook-cover', 'handbook') + ' w-full justify-start"' + (route === 'handbook-cover' ? ' aria-current="page"' : '') + '>Handbok: Pooltak</a>' +
+
+          '<div class="pt-2 pb-0.5 px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-orange-300">Verktyg</div>' +
+          '<a href="' + base + 'tools/pool-designer.html" class="' + linkCls(route === 'tool-designer', 'tools') + ' w-full justify-start"' + (route === 'tool-designer' ? ' aria-current="page"' : '') + '>Poolbyggare</a>' +
+          '<a href="' + base + 'tools/chemistry-room.html" class="' + linkCls(route === 'tool-chemistry', 'tools') + ' w-full justify-start"' + (route === 'tool-chemistry' ? ' aria-current="page"' : '') + '>Kemrummet</a>' +
+
+          '<div class="pt-2 pb-0.5 px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">Kunskap</div>' +
+          '<a href="' + base + 'knowledge-base.html" class="' + linkCls(isKnowledgeBase, 'knowledge') + ' w-full justify-start"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
+          '<a href="' + base + 'knowledge-check.html" class="' + linkCls(isKnowledge, 'knowledge') + ' w-full justify-between relative pb-2.5"' + (isKnowledge ? ' aria-current="page"' : '') + '>' +
+            '<span id="aipool-kc-label-mobile">Quiz (0%)</span>' +
+            '<span class="absolute left-3 right-3 bottom-1 h-1 bg-white/25 rounded-full overflow-hidden" aria-hidden="true">' +
+              '<span id="aipool-kc-bar-mobile" class="block h-full bg-emerald-400 transition-all duration-300" style="width:0%"></span>' +
+            '</span>' +
+          '</a>' +
+
+          '<div class="my-2 border-t border-white/15"></div>' +
+          '<a href="' + base + 'settings.html" class="' + linkCls(isSettings, '') + ' w-full justify-start"' + (isSettings ? ' aria-current="page"' : '') + '>' +
+            '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<circle cx="12" cy="12" r="3"/>' +
+              '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
+            '</svg>' +
+            '<span>Inställningar</span>' +
+          '</a>' +
+        '</div>' +
+
+        '<div id="aipool-mobile-search-wrap" class="pt-2 relative">' +
+          '<div class="flex items-center gap-2">' +
+            '<input type="search" id="aipool-global-search-mobile" placeholder="Sök t.ex. b-järn, pH, klorinator…" ' +
+              'class="w-full px-3 py-2.5 text-sm rounded bg-white/10 text-white placeholder-slate-300 border border-white/25 focus:bg-white focus:text-[#0b0c0c] focus:placeholder-slate-500 focus:outline-none">' +
+            '<button type="button" id="aipool-mobile-search-clear" aria-label="Avbryt sökning" class="hidden shrink-0 px-3 py-2.5 text-xs font-bold rounded border border-white/30 text-white hover:bg-white/10">Avbryt</button>' +
+          '</div>' +
+          '<div id="aipool-global-results-mobile" class="hidden mt-2 bg-white text-[#0b0c0c] border border-slate-300 rounded shadow-xl overflow-hidden"></div>' +
         '</div>' +
       '</div>';
 
     document.body.insertBefore(nav, document.body.firstChild);
 
     var toggle = document.getElementById('aipool-nav-toggle');
-    var list = document.getElementById('aipool-nav-list');
-    toggle.addEventListener('click', function () {
-      var isHidden = list.classList.contains('hidden');
+    var mobileMenu = document.getElementById('aipool-mobile-menu');
+    toggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var isHidden = mobileMenu.classList.contains('hidden');
       if (isHidden) {
-        list.classList.remove('hidden');
-        list.classList.add('flex');
+        mobileMenu.classList.remove('hidden');
       } else {
-        list.classList.add('hidden');
-        list.classList.remove('flex');
+        mobileMenu.classList.add('hidden');
       }
       toggle.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
     });
 
     var dropdowns = nav.querySelectorAll('.aipool-dropdown');
+    var activeCloseTimer = null;
+    function openOnlyDropdown(targetDd) {
+      if (activeCloseTimer) {
+        clearTimeout(activeCloseTimer);
+        activeCloseTimer = null;
+      }
+      for (var j = 0; j < dropdowns.length; j++) {
+        if (dropdowns[j] !== targetDd) dropdowns[j].classList.remove('is-open');
+      }
+      if (targetDd) targetDd.classList.add('is-open');
+    }
     for (var d = 0; d < dropdowns.length; d++) {
       (function (dd) {
-        var closeTimer = null;
         dd.addEventListener('pointerenter', function () {
           if (window.innerWidth < 1024) return;
-          if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-          for (var j = 0; j < dropdowns.length; j++) {
-            if (dropdowns[j] !== dd) dropdowns[j].classList.remove('is-open');
-          }
-          dd.classList.add('is-open');
+          openOnlyDropdown(dd);
         });
         dd.addEventListener('pointerleave', function () {
           if (window.innerWidth < 1024) return;
-          closeTimer = setTimeout(function () {
+          if (activeCloseTimer) clearTimeout(activeCloseTimer);
+          activeCloseTimer = setTimeout(function () {
             dd.classList.remove('is-open');
-          }, 260);
+            activeCloseTimer = null;
+          }, 180);
         });
       })(dropdowns[d]);
     }
@@ -277,37 +331,85 @@
         e.stopPropagation();
         var parent = this.closest('.aipool-dropdown');
         var wasOpen = parent.classList.contains('is-open');
-        var all = nav.querySelectorAll('.aipool-dropdown');
-        for (var j = 0; j < all.length; j++) all[j].classList.remove('is-open');
-        if (!wasOpen) parent.classList.add('is-open');
+        openOnlyDropdown(wasOpen ? null : parent);
       });
     }
 
-    var searchInput = document.getElementById('aipool-global-search');
-    var searchResults = document.getElementById('aipool-global-results');
-    if (searchInput && searchResults) {
-      searchInput.addEventListener('input', function () {
+    function bindSearch(inputId, resultsId) {
+      var inp = document.getElementById(inputId);
+      var res = document.getElementById(resultsId);
+      if (!inp || !res) return null;
+      inp.addEventListener('input', function () {
         var hits = buildSearchResults(this.value, base);
         if (hits.length === 0) {
-          searchResults.classList.add('hidden');
-          searchResults.innerHTML = '';
+          res.classList.add('hidden');
+          res.innerHTML = '';
           return;
         }
-        searchResults.innerHTML = hits.map(function (h) {
+        res.innerHTML = hits.map(function (h) {
           return '<a href="' + h.url + '" class="block px-3.5 py-2.5 border-b border-slate-100 hover:bg-slate-100 no-underline text-[#0b0c0c]">' +
             '<div class="text-xs font-bold">' + h.title + '</div>' +
             '<div class="font-mono text-[10px] text-[#0f62fe] mt-0.5">' + h.sub + '</div>' +
           '</a>';
         }).join('');
-        searchResults.classList.remove('hidden');
+        res.classList.remove('hidden');
+      });
+      return { inp: inp, res: res };
+    }
+    var desktopSearch = bindSearch('aipool-global-search', 'aipool-global-results');
+    var mobileSearch = bindSearch('aipool-global-search-mobile', 'aipool-global-results-mobile');
+    var mobileSearchClear = document.getElementById('aipool-mobile-search-clear');
+    function exitMobileSearch() {
+      if (mobileMenu) mobileMenu.classList.remove('is-searching');
+      if (mobileSearch) {
+        mobileSearch.inp.value = '';
+        mobileSearch.res.classList.add('hidden');
+        mobileSearch.res.innerHTML = '';
+        mobileSearch.inp.blur();
+      }
+    }
+    var pointerDownInsideMobileMenu = false;
+    document.addEventListener('pointerdown', function (e) {
+      pointerDownInsideMobileMenu = Boolean(mobileMenu && (mobileMenu.contains(e.target) || e.target === toggle));
+    });
+
+    if (mobileSearch && mobileMenu) {
+      mobileSearch.inp.addEventListener('focus', function () {
+        mobileMenu.classList.add('is-searching');
+      });
+      mobileSearch.inp.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        mobileMenu.classList.add('is-searching');
+      });
+      mobileSearch.inp.addEventListener('input', function () {
+        mobileMenu.classList.add('is-searching');
+      });
+      mobileSearch.inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') exitMobileSearch();
+      });
+    }
+    if (mobileSearchClear) {
+      mobileSearchClear.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        exitMobileSearch();
       });
     }
 
     document.addEventListener('click', function (e) {
       var all = nav.querySelectorAll('.aipool-dropdown');
       for (var j = 0; j < all.length; j++) all[j].classList.remove('is-open');
-      if (searchResults && e.target !== searchInput && !searchResults.contains(e.target)) {
-        searchResults.classList.add('hidden');
+      if (pointerDownInsideMobileMenu) {
+        pointerDownInsideMobileMenu = false;
+      } else if (mobileMenu && !mobileMenu.classList.contains('hidden') && !mobileMenu.contains(e.target) && e.target !== toggle) {
+        mobileMenu.classList.add('hidden');
+        mobileMenu.classList.remove('is-searching');
+        toggle.setAttribute('aria-expanded', 'false');
+      }
+      if (desktopSearch && e.target !== desktopSearch.inp && !desktopSearch.res.contains(e.target)) {
+        desktopSearch.res.classList.add('hidden');
+      }
+      if (mobileSearch && e.target !== mobileSearch.inp && !mobileSearch.res.contains(e.target)) {
+        mobileSearch.res.classList.add('hidden');
       }
     });
 
@@ -336,7 +438,11 @@
       pct = Math.round((answered / 76) * 100);
     }
     labelEl.textContent = 'Quiz (' + pct + '%)';
+    var mobileLabelEl = document.getElementById('aipool-kc-label-mobile');
+    if (mobileLabelEl) mobileLabelEl.textContent = 'Quiz (' + pct + '%)';
     barEl.style.width = pct + '%';
+    var mobileBarEl = document.getElementById('aipool-kc-bar-mobile');
+    if (mobileBarEl) mobileBarEl.style.width = pct + '%';
   }
 
   window.AIPoolNav = {
