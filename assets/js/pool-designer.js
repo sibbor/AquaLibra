@@ -2606,6 +2606,8 @@
         clrSelBtn.classList.add('hidden');
       }
     }
+
+    if (typeof renderObjectsDrawer === 'function') renderObjectsDrawer();
   }
 
   /* ---------- 3D WebGL Scene (shared across 2D Top, 2D Side & 3D Perspective) ---------- */
@@ -4845,18 +4847,11 @@
             }
           }
           if (hasOpenWallHole) anyOpenHole = true;
-          var hadActiveLeakOrFill = Boolean(
-            three.fluidHasHoleLeak || fluid.hadBreachDrain || fluid.core.breachOpenToGround ||
-            fluid.core.streamContinuous || fluid.core.streamHasBreach || fluid.core.srcCount > 0
-          );
-          if ((!hasOpenWallHole && (maxD < 0.005 || (minElev < activeWaterY - 0.025 && hadActiveLeakOrFill)))
-              || (hasOpenWallHole && fillInlets && fillInlets.length > 0 && !fluid.core.streamContinuous)) {
-            if (!hasOpenWallHole) {
-              fluid.hadBreachDrain = false;
-              fluid.core.drainOff = false;
-              fluid.core.lostTotal = 0;
-              fluid.core.breachOpenToGround = false;
-            }
+          if (!hasOpenWallHole && (maxD < 0.005 || (minElev < activeWaterY - 0.025 && fluid.core.streamContinuous))) {
+            fluid.hadBreachDrain = false;
+            fluid.core.drainOff = false;
+            fluid.core.lostTotal = 0;
+            fluid.core.breachOpenToGround = false;
             if (!dryMask) dryMask = getFluidMaskBuf('dry', nCells);
             for (var mi = 0; mi < comp.length; mi++) {
               var mp = comp[mi].split(',');
@@ -4866,6 +4861,8 @@
                 if (!solidMask[midx]) dryMask[midx] = 1;
               }
             }
+          } else if (hasOpenWallHole) {
+            fluid.core.wake();
           } else if (!hasOpenWallHole && (fluid.core.streamContinuous || fluid.core.streamHasBreach || fluid.hadBreachDrain)) {
             fluid.hadBreachDrain = false;
             fluid.core.lostTotal = 0;
@@ -6359,14 +6356,8 @@
       if (!target) return false;
       var anchor = target.anchorPt || null;
       if (target.kind === 'toy') {
-        if (window.AIPoolWaterToys && window.AIPoolWaterToys.beginMove && window.AIPoolWaterToys.beginMove(target.toyId)) {
-          dragState = {
-            kind: 'toy',
-            toyId: target.toyId,
-            sideAnchor: anchor,
-            lastPt: anchor ? anchor.clone() : new THREE.Vector3(moveGround ? moveGround.x : 0, 1.0, moveGround ? moveGround.z : 0)
-          };
-          return true;
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.pickupObject) {
+          return window.AIPoolWaterToys.pickupObject(target.toyId);
         }
         return false;
       }
@@ -6574,7 +6565,7 @@
         showTooltipText(e, rayTip);
         return;
       }
-      if (isThrowTool(tool)) {
+      if (isThrowTool(tool) || (tool === 'move' && window.AIPoolWaterToys && window.AIPoolWaterToys.hasHeldObject && window.AIPoolWaterToys.hasHeldObject())) {
         hoverTarget = null;
         showTooltipText(e, null);
         renderer.domElement.style.cursor = 'crosshair';
@@ -7220,6 +7211,11 @@
         if (window.AIPoolWaterToys && window.AIPoolWaterToys.onPointerDown) {
           window.AIPoolWaterToys.onPointerDown(e);
         }
+        return;
+      }
+      if (tool === 'move' && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey &&
+          window.AIPoolWaterToys && window.AIPoolWaterToys.hasHeldObject && window.AIPoolWaterToys.hasHeldObject()) {
+        window.AIPoolWaterToys.shootHeld(e);
         return;
       }
       if (three.fluid && three.fluid.active && three.fluid.visible && showWater && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -8818,6 +8814,7 @@
     return buildTooltipPayload(targetLabel, null, ['Klicka för att placera ' + targetLabel + ' på block'], tool, '', 'place');
   }
 
+  var canvasPointerDown = false;
   var tooltipEraseTimer = null;
   function dismissTooltipErase() {
     playEraseSound();
@@ -8847,7 +8844,7 @@
       tooltipEraseTimer = null;
     }
     tip.classList.remove('is-erasing');
-    if (!content) { tip.classList.remove('is-visible'); return; }
+    if (!content || canvasPointerDown) { tip.classList.remove('is-visible'); return; }
     tip.classList.remove('aipool-tooltip--info', 'aipool-tooltip--place', 'aipool-tooltip--move', 'aipool-tooltip--delete', 'aipool-tooltip--warning');
     var mode = 'info';
     if (typeof content === 'object' && content.html) {
@@ -9755,6 +9752,22 @@
       renderStats();
       rebuildPreviewGroup();
     });
+    var glWrapEl = document.getElementById('d2-webgl-container');
+    if (glWrapEl) {
+      glWrapEl.addEventListener('pointerdown', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+        canvasPointerDown = true;
+        var tipNow = document.getElementById('d2-tooltip');
+        if (tipNow) tipNow.classList.remove('is-visible');
+      }, true);
+    }
+    var releaseCanvasTipLock = function () {
+      canvasPointerDown = false;
+    };
+    window.addEventListener('pointerup', releaseCanvasTipLock, true);
+    window.addEventListener('pointercancel', releaseCanvasTipLock, true);
+    window.addEventListener('blur', releaseCanvasTipLock);
+
     var undoBtnEl = document.getElementById('d2-undo-btn');
     if (undoBtnEl) undoBtnEl.addEventListener('click', function () { undo(); });
     var redoBtnEl = document.getElementById('d2-redo-btn');
@@ -9782,6 +9795,10 @@
       if (e.key === 'Enter' && tool === 'pipe' && pipeDraft && (pipeDraft.pts.length >= 2 || pipeDraft.sourceType === 'tee')) {
         e.preventDefault();
         if (three.finishLoosePipeDraft) three.finishLoosePipeDraft();
+        return;
+      }
+      if (e.key === 'Escape' && window.AIPoolWaterToys && window.AIPoolWaterToys.hasHeldObject && window.AIPoolWaterToys.hasHeldObject()) {
+        window.AIPoolWaterToys.dropHeld();
         return;
       }
       if (e.key === 'Escape' && pipeDraft) {
@@ -10277,6 +10294,412 @@
         if (ov && !ov.contains(ev.target)) rulesPopoverEl.classList.remove('is-open');
       });
     }
+
+    // ---------- Scene Object List Drawer (1/3 right overlay) ----------
+    var objectsBtnEl = document.getElementById('d2-objects-btn');
+    var objectsDrawerEl = document.getElementById('d2-objects-drawer');
+    var objectsCloseEl = document.getElementById('d2-objects-close');
+    var objectsListEl = document.getElementById('d2-objects-list');
+    var objectsCountEl = document.getElementById('d2-objects-count');
+    var objectsBadgeEl = document.getElementById('d2-objects-badge');
+    var savedCamBeforeListHover = null;
+
+    var ITEM_COLORS = {
+      skimmer: '#7c2d12',
+      inlet: '#1e3a8a',
+      light: '#eab308',
+      jetstream: '#064e3b',
+      stairs: '#0f766e',
+      pump: '#0284c7',
+      filter: '#4f46e5',
+      heatpump: '#ea580c',
+      chlorinator: '#059669',
+      hatch: '#dc2626',
+      pipe: '#334155',
+      duck: '#eab308',
+      flamingo: '#ec4899',
+      stone: '#475569',
+      beachball: '#0284c7',
+      cannonball: '#1f2937',
+      brick: '#b45309',
+      octopus: '#9333ea',
+      fish: '#f97316'
+    };
+
+    var FIXTURE_LABELS = {
+      skimmer: 'Bräddavlopp',
+      inlet: 'Inlopp',
+      light: 'Lampa',
+      jetstream: 'Jetstream',
+      stairs: 'Trappa'
+    };
+
+    function zoomCameraToWorldPoint(wx, wy, wz, focusDist, savePrev) {
+      if (!three.initialized || !three.camera || !three.controls) return;
+      if (savePrev && !savedCamBeforeListHover) {
+        savedCamBeforeListHover = {
+          pos: three.camera.position.clone(),
+          target: three.controls.target.clone(),
+          fov: three.camera.fov
+        };
+      }
+      var dirVec = new THREE.Vector3().subVectors(three.camera.position, three.controls.target);
+      var curDist = dirVec.length() || 1;
+      dirVec.normalize();
+      var wantDist = focusDist || 4.2;
+      if (three.camera.fov < 10) {
+        // Ortho-like top/side view (fov 3 deg): zoom distance controls framing width
+        wantDist = Math.max(45, Math.min(curDist * 0.65, wantDist * 20));
+      } else {
+        wantDist = Math.max(3.2, Math.min(curDist, wantDist));
+      }
+      var toTarget = new THREE.Vector3(wx, wy, wz);
+      var toPos = toTarget.clone().addScaledVector(dirVec, wantDist);
+      three.anim = {
+        startTime: performance.now(),
+        duration: 240,
+        fromPos: three.camera.position.clone(),
+        toPos: toPos,
+        fromTarget: three.controls.target.clone(),
+        toTarget: toTarget,
+        fromFov: three.camera.fov,
+        toFov: three.camera.fov
+      };
+      requestRender();
+    }
+
+    function restoreCameraAfterListHover() {
+      if (!savedCamBeforeListHover || !three.initialized || !three.camera || !three.controls) return;
+      var prev = savedCamBeforeListHover;
+      savedCamBeforeListHover = null;
+      three.anim = {
+        startTime: performance.now(),
+        duration: 220,
+        fromPos: three.camera.position.clone(),
+        toPos: prev.pos,
+        fromTarget: three.controls.target.clone(),
+        toTarget: prev.target,
+        fromFov: three.camera.fov,
+        toFov: prev.fov
+      };
+      requestRender();
+    }
+
+    function closeObjectsDrawer(restoreCam) {
+      if (objectsDrawerEl) objectsDrawerEl.classList.remove('is-open');
+      if (objectsBtnEl) objectsBtnEl.setAttribute('aria-expanded', 'false');
+      if (restoreCam) restoreCameraAfterListHover();
+      savedCamBeforeListHover = null;
+    }
+
+    function collectSceneItems() {
+      var groups = { components: [], tech: [], toys: [] };
+      var coursesNow = Math.max(1, Math.round(heightM / CELL_M));
+      var wallHm = coursesNow * CELL_M;
+
+      // 1. Komponenter (fixtures deduplicated + stairs)
+      var seenFx = {};
+      var allKeys = Object.keys(cells);
+      for (var i = 0; i < allKeys.length; i++) {
+        var k = allKeys[i];
+        var c = cells[k];
+        if (!c || !c.fixture || c.fixture === 'stairs') continue;
+        var gKeys = getFixtureGroupKeys(k);
+        var sig = c.fixtureGroupId || gKeys.slice().sort().join('|');
+        if (seenFx[sig]) continue;
+        seenFx[sig] = true;
+        var sx = 0, sy = 0, cnt = 0;
+        for (var gi = 0; gi < gKeys.length; gi++) {
+          var gc = cells[gKeys[gi]];
+          if (gc) { sx += gc.x; sy += gc.y; cnt++; }
+        }
+        var wPt = cnt > 0 ? cellToWorld(sx / cnt, sy / cnt) : cellToWorld(c.x, c.y);
+        var spec = getModelSpec3D(c.fixture, c.model);
+        var fy = Math.max(0.15, wallHm - (spec.centerFromTopMm || 350) / 1000);
+        var details = (window.AIPoolRules && window.AIPoolRules.getComponentDetails)
+          ? window.AIPoolRules.getComponentDetails(c.fixture, c.model || selectedModels[c.fixture])
+          : null;
+        groups.components.push({
+          kind: 'fixture',
+          cellKey: k,
+          cell: c,
+          title: FIXTURE_LABELS[c.fixture] || c.fixture,
+          sub: (details && details.model && details.model.name) ? details.model.name : (c.model || ''),
+          color: ITEM_COLORS[c.fixture] || '#162e51',
+          wx: wPt.x, wy: fy, wz: wPt.z,
+          focusDist: 4.0
+        });
+      }
+      for (var si = 0; si < stairsItems.length; si++) {
+        var st = stairsItems[si];
+        var stDet = (window.AIPoolRules && window.AIPoolRules.getComponentDetails)
+          ? window.AIPoolRules.getComponentDetails('stairs', st.model)
+          : null;
+        groups.components.push({
+          kind: 'stair',
+          id: st.id,
+          stairModel: st.model,
+          title: 'Trappa',
+          sub: (stDet && stDet.model && stDet.model.name) ? stDet.model.name : (st.model || ''),
+          color: ITEM_COLORS.stairs,
+          wx: st.x, wy: wallHm * 0.45, wz: st.z,
+          focusDist: 5.5
+        });
+      }
+
+      // 2. Poolteknik (equip + hatches + pipes)
+      for (var ei = 0; ei < equip.length; ei++) {
+        var eq = equip[ei];
+        var meta = EQUIP_META[eq.type] || { label: eq.type };
+        groups.tech.push({
+          kind: 'equip',
+          id: eq.id,
+          equipType: eq.type,
+          title: meta.label,
+          sub: 'Poolteknik',
+          color: ITEM_COLORS[eq.type] || '#0284c7',
+          wx: eq.x, wy: 0.35, wz: eq.z,
+          focusDist: 4.2
+        });
+      }
+      for (var hi = 0; hi < hatches.length; hi++) {
+        var ht = hatches[hi];
+        groups.tech.push({
+          kind: 'hatch',
+          id: ht.id,
+          title: 'Inspektionslucka',
+          sub: '4×4 celler',
+          color: ITEM_COLORS.hatch,
+          wx: ht.x, wy: 0.08, wz: ht.z,
+          focusDist: 4.2
+        });
+      }
+      for (var pi = 0; pi < pipes.length; pi++) {
+        var pp = pipes[pi];
+        var pts = pp.pts || [];
+        var mid = pts.length > 0 ? pts[Math.floor(pts.length / 2)] : { x: 0, y: 0.12, z: 0 };
+        var pSub = pp.isBackwash ? 'Backspolning' : (pp.sourceType === 'tee' || pp.targetType === 'tee' || pp.teeAt ? 'Med T-koppling' : '50 mm PEM-slang');
+        groups.tech.push({
+          kind: 'pipe',
+          id: pp.id,
+          title: 'Slang ' + (pi + 1),
+          sub: pSub,
+          color: ITEM_COLORS.pipe,
+          wx: mid.x, wy: typeof mid.y === 'number' ? mid.y : 0.15, wz: mid.z,
+          focusDist: 5.0
+        });
+      }
+
+      // 3. Kastade / levande objekt
+      if (window.AIPoolWaterToys && window.AIPoolWaterToys.getList) {
+        var tItems = window.AIPoolWaterToys.getList();
+        for (var ti = 0; ti < tItems.length; ti++) {
+          var t = tItems[ti];
+          var tSub = t.living
+            ? (t.alive ? (t.inWater ? 'Levande · i vattnet' : 'Levande · på land!') : 'Död')
+            : (t.buoyant ? 'Flyter' : 'Sjunker');
+          groups.toys.push({
+            kind: 'toy',
+            toyId: t.id,
+            toyType: t.type,
+            title: t.label,
+            sub: tSub,
+            color: ITEM_COLORS[t.type] || '#0f62fe',
+            wx: t.x, wy: t.y, wz: t.z,
+            focusDist: 3.8
+          });
+        }
+      }
+      return groups;
+    }
+
+    function setSceneHighlightForItem(item) {
+      if (window.AIPoolWaterToys && window.AIPoolWaterToys.setHovered) {
+        window.AIPoolWaterToys.setHovered(item && item.kind === 'toy' ? item.toyId : null, 'info');
+      }
+      if (!item) {
+        hoverTarget = null;
+      } else if (item.kind === 'fixture') {
+        hoverTarget = { kind: 'fixture', cellKey: item.cellKey };
+      } else if (item.kind === 'stair') {
+        hoverTarget = { kind: 'stair', id: item.id };
+      } else if (item.kind === 'equip') {
+        hoverTarget = { kind: 'equip', id: item.id };
+      } else if (item.kind === 'hatch') {
+        hoverTarget = { kind: 'hatch', id: item.id };
+      } else if (item.kind === 'pipe') {
+        hoverTarget = { kind: 'pipe', id: item.id };
+      } else {
+        hoverTarget = null;
+      }
+      rebuildPreviewGroup();
+    }
+
+    function deleteSceneItem(item) {
+      if (item.kind === 'toy') {
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.removeById) {
+          window.AIPoolWaterToys.removeById(item.toyId);
+        }
+        playEraseSound();
+        renderObjectsDrawer();
+        return;
+      }
+      pushHistory();
+      if (item.kind === 'fixture' && cells[item.cellKey]) {
+        eraseAt(cells[item.cellKey].x, cells[item.cellKey].y, true, true);
+      } else if (item.kind === 'stair') {
+        stairsItems = stairsItems.filter(function (ss) { return ss.id !== item.id; });
+      } else if (item.kind === 'equip') {
+        equip = equip.filter(function (q) { return q.id !== item.id; });
+        pipes = pipes.filter(function (pp) { return pp.sourceKey !== item.id && pp.targetKey !== item.id; });
+      } else if (item.kind === 'hatch') {
+        hatches = hatches.filter(function (hh) { return hh.id !== item.id; });
+        pipes = pipes.filter(function (pp) { return pp.sourceKey !== item.id && pp.targetKey !== item.id; });
+      } else if (item.kind === 'pipe') {
+        removePipeById(item.id);
+      }
+      hoverTarget = null;
+      playEraseSound();
+      saveToCookie();
+      renderAll(false);
+    }
+
+    var MOVE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/></svg>';
+    var DEL_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+
+    function renderObjectsDrawer() {
+      var groups = collectSceneItems();
+      var total = groups.components.length + groups.tech.length + groups.toys.length;
+      if (objectsCountEl) objectsCountEl.textContent = String(total);
+      if (objectsBadgeEl) {
+        objectsBadgeEl.textContent = String(total);
+        objectsBadgeEl.classList.toggle('hidden', total === 0);
+      }
+      if (!objectsListEl) return;
+      objectsListEl.innerHTML = '';
+      if (total === 0) {
+        var emptyEl = document.createElement('div');
+        emptyEl.className = 'text-xs text-slate-500 p-3 text-center';
+        emptyEl.textContent = 'Inga komponenter, poolteknik eller objekt placerade ännu.';
+        objectsListEl.appendChild(emptyEl);
+        return;
+      }
+
+      var sections = [
+        { label: 'Komponenter', items: groups.components },
+        { label: 'Poolteknik', items: groups.tech },
+        { label: 'Objekt', items: groups.toys }
+      ];
+      for (var s = 0; s < sections.length; s++) {
+        var sec = sections[s];
+        if (sec.items.length === 0) continue;
+        var wrap = document.createElement('div');
+        var hdr = document.createElement('div');
+        hdr.className = 'd2-obj-group-title';
+        hdr.innerHTML = '<span>' + escapeHtml(sec.label) + '</span><span>' + sec.items.length + '</span>';
+        wrap.appendChild(hdr);
+        for (var j = 0; j < sec.items.length; j++) {
+          (function (item) {
+            var row = document.createElement('div');
+            row.className = 'd2-obj-row';
+            row.innerHTML =
+              '<span class="d2-obj-dot" style="background:' + item.color + '"></span>' +
+              '<div class="d2-obj-meta">' +
+                '<div class="d2-obj-name">' + escapeHtml(item.title) + '</div>' +
+                (item.sub ? '<div class="d2-obj-sub">' + escapeHtml(item.sub) + '</div>' : '') +
+              '</div>' +
+              '<div class="d2-obj-actions">' +
+                '<button type="button" class="d2-obj-act-btn d2-obj-act-btn--move" title="Flytta" aria-label="Flytta ' + escapeHtml(item.title) + '">' + MOVE_ICON_SVG + '</button>' +
+                '<button type="button" class="d2-obj-act-btn d2-obj-act-btn--del" title="Radera" aria-label="Radera ' + escapeHtml(item.title) + '">' + DEL_ICON_SVG + '</button>' +
+              '</div>';
+
+            row.addEventListener('pointerenter', function () {
+              setSceneHighlightForItem(item);
+              zoomCameraToWorldPoint(item.wx, item.wy, item.wz, item.focusDist, true);
+            });
+            row.addEventListener('click', function () {
+              savedCamBeforeListHover = null;
+              setActiveTool('info');
+              setSceneHighlightForItem(item);
+              zoomCameraToWorldPoint(item.wx, item.wy, item.wz, item.focusDist, false);
+              if (item.kind === 'fixture' && cells[item.cellKey]) {
+                showInspector(cells[item.cellKey]);
+              } else if (item.kind === 'stair') {
+                showInspector({ fixture: 'stairs', model: item.stairModel });
+              } else if (item.kind === 'toy' && window.AIPoolWaterToys && window.AIPoolWaterToys.getTooltipData) {
+                var tInf = window.AIPoolWaterToys.getTooltipData(item.toyType);
+                if (tInf) showToast(tInf.title + ' — ' + tInf.weight + ', ' + tInf.dims + ' (' + tInf.material + ')');
+              } else {
+                showInspector(null);
+              }
+            });
+            var mBtn = row.querySelector('.d2-obj-act-btn--move');
+            if (mBtn) {
+              mBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                savedCamBeforeListHover = null;
+                setActiveTool('move');
+                if (item.kind === 'toy' && window.AIPoolWaterToys && window.AIPoolWaterToys.pickupObject) {
+                  closeObjectsDrawer(false);
+                  window.AIPoolWaterToys.pickupObject(item.toyId);
+                } else {
+                  setSceneHighlightForItem(item);
+                  zoomCameraToWorldPoint(item.wx, item.wy, item.wz, item.focusDist, false);
+                  closeObjectsDrawer(false);
+                }
+              });
+            }
+            var dBtn = row.querySelector('.d2-obj-act-btn--del');
+            if (dBtn) {
+              dBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                deleteSceneItem(item);
+              });
+            }
+            wrap.appendChild(row);
+          })(sec.items[j]);
+        }
+        objectsListEl.appendChild(wrap);
+      }
+    }
+
+    if (objectsListEl) {
+      objectsListEl.addEventListener('pointerleave', function () {
+        setSceneHighlightForItem(null);
+        restoreCameraAfterListHover();
+      });
+    }
+    if (objectsBtnEl && objectsDrawerEl) {
+      objectsBtnEl.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var willOpen = !objectsDrawerEl.classList.contains('is-open');
+        if (willOpen) {
+          renderObjectsDrawer();
+          objectsDrawerEl.classList.add('is-open');
+          objectsBtnEl.setAttribute('aria-expanded', 'true');
+        } else {
+          closeObjectsDrawer(true);
+        }
+      });
+    }
+    if (objectsCloseEl) {
+      objectsCloseEl.addEventListener('click', function () {
+        setSceneHighlightForItem(null);
+        closeObjectsDrawer(true);
+      });
+    }
+    if (window.AIPoolWaterToys && window.AIPoolWaterToys.onCountChange) {
+      window.AIPoolWaterToys.onCountChange(function () {
+        renderObjectsDrawer();
+      });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && objectsDrawerEl && objectsDrawerEl.classList.contains('is-open')) {
+        setSceneHighlightForItem(null);
+        closeObjectsDrawer(true);
+      }
+    });
+    renderObjectsDrawer();
 
     var saveNameEl = document.getElementById('d2-save-name');
     if (saveNameEl) {
