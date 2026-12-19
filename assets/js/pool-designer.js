@@ -43,12 +43,13 @@
         lArr.push(new THREE.Vector4(0, 0, 0, 8.8));
         dArr.push(new THREE.Vector4(0, 0, 1, 0));
       }
-      var maskBuf = new Uint8Array(POOL_MASK_RES * POOL_MASK_RES);
-      var maskTex = new THREE.DataTexture(maskBuf, POOL_MASK_RES, POOL_MASK_RES, THREE.LuminanceFormat, THREE.UnsignedByteType);
+      var maskBuf = new Uint8Array(POOL_MASK_RES * POOL_MASK_RES * 4);
+      var maskTex = new THREE.DataTexture(maskBuf, POOL_MASK_RES, POOL_MASK_RES, THREE.RGBAFormat, THREE.UnsignedByteType);
       maskTex.magFilter = THREE.LinearFilter;
       maskTex.minFilter = THREE.LinearFilter;
       maskTex.wrapS = THREE.ClampToEdgeWrapping;
       maskTex.wrapT = THREE.ClampToEdgeWrapping;
+      maskTex.generateMipmaps = false;
       maskTex.flipY = false;
       maskTex.unpackAlignment = 1;
       maskTex.needsUpdate = true;
@@ -138,13 +139,13 @@
         '  vec2 inUv = (inProbeXZ + 12.0) / 24.0;',
         '  float inBounds = step(0.0, inUv.x) * step(inUv.x, 1.0) * step(0.0, inUv.y) * step(inUv.y, 1.0);',
         '  float interiorXY = texture2D(uPoolInteriorTex, clamp(inUv, 0.0, 1.0)).r * inBounds;',
-        '  float interiorY = smoothstep(uPoolWallTopY - 0.005, uPoolWallTopY - 0.025, vCausticPos.y);',
+        '  float interiorY = 1.0 - smoothstep(uPoolWallTopY - 0.025, uPoolWallTopY - 0.005, vCausticPos.y);',
         '  float interiorMask = smoothstep(0.18, 0.68, interiorXY) * interiorY;',
         '  if (interiorMask > 0.005) {',
         '    vec3 plSum = vec3(0.0);',
         '    float plDayMask = 0.0;',
         '    float cPat = aipoolCausticPattern(vCausticPos, uLightTime);',
-        '    float underW = smoothstep(uWaterLevelY + 0.24, uWaterLevelY - 0.08, vCausticPos.y);',
+        '    float underW = 1.0 - smoothstep(uWaterLevelY - 0.08, uWaterLevelY + 0.24, vCausticPos.y);',
         '    float visScale = mix(0.74, 2.05, uNightMix);',
         '    for (int li = 0; li < MAX_POOL_LIGHTS; li++) {',
         '      if (li >= uPoolLightCount) break;',
@@ -157,16 +158,17 @@
         '      float dirH = dot(normalize(vec3(-L.x, 0.0, -L.z) + vec3(0.0, 0.0, 1e-5)), fDir);',
         '      float cone = max(smoothstep(-0.26, 0.36, dirH), exp(-dist * 1.15) * 0.48);',
         '      float ndl = max(0.0, dot(cN, L) * 0.85 + 0.15);',
-        '      float atten = (1.0 / (1.0 + 0.07 * dist + 0.024 * dist * dist)) * smoothstep(lp.w, 1.4, dist);',
+        '      float atten = (1.0 / (1.0 + 0.07 * dist + 0.024 * dist * dist)) * (1.0 - smoothstep(1.4, lp.w, dist));',
         '      float baseE = cone * ndl * atten * ld.w;',
         '      float caus = cPat * uWaterLit * underW;',
         '      float wBoost = mix(1.0, 1.42, uWaterLit * underW);',
-        '      vec3 tint = mix(vec3(0.96, 0.97, 0.86), vec3(0.38, 0.90, 1.0), uWaterLit * underW);',
-        '      plSum += tint * (baseE * (0.36 * wBoost + caus * 1.15));',
-        '      plDayMask = max(plDayMask, clamp(baseE * (0.58 + caus * 0.95), 0.0, 1.0));',
+        '      vec3 tint = mix(vec3(0.62, 0.90, 1.0), vec3(0.38, 0.90, 1.0), uWaterLit * underW);',
+        '      float dryGlow = mix(0.68, 0.36 * wBoost, uWaterLit * underW);',
+        '      plSum += tint * (baseE * (dryGlow + caus * 1.15));',
+        '      plDayMask = max(plDayMask, clamp(baseE * (0.72 + caus * 0.95), 0.0, 1.0));',
         '    }',
-        '    vec3 dayTarget = gl_FragColor.rgb * mix(vec3(0.72, 0.92, 1.04), vec3(0.34, 0.84, 1.0), uWaterLit * underW);',
-        '    gl_FragColor.rgb = mix(gl_FragColor.rgb, dayTarget, plDayMask * 0.48 * (1.0 - uNightMix) * interiorMask);',
+        '    vec3 dayTarget = gl_FragColor.rgb * mix(vec3(0.58, 0.88, 1.02), vec3(0.34, 0.84, 1.0), uWaterLit * underW);',
+        '    gl_FragColor.rgb = mix(gl_FragColor.rgb, dayTarget, plDayMask * mix(0.56, 0.48, uWaterLit * underW) * (1.0 - uNightMix) * interiorMask);',
         '    gl_FragColor.rgb += plSum * visScale * interiorMask;',
         '  }',
         '}',
@@ -3223,6 +3225,49 @@
             hbm.position.set(hbw.x, hcCenterY, hbw.z);
             three.previewGroup.add(hbm);
           }
+        } else if (hoverTarget.kind === 'fixture' && hoverTarget.cellKey && cells[hoverTarget.cellKey]) {
+          var fxGroupKeys = getFixtureGroupKeys(hoverTarget.cellKey);
+          var fxKeySet = {};
+          for (var fki = 0; fki < fxGroupKeys.length; fki++) fxKeySet[fxGroupKeys[fki]] = true;
+          var fxHlMat = new THREE.MeshBasicMaterial({
+            color: hlColor,
+            transparent: true,
+            opacity: tool === 'erase' ? 0.56 : 0.44,
+            depthWrite: false,
+            depthTest: false
+          });
+          var fxMatched = 0;
+          var _fxWp = new THREE.Vector3(), _fxWq = new THREE.Quaternion(), _fxWs = new THREE.Vector3();
+          if (three.fixtureMeshes && three.fixtureMeshes.length > 0) {
+            for (var fmi = 0; fmi < three.fixtureMeshes.length; fmi++) {
+              var fMesh = three.fixtureMeshes[fmi];
+              var fUd = fMesh.userData || (fMesh.parent && fMesh.parent.userData) || {};
+              if (fUd.cellKey && fxKeySet[fUd.cellKey] && fMesh.geometry) {
+                fMesh.updateWorldMatrix(true, false);
+                fMesh.matrixWorld.decompose(_fxWp, _fxWq, _fxWs);
+                var fxHl = new THREE.Mesh(fMesh.geometry, fxHlMat);
+                fxHl.position.copy(_fxWp);
+                fxHl.quaternion.copy(_fxWq);
+                fxHl.scale.copy(_fxWs).multiplyScalar(1.06);
+                fxHl.renderOrder = 26;
+                three.previewGroup.add(fxHl);
+                fxMatched++;
+              }
+            }
+          }
+          if (fxMatched === 0) {
+            var fxFallbackPts = collectFixtureCellsPts(hoverTarget.cellKey);
+            var hlBlkH2 = Math.max(CELL_M, visibleCourses * CELL_M) + 0.02;
+            var hlGeo2 = new THREE.BoxGeometry(CELL_M * 1.02, hlBlkH2, CELL_M * 1.02);
+            var hlMat2 = new THREE.MeshBasicMaterial({ color: hlColor, transparent: true, opacity: 0.36, depthWrite: false });
+            for (var hfi = 0; hfi < fxFallbackPts.length; hfi++) {
+              var hfw = cellToWorld(fxFallbackPts[hfi].x, fxFallbackPts[hfi].y);
+              var hfm = new THREE.Mesh(hlGeo2, hlMat2);
+              hfm.userData.disposeGeo = true;
+              hfm.position.set(hfw.x, hlBlkH2 / 2, hfw.z);
+              three.previewGroup.add(hfm);
+            }
+          }
         } else if (hoverTarget.kind === 'cells' && hoverTarget.pts) {
           var hlBlkH = Math.max(CELL_M, visibleCourses * CELL_M) + 0.02;
           var hlGeo = new THREE.BoxGeometry(CELL_M * 1.02, hlBlkH, CELL_M * 1.02);
@@ -4331,7 +4376,11 @@
         for (var mzz = mz0; mzz <= mz1; mzz++) {
           var mRow = mzz * POOL_MASK_RES;
           for (var mxx = mx0; mxx <= mx1; mxx++) {
-            three.poolInteriorBuf[mRow + mxx] = 255;
+            var mOff = (mRow + mxx) * 4;
+            three.poolInteriorBuf[mOff] = 255;
+            three.poolInteriorBuf[mOff + 1] = 255;
+            three.poolInteriorBuf[mOff + 2] = 255;
+            three.poolInteriorBuf[mOff + 3] = 255;
           }
         }
       }
@@ -4388,14 +4437,14 @@
           '  vec2 bUv = (vBeamWorld.xz + 12.0) / 24.0;',
           '  float bIn = step(0.0, bUv.x) * step(bUv.x, 1.0) * step(0.0, bUv.y) * step(bUv.y, 1.0);',
           '  float bInterior = smoothstep(0.15, 0.65, texture2D(uPoolInteriorTex, clamp(bUv, 0.0, 1.0)).r * bIn);',
-          '  float bBelowTop = smoothstep(uPoolWallTopY + 0.01, uPoolWallTopY - 0.04, vBeamWorld.y);',
+          '  float bBelowTop = 1.0 - smoothstep(uPoolWallTopY - 0.04, uPoolWallTopY + 0.01, vBeamWorld.y);',
           '  if (bInterior * bBelowTop < 0.01) discard;',
           '  float axial = pow(clamp(1.0 - vBeamUv.y, 0.0, 1.0), 1.55) * smoothstep(0.0, 0.05, vBeamUv.y);',
           '  vec3 V = normalize(cameraPosition - vBeamWorld);',
           '  float viewRim = pow(abs(dot(normalize(vBeamNormal), V)), 1.55);',
-          '  float subMask = uWaterLit > 0.05 ? smoothstep(uWaterLevelY + 0.03, uWaterLevelY - 0.10, vBeamWorld.y) : 1.0;',
+          '  float subMask = uWaterLit > 0.05 ? (1.0 - smoothstep(uWaterLevelY - 0.10, uWaterLevelY + 0.03, vBeamWorld.y)) : 1.0;',
           '  float shimmer = 0.80 + 0.20 * sin(vBeamWorld.x * 4.2 + uLightTime * 1.3) * cos(vBeamWorld.z * 4.2 - uLightTime * 1.1);',
-          '  float gain = mix(0.14, 0.44, uNightMix);',
+          '  float gain = mix(0.22, 0.46, uNightMix);',
           '  float alpha = axial * viewRim * subMask * shimmer * gain * bInterior * bBelowTop;',
           '  if (alpha < 0.004) discard;',
           '  gl_FragColor = vec4(vec3(0.45, 0.92, 1.0), alpha);',
@@ -6227,8 +6276,7 @@
       if (target.kind === 'hatch') return target.id ? { kind: 'hatch', id: target.id } : null;
       if (target.kind === 'equip') return target.id ? { kind: 'equip', id: target.id } : null;
       if (target.kind === 'fixture') {
-        var fPts = collectFixtureCellsPts(target.cellKey);
-        return fPts.length > 0 ? { kind: 'cells', pts: fPts } : null;
+        return target.cellKey ? { kind: 'fixture', cellKey: target.cellKey } : null;
       }
       if (target.kind === 'block') {
         if (target.eraseIntent) {
@@ -6258,7 +6306,7 @@
         var toyBtn = document.querySelector('[data-tool="toy:' + target.toyType + '"]');
         var toySvgEl = toyBtn ? toyBtn.querySelector('svg') : null;
         var toyIcon = toySvgEl ? toySvgEl.outerHTML.replace(/class="[^"]*"/, 'width="22" height="22"') : 'block';
-        return buildTooltipPayload('Objekt', tData ? tData.title : target.toyLabel, tBullets, toyIcon, '', actionMode);
+        return buildTooltipPayload(tData ? tData.title : target.toyLabel, null, tBullets, toyIcon, '', actionMode);
       }
       if (target.kind === 'rebar') {
         return buildTooltipPayload('Skiftarmering Ø10 mm', 'Järn ' + target.ud.rebarBarId, [
@@ -8175,7 +8223,7 @@
                 if (isSub) {
                   stIn.wasSubmerged = true;
                   stIn.drainRem = 3.8;
-                  fluid.jet(fmx, fmz, ff.flowDirX, ff.flowDirZ, 2.55, fDtJet, 0.42);
+                  fluid.jet(fmx, fmz, ff.flowDirX, ff.flowDirZ, 3.85, fDtJet, 0.44);
                 } else if (!fluid.isFilling() && stIn.wasSubmerged && stIn.drainRem > 0) {
                   stIn.drainRem = Math.max(0, stIn.drainRem - fDtJet);
                   var spStr = stIn.drainRem / 3.8;
@@ -9648,8 +9696,7 @@
             var toyInfo = window.AIPoolWaterToys.getTooltipData(tAttr.slice(4));
             if (toyInfo) {
               var bList = toyInfo.bullets.slice();
-              bList.push('Klicka för att sikta & kasta i scenen');
-              showTooltipText(ev, buildTooltipPayload('Objekt', toyInfo.title, bList, tIcon, '', 'info'));
+              showTooltipText(ev, buildTooltipPayload(toyInfo.title, null, bList, tIcon, '', 'info'));
               return;
             }
           }

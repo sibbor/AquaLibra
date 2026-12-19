@@ -53,10 +53,10 @@
       weightLabel: '950 g',
       dimsLabel: 'Ø 77 × 75 cm',
       materialLabel: 'Vinyl (uppblåsbar)',
-      density: 0.15,
+      density: 0.26,
       radius: 0.38,
       halfH: 0.11,
-      restitutionWater: 0.46,
+      restitutionWater: 0.40,
       restitutionWall: 0.64,
       groundRestitution: 0.54,
       groundFriction: 0.84,
@@ -653,8 +653,8 @@
         if (subFrac > 0.005) {
           // Archimedes upward force = (submergedVolume / objectVolume) * (waterDensity / objDensity) * g
           var buoyAccel = GRAVITY * (subFrac / sp.density);
-          // Clamp extreme pop-up spikes for ultra-light inflatable toys to keep motion smooth
-          ay += Math.min(buoyAccel, GRAVITY * 5.2);
+          // Smoothly cap added-mass lift on ultra-light inflatables so they settle on waves without catapulting
+          ay += Math.min(buoyAccel, GRAVITY * (sp.buoyant ? 2.6 : 5.2));
 
           // Water relative velocity drag + responsive current drift (inlet/jetstream flow)
           var currBoost = sp.buoyant ? 1.35 : 0.85;
@@ -663,7 +663,8 @@
           var dragK = sp.dragWater * (0.28 + 0.72 * subFrac) / (0.4 + sp.mass * 0.14);
           ax -= relVx * dragK;
           az -= relVz * dragK;
-          ay -= obj.vy * dragK * 1.05;
+          var vertDamp = dragK * 1.05 + (sp.buoyant ? (6.5 / Math.max(0.18, sp.density + 0.25)) : 0);
+          ay -= obj.vy * vertDamp;
 
           // Strong wave surface slope riding & rocking for floating objects
           if (sp.buoyant && subFrac > 0.02 && subFrac < 0.98) {
@@ -798,8 +799,170 @@
           obj.vz *= -0.4;
         }
       }
+
+      // 6. Object-to-object 3D collisions, stacking & tilting (moved/grabbed objects push others)
+      if (this.objects.length >= 2) {
+        this._resolveObjectCollisions(h, core, offX, offZ);
+      }
     }
     return true;
+  };
+
+  ToysEngine.prototype._resolveObjectCollisions = function (h, core, offX, offZ) {
+    var objs = this.objects;
+    var n = objs.length;
+    for (var iter = 0; iter < 2; iter++) {
+      for (var i = 0; i < n - 1; i++) {
+        var A = objs[i];
+        var spA = A.spec;
+        var rA = spA.radius * (spA.id === 'brick' ? 0.88 : (spA.id === 'stone' ? 0.92 : 0.96));
+        var invMA = A.grabbed ? 0 : (1 / Math.max(0.05, spA.mass));
+        var sphA = (spA.id === 'cannonball' || spA.id === 'beachball');
+
+        for (var j = i + 1; j < n; j++) {
+          var B = objs[j];
+          var spB = B.spec;
+          var invMB = B.grabbed ? 0 : (1 / Math.max(0.05, spB.mass));
+          var invSum = invMA + invMB;
+          if (invSum <= 0) continue;
+
+          var rB = spB.radius * (spB.id === 'brick' ? 0.88 : (spB.id === 'stone' ? 0.92 : 0.96));
+          var dx = B.x - A.x;
+          var dy = B.y - A.y;
+          var dz = B.z - A.z;
+          var sumR = rA + rB;
+          var sumH = spA.halfH + spB.halfH;
+          if (Math.abs(dx) >= sumR || Math.abs(dz) >= sumR || Math.abs(dy) >= sumH) continue;
+
+          var dh = Math.hypot(dx, dz);
+          if (dh >= sumR) continue;
+
+          var nx = 0, ny = 0, nz = 0, pen = 0;
+          var sphB = (spB.id === 'cannonball' || spB.id === 'beachball');
+          if (sphA && sphB) {
+            var d3 = Math.hypot(dx, dy, dz);
+            if (d3 >= sumR) continue;
+            if (d3 > 1e-4) {
+              nx = dx / d3; ny = dy / d3; nz = dz / d3;
+            } else {
+              nx = 1; ny = 0; nz = 0;
+            }
+            pen = sumR - d3;
+          } else {
+            var penH = sumR - dh;
+            var penV = sumH - Math.abs(dy);
+            if (penV <= penH * 0.95) {
+              nx = 0;
+              ny = dy >= 0 ? 1 : -1;
+              nz = 0;
+              pen = penV;
+            } else {
+              if (dh > 1e-4) {
+                nx = dx / dh;
+                nz = dz / dh;
+              } else {
+                nx = 1;
+                nz = 0;
+              }
+              ny = 0;
+              pen = penH;
+            }
+          }
+
+          if (pen <= 0) continue;
+          var isVertStack = Math.abs(ny) > 0.7;
+          var corr = (pen * (isVertStack ? 0.94 : 0.85)) / invSum;
+          if (!A.grabbed) {
+            A.x -= nx * corr * invMA;
+            A.y -= ny * corr * invMA;
+            A.z -= nz * corr * invMA;
+          }
+          if (!B.grabbed) {
+            B.x += nx * corr * invMB;
+            B.y += ny * corr * invMB;
+            B.z += nz * corr * invMB;
+          }
+
+          // Re-seat grounded objects so an upper brick never pushes a lower brick underground
+          if (!A.grabbed && ny > 0.5) {
+            var gA = this._sampleFluid(core, A.x, A.z, offX, offZ);
+            var fA = (gA.idx >= 0 ? gA.groundY : 0.0) + spA.halfH;
+            if (A.y < fA) {
+              var liftA = fA - A.y;
+              A.y = fA;
+              if (!B.grabbed) B.y += liftA;
+            }
+          } else if (!B.grabbed && ny < -0.5) {
+            var gB = this._sampleFluid(core, B.x, B.z, offX, offZ);
+            var fB = (gB.idx >= 0 ? gB.groundY : 0.0) + spB.halfH;
+            if (B.y < fB) {
+              var liftB = fB - B.y;
+              B.y = fB;
+              if (!A.grabbed) A.y += liftB;
+            }
+          }
+
+          if (iter > 0) continue;
+
+          var rvx = B.vx - A.vx;
+          var rvy = B.vy - A.vy;
+          var rvz = B.vz - A.vz;
+          var vn = rvx * nx + rvy * ny + rvz * nz;
+          if (vn < 0) {
+            var e = Math.min(spA.restitutionWall || 0.35, spB.restitutionWall || 0.35);
+            if (isVertStack && Math.abs(vn) < 1.2) e = 0.04;
+            var jImp = (-(1 + e) * vn) / invSum;
+            if (!A.grabbed) {
+              A.vx -= nx * jImp * invMA;
+              A.vy -= ny * jImp * invMA;
+              A.vz -= nz * jImp * invMA;
+            }
+            if (!B.grabbed) {
+              B.vx += nx * jImp * invMB;
+              B.vy += ny * jImp * invMB;
+              B.vz += nz * jImp * invMB;
+            }
+            if (-vn > 1.35 && this.onSurfaceBounce) {
+              if (!A.grabbed && A._bounceSndCd <= 0) { A._bounceSndCd = 0.14; this.onSurfaceBounce(A, -vn, 'object'); }
+              else if (!B.grabbed && B._bounceSndCd <= 0) { B._bounceSndCd = 0.14; this.onSurfaceBounce(B, -vn, 'object'); }
+            }
+          }
+
+          // Friction & realistic tilting for stacked objects (bricks/stones resting off-center!)
+          if (isVertStack) {
+            var upper = ny > 0 ? B : A;
+            var lower = ny > 0 ? A : B;
+            if (!upper.grabbed) {
+              var fMix = clamp(14.0 * h, 0, 0.85);
+              upper.vx += (lower.vx - upper.vx) * fMix;
+              upper.vz += (lower.vz - upper.vz) * fMix;
+              if (upper.vy < lower.vy) upper.vy = lower.vy;
+              var offX2 = upper.x - lower.x;
+              var offZ2 = upper.z - lower.z;
+              var offD = Math.hypot(offX2, offZ2);
+              var minBase = Math.min(rA, rB);
+              if (offD > minBase * 0.25) {
+                var tiltAmt = clamp((offD - minBase * 0.25) / Math.max(0.06, minBase), 0, 1);
+                var dirOX = offX2 / offD, dirOZ = offZ2 / offD;
+                var targetTiltX = clamp(dirOZ * tiltAmt * 0.55, -0.55, 0.55);
+                var targetTiltZ = clamp(-dirOX * tiltAmt * 0.55, -0.55, 0.55);
+                upper.rx += (targetTiltX - upper.rx) * Math.min(1, 8.0 * h);
+                upper.rz += (targetTiltZ - upper.rz) * Math.min(1, 8.0 * h);
+                if (tiltAmt > 0.65) {
+                  upper.vx += dirOX * tiltAmt * 2.2 * h;
+                  upper.vz += dirOZ * tiltAmt * 2.2 * h;
+                }
+              } else {
+                upper.rx *= Math.pow(0.75, h * 60);
+                upper.rz *= Math.pow(0.75, h * 60);
+                upper.avx *= Math.pow(0.68, h * 60);
+                upper.avz *= Math.pow(0.68, h * 60);
+              }
+            }
+          }
+        }
+      }
+    }
   };
 
   function getCameraBackXZ(cam) {
@@ -965,25 +1128,25 @@
     canvas.height = 128;
     var ctx = canvas.getContext('2d');
     var cx = 64, cy = 64;
-    var grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, 62);
+    var grad = ctx.createRadialGradient(cx, cy, 14, cx, cy, 62);
     grad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-    grad.addColorStop(0.32, 'rgba(255,255,255,0.05)');
-    grad.addColorStop(0.50, 'rgba(241,250,255,0.82)');
-    grad.addColorStop(0.68, 'rgba(224,242,254,0.45)');
-    grad.addColorStop(0.86, 'rgba(224,242,254,0.14)');
+    grad.addColorStop(0.30, 'rgba(255,255,255,0.04)');
+    grad.addColorStop(0.50, 'rgba(241,250,255,0.52)');
+    grad.addColorStop(0.68, 'rgba(224,242,254,0.28)');
+    grad.addColorStop(0.86, 'rgba(224,242,254,0.08)');
     grad.addColorStop(1.0, 'rgba(224,242,254,0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
-    // Frothy organic foam pockets along waterline ring
-    for (var i = 0; i < 48; i++) {
-      var ang = (i / 48) * Math.PI * 2 + (i % 3) * 0.14;
-      var rad = 31 + ((i * 7) % 15);
+    // Soft organic foam pockets along waterline ring
+    for (var i = 0; i < 42; i++) {
+      var ang = (i / 42) * Math.PI * 2 + (i % 3) * 0.14;
+      var rad = 32 + ((i * 7) % 14);
       var bx = cx + Math.cos(ang) * rad;
       var by = cy + Math.sin(ang) * rad;
-      var br = 2.5 + (i % 5) * 1.1;
+      var br = 2.8 + (i % 5) * 1.2;
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,' + (0.28 + (i % 4) * 0.14).toFixed(2) + ')';
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.12 + (i % 4) * 0.05).toFixed(2) + ')';
       ctx.fill();
     }
     var tex = new THREE.CanvasTexture(canvas);
@@ -2118,11 +2281,18 @@
       dragMove: function (toyId, x, y, z) {
         var o = findObjById(toyId);
         if (!o) return;
-        o.vx = (x - o.x) * 14;
-        o.vz = (z - o.z) * 14;
+        o.vx = clamp((x - o.x) * 18, -8, 8);
+        o.vz = clamp((z - o.z) * 18, -8, 8);
         o.x = x;
         if (typeof y === 'number') o.y = Math.max(o.spec.halfH, y);
         o.z = z;
+        // Let dragged object immediately nudge nearby objects in the pile
+        if (engine.objects.length >= 2) {
+          var ctxM = getHostCtx();
+          var flM = (ctxM && ctxM.three && ((ctxM.three.fluid && ctxM.three.fluid.active) ? ctxM.three.fluid : ctxM.three.colliderGrid)) || null;
+          var coreM = (flM && flM.core) ? flM.core : flM;
+          engine._resolveObjectCollisions(0.016, coreM, (flM && flM.offX) || 0, (flM && flM.offZ) || 0);
+        }
         syncMeshes();
         var ctx = getHostCtx();
         if (ctx && ctx.requestRender) ctx.requestRender();
