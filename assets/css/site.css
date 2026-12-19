@@ -565,6 +565,36 @@ body.aipool-handbook .aipool-module-title,
 .aipool-tooltip--delete .aipool-tooltip-action { background: #fee2e2; color: #b91c1c; }
 .aipool-tooltip--warning .aipool-tooltip-action { background: #fef3c7; color: #b45309; }
 
+.aipool-tooltip-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ai-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.14rem 0.5rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  line-height: 1.15;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.aipool-tooltip-status.is-on {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.aipool-tooltip-status.is-off {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+}
+
 .aipool-tooltip-name {
   font-family: var(--ai-font);
   font-weight: 700;
@@ -1585,6 +1615,88 @@ body.aipool-handbook p {
 
 .d2-title-text {
   line-height: 1.25;
+}
+
+.d2-courses-control {
+  padding: 0.18rem 0.15rem 0.14rem 0.2rem;
+  border-bottom: 1.5px solid #cbd5e1;
+  transition: border-color 140ms ease;
+}
+
+.d2-courses-control:hover,
+.d2-courses-control:focus-within {
+  border-bottom-color: #0f62fe;
+}
+
+.d2-courses-input {
+  width: 1.55rem;
+  border: 0;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  line-height: 1.25;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.d2-courses-input::-webkit-inner-spin-button,
+.d2-courses-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.d2-courses-steppers {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 130ms ease;
+}
+
+.d2-courses-control:hover .d2-courses-steppers,
+.d2-courses-control:focus-within .d2-courses-steppers {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .d2-courses-steppers {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
+}
+
+.d2-courses-step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 11px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.d2-courses-step-btn:hover {
+  background: #e5effd;
+  color: #0f62fe;
+}
+
+.d2-courses-step-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+.d2-courses-step-btn svg {
+  width: 10px;
+  height: 7px;
+  display: block;
 }
 
 .d2-toolbar-band {

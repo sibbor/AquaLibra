@@ -7,7 +7,11 @@
   'use strict';
 
   var CELL_M = 0.25; // 1 cell = 25 cm
-  var tool = 'info'; // 'info' | 'select' | 'pan' | 'block' | 'move' | 'erase' | 'measure' | 'pipe' | 'skimmer' | 'inlet' | 'light' | 'jetstream' | 'stairs'
+  var tool = 'info'; // 'info' | 'select' | 'pan' | 'block' | 'move' | 'erase' | 'measure' | 'pipe' | 'skimmer' | 'inlet' | 'light' | 'jetstream' | 'stairs' | 'throw' | 'toy:*'
+  var impactDamage = {}; // transient physics damage per cell key (never saved to cookies/sketch)
+  function isThrowTool(t) {
+    return t === 'throw' || (typeof t === 'string' && t.indexOf('toy:') === 0);
+  }
   var orientation = 'h'; // 'h' (4x1) | 'v' (1x4)
   var equipOrientation = 0; // radianer (0, pi/2, pi, 3pi/2) för poolteknik
   var heightM = 1.5;
@@ -31,6 +35,7 @@
   }
 
   var MAX_POOL_LIGHTS = 8;
+  var POOL_MASK_RES = 192;
   function ensurePoolLightUniforms() {
     if (!three.poolLightUniforms && window.THREE) {
       var lArr = [], dArr = [];
@@ -38,10 +43,22 @@
         lArr.push(new THREE.Vector4(0, 0, 0, 8.8));
         dArr.push(new THREE.Vector4(0, 0, 1, 0));
       }
+      var maskBuf = new Uint8Array(POOL_MASK_RES * POOL_MASK_RES);
+      var maskTex = new THREE.DataTexture(maskBuf, POOL_MASK_RES, POOL_MASK_RES, THREE.LuminanceFormat, THREE.UnsignedByteType);
+      maskTex.magFilter = THREE.LinearFilter;
+      maskTex.minFilter = THREE.LinearFilter;
+      maskTex.wrapS = THREE.ClampToEdgeWrapping;
+      maskTex.wrapT = THREE.ClampToEdgeWrapping;
+      maskTex.flipY = false;
+      maskTex.unpackAlignment = 1;
+      maskTex.needsUpdate = true;
+      three.poolInteriorBuf = maskBuf;
       three.poolLightUniforms = {
         uPoolLights: { value: lArr },
         uPoolLightDirs: { value: dArr },
         uPoolLightCount: { value: 0 },
+        uPoolInteriorTex: { value: maskTex },
+        uPoolWallTopY: { value: 1.5 },
         uLightTime: { value: 0 },
         uWaterLit: { value: 0 },
         uWaterLevelY: { value: 0 },
@@ -51,16 +68,18 @@
     return three.poolLightUniforms;
   }
 
-  /** Enhances a MeshStandardMaterial with GPU underwater pool spotlight + animated water caustics. */
+  /** Enhances a MeshStandardMaterial with GPU underwater pool spotlight + animated water caustics (strictly interior-masked). */
   function applyPoolCausticShader(mat, fadeUniforms) {
     if (!mat || mat.userData._hasPoolCaustics) return mat;
     mat.userData._hasPoolCaustics = true;
-    mat.customProgramCacheKey = function () { return fadeUniforms ? 'aipool_caustics_fade_v1' : 'aipool_caustics_v1'; };
+    mat.customProgramCacheKey = function () { return fadeUniforms ? 'aipool_caustics_fade_v2' : 'aipool_caustics_v2'; };
     mat.onBeforeCompile = function (shader) {
       var pu = ensurePoolLightUniforms();
       shader.uniforms.uPoolLights = pu.uPoolLights;
       shader.uniforms.uPoolLightDirs = pu.uPoolLightDirs;
       shader.uniforms.uPoolLightCount = pu.uPoolLightCount;
+      shader.uniforms.uPoolInteriorTex = pu.uPoolInteriorTex;
+      shader.uniforms.uPoolWallTopY = pu.uPoolWallTopY;
       shader.uniforms.uLightTime = pu.uLightTime;
       shader.uniforms.uWaterLit = pu.uWaterLit;
       shader.uniforms.uWaterLevelY = pu.uWaterLevelY;
@@ -91,6 +110,8 @@
         'uniform vec4 uPoolLights[MAX_POOL_LIGHTS];',
         'uniform vec4 uPoolLightDirs[MAX_POOL_LIGHTS];',
         'uniform int uPoolLightCount;',
+        'uniform sampler2D uPoolInteriorTex;',
+        'uniform float uPoolWallTopY;',
         'uniform float uLightTime;',
         'uniform float uWaterLit;',
         'uniform float uWaterLevelY;',
@@ -112,33 +133,42 @@
 
       var fragInject = [
         'if (uPoolLightCount > 0) {',
-        '  vec3 plSum = vec3(0.0);',
-        '  float plDayMask = 0.0;',
-        '  float cPat = aipoolCausticPattern(vCausticPos, uLightTime);',
-        '  float underW = smoothstep(uWaterLevelY + 0.24, uWaterLevelY - 0.08, vCausticPos.y);',
-        '  float visScale = mix(0.68, 1.85, uNightMix);',
-        '  for (int li = 0; li < MAX_POOL_LIGHTS; li++) {',
-        '    if (li >= uPoolLightCount) break;',
-        '    vec4 lp = uPoolLights[li];',
-        '    vec4 ld = uPoolLightDirs[li];',
-        '    vec3 Lvec = lp.xyz - vCausticPos;',
-        '    float dist = length(Lvec);',
-        '    vec3 L = Lvec / max(0.001, dist);',
-        '    vec3 fDir = normalize(vec3(ld.x, 0.0, ld.z) + vec3(0.0, 0.0, 1e-5));',
-        '    float dirH = dot(normalize(vec3(-L.x, 0.0, -L.z) + vec3(0.0, 0.0, 1e-5)), fDir);',
-        '    float cone = max(smoothstep(-0.26, 0.36, dirH), exp(-dist * 1.15) * 0.48);',
-        '    float ndl = max(0.0, dot(normalize(vCausticN), L) * 0.78 + 0.22);',
-        '    float atten = (1.0 / (1.0 + 0.08 * dist + 0.028 * dist * dist)) * smoothstep(lp.w, 1.4, dist);',
-        '    float baseE = cone * ndl * atten * ld.w;',
-        '    float caus = cPat * uWaterLit * underW;',
-        '    float wBoost = mix(1.0, 1.38, uWaterLit * underW);',
-        '    vec3 tint = mix(vec3(0.96, 0.97, 0.86), vec3(0.38, 0.90, 1.0), uWaterLit * underW);',
-        '    plSum += tint * (baseE * (0.32 * wBoost + caus * 1.10));',
-        '    plDayMask = max(plDayMask, clamp(baseE * (0.55 + caus * 0.95), 0.0, 1.0));',
+        '  vec3 cN = normalize(vCausticN + vec3(0.0, 1e-5, 0.0));',
+        '  vec2 inProbeXZ = vCausticPos.xz + cN.xz * 0.10;',
+        '  vec2 inUv = (inProbeXZ + 12.0) / 24.0;',
+        '  float inBounds = step(0.0, inUv.x) * step(inUv.x, 1.0) * step(0.0, inUv.y) * step(inUv.y, 1.0);',
+        '  float interiorXY = texture2D(uPoolInteriorTex, clamp(inUv, 0.0, 1.0)).r * inBounds;',
+        '  float interiorY = smoothstep(uPoolWallTopY - 0.005, uPoolWallTopY - 0.025, vCausticPos.y);',
+        '  float interiorMask = smoothstep(0.18, 0.68, interiorXY) * interiorY;',
+        '  if (interiorMask > 0.005) {',
+        '    vec3 plSum = vec3(0.0);',
+        '    float plDayMask = 0.0;',
+        '    float cPat = aipoolCausticPattern(vCausticPos, uLightTime);',
+        '    float underW = smoothstep(uWaterLevelY + 0.24, uWaterLevelY - 0.08, vCausticPos.y);',
+        '    float visScale = mix(0.74, 2.05, uNightMix);',
+        '    for (int li = 0; li < MAX_POOL_LIGHTS; li++) {',
+        '      if (li >= uPoolLightCount) break;',
+        '      vec4 lp = uPoolLights[li];',
+        '      vec4 ld = uPoolLightDirs[li];',
+        '      vec3 Lvec = lp.xyz - vCausticPos;',
+        '      float dist = length(Lvec);',
+        '      vec3 L = Lvec / max(0.001, dist);',
+        '      vec3 fDir = normalize(vec3(ld.x, 0.0, ld.z) + vec3(0.0, 0.0, 1e-5));',
+        '      float dirH = dot(normalize(vec3(-L.x, 0.0, -L.z) + vec3(0.0, 0.0, 1e-5)), fDir);',
+        '      float cone = max(smoothstep(-0.26, 0.36, dirH), exp(-dist * 1.15) * 0.48);',
+        '      float ndl = max(0.0, dot(cN, L) * 0.85 + 0.15);',
+        '      float atten = (1.0 / (1.0 + 0.07 * dist + 0.024 * dist * dist)) * smoothstep(lp.w, 1.4, dist);',
+        '      float baseE = cone * ndl * atten * ld.w;',
+        '      float caus = cPat * uWaterLit * underW;',
+        '      float wBoost = mix(1.0, 1.42, uWaterLit * underW);',
+        '      vec3 tint = mix(vec3(0.96, 0.97, 0.86), vec3(0.38, 0.90, 1.0), uWaterLit * underW);',
+        '      plSum += tint * (baseE * (0.36 * wBoost + caus * 1.15));',
+        '      plDayMask = max(plDayMask, clamp(baseE * (0.58 + caus * 0.95), 0.0, 1.0));',
+        '    }',
+        '    vec3 dayTarget = gl_FragColor.rgb * mix(vec3(0.72, 0.92, 1.04), vec3(0.34, 0.84, 1.0), uWaterLit * underW);',
+        '    gl_FragColor.rgb = mix(gl_FragColor.rgb, dayTarget, plDayMask * 0.48 * (1.0 - uNightMix) * interiorMask);',
+        '    gl_FragColor.rgb += plSum * visScale * interiorMask;',
         '  }',
-        '  vec3 dayTarget = gl_FragColor.rgb * mix(vec3(0.72, 0.92, 1.04), vec3(0.34, 0.84, 1.0), uWaterLit * underW);',
-        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, dayTarget, plDayMask * 0.48 * (1.0 - uNightMix));',
-        '  gl_FragColor.rgb += plSum * visScale;',
         '}',
         '#include <tonemapping_fragment>'
       ].join('\n');
@@ -208,7 +238,14 @@
     }
     if (three.dirLight) {
       three.dirLight.color.setHex(nightMode ? 0x8aa8dc : 0xffffff);
-      three.dirLight.intensity = nightMode ? 0.16 : 0.75;
+      three.dirLight.intensity = nightMode ? 0.14 : 0.56;
+    }
+    if (three.fillLight) {
+      three.fillLight.color.setHex(nightMode ? 0x6b8cc4 : 0xffffff);
+      three.fillLight.intensity = nightMode ? 0.06 : 0.28;
+    }
+    if (three.shadowPlaneMat) {
+      three.shadowPlaneMat.opacity = nightMode ? 0.24 : 0.34;
     }
     if (three.worldCache) {
       if (three.worldCache.edgeMat) three.worldCache.edgeMat.color.setHex(nightMode ? 0x1e3a68 : 0x162e51);
@@ -231,9 +268,9 @@
       if (pcTheme.pipeBackwashFadeMat) { pcTheme.pipeBackwashFadeMat.emissive.setHex(bEm); pcTheme.pipeBackwashFadeMat.emissiveIntensity = bInt; }
     }
     if (three.poolLightPool) {
-      var actLCnt = pu ? pu.uPoolLightCount.value : 0;
       for (var pliT = 0; pliT < three.poolLightPool.pointLights.length; pliT++) {
-        three.poolLightPool.pointLights[pliT].intensity = pliT < actLCnt ? (nightMode ? 2.6 : 0.42) : 0;
+        three.poolLightPool.pointLights[pliT].intensity = 0;
+        three.poolLightPool.pointLights[pliT].castShadow = false;
       }
     }
     if (three.fluid && pu) {
@@ -242,6 +279,7 @@
     requestRender();
   }
   function resetFluidState(seedMode) {
+    impactDamage = {};
     three.fluidSeedMode = seedMode || 'instant';
     three.fluidPoolMask = null;
     three.fluidRegionKeys = {};
@@ -250,6 +288,9 @@
     if (three.fluid) {
       three.fluid.reset();
       three.fluid.setActive(false);
+    }
+    if (window.AIPoolWaterToys && window.AIPoolWaterToys.clearAll) {
+      window.AIPoolWaterToys.clearAll();
     }
   }
   var visibleCourses = 6;
@@ -646,6 +687,84 @@
     return Boolean(getCellCourseMask(c, courses) & (1 << course));
   }
 
+  function getEffectiveCellCourseMask(c, courses) {
+    if (!c) return 0;
+    var m = getCellCourseMask(c, courses);
+    var dk = impactDamage[keyOf(c.x, c.y)];
+    if (dk) m &= ~dk;
+    return m;
+  }
+
+  function hasEffectiveCellCourse(c, course, courses) {
+    return Boolean(getEffectiveCellCourseMask(c, courses) & (1 << course));
+  }
+
+  function clearImpactDamageAt(x, y, targetCourse) {
+    var k = keyOf(x, y);
+    if (!impactDamage[k]) return;
+    if (typeof targetCourse === 'number') {
+      impactDamage[k] &= ~(1 << targetCourse);
+      if (!impactDamage[k]) delete impactDamage[k];
+    } else {
+      delete impactDamage[k];
+    }
+  }
+
+  /** Knocks out struck wall block(s) transiently on heavy projectile impact without saving to the sketch. */
+  function breakBlockAt(wx, wy, wz) {
+    if (!three.initialized) return false;
+    var courses = getCourseCount();
+    var visC = Math.max(1, Math.min(courses, visibleCourses));
+    var cr = Math.max(0, Math.min(visC - 1, Math.floor(Math.max(0, wy - 0.03) / CELL_M)));
+    var cx = Math.round((wx + three.centerOffset.x) / CELL_M);
+    var cz = Math.round((wz + three.centerOffset.z) / CELL_M);
+
+    // Search struck cell & immediate 1-cell ring for an intact wall course
+    var targetCell = null;
+    var targetCr = cr;
+    var offs = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    for (var oi = 0; oi < offs.length; oi++) {
+      var ck = keyOf(cx + offs[oi][0], cz + offs[oi][1]);
+      var c = cells[ck];
+      if (!c || c.fixture === 'stairs') continue;
+      if (hasEffectiveCellCourse(c, cr, courses)) {
+        targetCell = c;
+        targetCr = cr;
+        break;
+      }
+      if (cr > 0 && hasEffectiveCellCourse(c, cr - 1, courses)) {
+        targetCell = c;
+        targetCr = cr - 1;
+        break;
+      }
+    }
+    if (!targetCell) return false;
+
+    var bit = 1 << targetCr;
+    var brokenPts = [];
+    var tKey = keyOf(targetCell.x, targetCell.y);
+    impactDamage[tKey] = (impactDamage[tKey] || 0) | bit;
+    brokenPts.push({ x: targetCell.x, y: targetCell.y });
+
+    // Punch a 2-cell (~50 cm) opening along the wall run when adjacent neighbor is intact
+    var adjDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var ai = 0; ai < adjDirs.length; ai++) {
+      var nk = keyOf(targetCell.x + adjDirs[ai][0], targetCell.y + adjDirs[ai][1]);
+      var nc = cells[nk];
+      if (nc && nc.fixture !== 'stairs' && hasEffectiveCellCourse(nc, targetCr, courses)) {
+        impactDamage[nk] = (impactDamage[nk] || 0) | bit;
+        brokenPts.push({ x: nc.x, y: nc.y });
+        break;
+      }
+    }
+
+    invalidateSegmentCache();
+    spawnActionEffect(brokenPts, '#d4351c', 'erase');
+    rebuildWorldGroup(false);
+    if (three.fluid && three.fluid.core) three.fluid.core.wake();
+    return true;
+  }
+
   function countMaskBits(m) {
     var cnt = 0;
     while (m) { cnt += m & 1; m >>>= 1; }
@@ -660,6 +779,7 @@
     var fullMask = getFullCourseMask(courses);
     for (var j = 0; j < pts.length; j++) {
       var k = keyOf(pts[j].x, pts[j].y);
+      clearImpactDamageAt(pts[j].x, pts[j].y, targetCourse);
       var existing = cells[k];
       if (!existing) {
         cells[k] = { x: pts[j].x, y: pts[j].y, blockId: bid, fixture: null };
@@ -911,19 +1031,27 @@
     return false;
   }
 
+  function syncVisToggleEl(id, isOn) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (el.tagName === 'INPUT') {
+      el.checked = Boolean(isOn);
+    } else {
+      applyBtnStyle(el, Boolean(isOn), el.getAttribute('data-active-color'), true);
+      el.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    }
+  }
+
   function ensureVisibility(category) {
     if (category === 'components' && !showComponents) {
       showComponents = true;
-      var cbComp = document.getElementById('d2-toggle-components');
-      if (cbComp) cbComp.checked = true;
+      syncVisToggleEl('d2-toggle-components', true);
     } else if (category === 'techroom' && !showTechRoom) {
       showTechRoom = true;
-      var cbTech = document.getElementById('d2-toggle-techroom');
-      if (cbTech) cbTech.checked = true;
+      syncVisToggleEl('d2-toggle-techroom', true);
     } else if (category === 'measures' && !showMeasures) {
       showMeasures = true;
-      var cbMeas = document.getElementById('d2-toggle-measures');
-      if (cbMeas) cbMeas.checked = true;
+      syncVisToggleEl('d2-toggle-measures', true);
     }
   }
 
@@ -1174,14 +1302,15 @@
       var storedOrient = localStorage.getItem('aipool_block_orientation');
       if (storedOrient === 'h' || storedOrient === 'v') orientation = storedOrient;
     } catch (eOrient) { }
-    if (typeof saved.t === 'string' && saved.t) {
+    if (typeof saved.t === 'string' && saved.t && !isThrowTool(saved.t)) {
       tool = saved.t;
     } else {
       try {
         var storedTool = localStorage.getItem('aipool_last_tool');
-        if (storedTool) tool = storedTool;
+        if (storedTool && !isThrowTool(storedTool)) tool = storedTool;
       } catch (eTool) { }
     }
+    impactDamage = {};
     cells = {};
     invalidateSegmentCache();
     var cmMap = (saved.cm && typeof saved.cm === 'object') ? saved.cm : null;
@@ -1252,20 +1381,13 @@
       if (typeof saved.v.courses === 'number' && !isNaN(saved.v.courses)) {
         visibleCourses = Math.max(1, Math.min(maxCourses, Math.round(saved.v.courses)));
       }
-      var cbR = document.getElementById('d2-toggle-rebar');
-      var cbB = document.getElementById('d2-toggle-birons');
-      var cbC = document.getElementById('d2-toggle-components');
-      var cbT = document.getElementById('d2-toggle-techroom');
-      var cbM = document.getElementById('d2-toggle-measures');
-      var cbW = document.getElementById('d2-toggle-water');
-      var cbTr = document.getElementById('d2-toggle-transparency');
-      if (cbR) cbR.checked = showRebarOverlay;
-      if (cbB) cbB.checked = showBIrons;
-      if (cbC) cbC.checked = showComponents;
-      if (cbT) cbT.checked = showTechRoom;
-      if (cbM) cbM.checked = showMeasures;
-      if (cbW) cbW.checked = showWater;
-      if (cbTr) cbTr.checked = showTransparency;
+      syncVisToggleEl('d2-toggle-rebar', showRebarOverlay);
+      syncVisToggleEl('d2-toggle-birons', showBIrons);
+      syncVisToggleEl('d2-toggle-components', showComponents);
+      syncVisToggleEl('d2-toggle-techroom', showTechRoom);
+      syncVisToggleEl('d2-toggle-measures', showMeasures);
+      syncVisToggleEl('d2-toggle-water', showWater);
+      syncVisToggleEl('d2-toggle-transparency', showTransparency);
       if (typeof syncAnimButton === 'function') syncAnimButton();
       applyDayNightTheme();
     }
@@ -1274,6 +1396,7 @@
       inpCourses.max = String(maxCourses);
       inpCourses.value = String(visibleCourses);
     }
+    if (typeof syncCoursesUI === 'function') syncCoursesUI();
     if (saved.cam && typeof saved.cam === 'object') {
       if (saved.cam.mode === 'top' || saved.cam.mode === 'side' || saved.cam.mode === '3d') {
         cameraMode = saved.cam.mode;
@@ -2533,6 +2656,13 @@
       if (Math.hypot(dx, dz) > 0.001) {
         return Math.atan2(dx, dz);
       }
+      if (typeof three.camera.updateMatrixWorld === 'function') three.camera.updateMatrixWorld();
+      var me = three.camera.matrixWorld && three.camera.matrixWorld.elements;
+      if (me && me.length >= 11) {
+        var bx = -me[4];
+        var bz = -me[6];
+        if (Math.hypot(bx, bz) > 0.05) return Math.atan2(bx, bz);
+      }
     }
     return cameraYawRad;
   }
@@ -2628,15 +2758,24 @@
     var el = document.getElementById('d2-pool-outer-dims');
     if (!el) return;
     var b = getBounds();
+    var textEl = document.getElementById('d2-outer-dims-text');
     if (!hasActiveDrawing || b.empty) {
       el.classList.add('hidden');
-      el.textContent = '';
+      if (textEl) textEl.textContent = '';
+      else el.textContent = '';
       return;
     }
     var lenMm = (b.maxX - b.minX + 1) * 250;
     var widMm = (b.maxY - b.minY + 1) * 250;
-    var hMm = Math.round(heightM * 1000);
-    el.textContent = 'Yttermått: ' + lenMm.toLocaleString('sv-SE') + ' × ' + widMm.toLocaleString('sv-SE') + ' mm  ·  Höjd: ' + hMm.toLocaleString('sv-SE') + ' mm';
+    var dimStr = 'Yttermått: ' + lenMm.toLocaleString('sv-SE') + ' × ' + widMm.toLocaleString('sv-SE') + ' mm';
+    if (textEl) {
+      textEl.textContent = dimStr;
+      var hSel = document.getElementById('d2-height');
+      if (hSel) hSel.value = String(heightM);
+    } else {
+      var hMm = Math.round(heightM * 1000);
+      el.textContent = dimStr + '  ·  Höjd: ' + hMm.toLocaleString('sv-SE') + ' mm';
+    }
     el.classList.remove('hidden');
   }
 
@@ -3414,6 +3553,7 @@
         grp.add(eLine);
       }
       if (!isPreview) {
+        mesh.receiveShadow = true;
         three.stairMeshes.push(mesh);
       }
     }
@@ -3437,6 +3577,7 @@
         grp.add(eLine);
       }
       if (!isPreview) {
+        mesh.receiveShadow = true;
         three.stairMeshes.push(mesh);
       }
     }
@@ -3506,7 +3647,7 @@
         cutInnerMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
         cutOuterGeo: new THREE.BoxGeometry(CELL_M * 0.92, 0.025, CELL_M * 0.92),
         cutInnerGeo: new THREE.BoxGeometry(CELL_M * 0.42, 0.032, CELL_M * 0.42),
-        bIronGeo: new THREE.CylinderGeometry(0.024, 0.024, 0.80, 10),
+        bIronGeo: new THREE.CylinderGeometry(0.011, 0.011, 0.80, 10),
         matRebarBlue: new THREE.LineBasicMaterial({ color: 0x0f62fe }),
         matRebarBrown: new THREE.LineBasicMaterial({ color: 0xb34d00 }),
         hatchGeo: new THREE.BoxGeometry(1.0, 0.04, 1.0),
@@ -3705,9 +3846,9 @@
             var x = b.minX;
             while (x <= b.maxX) {
               var ck0 = keyOf(x, y), ck1 = keyOf(x + 1, y);
-              if (hasCellCourse(cells[ck0], course, courses) && !used[ck0] && hasCellCourse(cells[ck1], course, courses) && !used[ck1]) {
+              if (hasEffectiveCellCourse(cells[ck0], course, courses) && !used[ck0] && hasEffectiveCellCourse(cells[ck1], course, courses) && !used[ck1]) {
                 var startX = x;
-                while (x <= b.maxX && hasCellCourse(cells[keyOf(x, y)], course, courses) && !used[keyOf(x, y)]) x++;
+                while (x <= b.maxX && hasEffectiveCellCourse(cells[keyOf(x, y)], course, courses) && !used[keyOf(x, y)]) x++;
                 emitStaggeredRun(startX, x, takeCorner, function (pos, span) {
                   for (var u = 0; u < span; u++) used[keyOf(pos + u, y)] = true;
                   addBlockMesh(pos, y, span, 1, course, null, null, isCourseGhost);
@@ -3722,9 +3863,9 @@
             var vy = b.minY;
             while (vy <= b.maxY) {
               var vk0 = keyOf(vx, vy), vk1 = keyOf(vx, vy + 1);
-              if (hasCellCourse(cells[vk0], course, courses) && !used[vk0] && hasCellCourse(cells[vk1], course, courses) && !used[vk1]) {
+              if (hasEffectiveCellCourse(cells[vk0], course, courses) && !used[vk0] && hasEffectiveCellCourse(cells[vk1], course, courses) && !used[vk1]) {
                 var startY = vy;
-                while (vy <= b.maxY && hasCellCourse(cells[keyOf(vx, vy)], course, courses) && !used[keyOf(vx, vy)]) vy++;
+                while (vy <= b.maxY && hasEffectiveCellCourse(cells[keyOf(vx, vy)], course, courses) && !used[keyOf(vx, vy)]) vy++;
                 emitStaggeredRun(startY, vy, takeCorner, function (posY, spanY) {
                   for (var uy = 0; uy < spanY; uy++) used[keyOf(vx, posY + uy)] = true;
                   addBlockMesh(vx, posY, 1, spanY, course, null, null, isCourseGhost);
@@ -3744,7 +3885,7 @@
 
         for (var sk = 0; sk < keys.length; sk++) {
           var sc = cells[keys[sk]];
-          if (hasCellCourse(sc, course, courses) && !used[keyOf(sc.x, sc.y)]) {
+          if (hasEffectiveCellCourse(sc, course, courses) && !used[keyOf(sc.x, sc.y)]) {
             used[keyOf(sc.x, sc.y)] = true;
             addBlockMesh(sc.x, sc.y, 1, 1, course, null, null, isCourseGhost);
           }
@@ -3788,9 +3929,11 @@
         if (bObj.isGhost) {
           inst.renderOrder = 2;
         } else if (bObj.fixType) {
+          inst.receiveShadow = true;
           inst.userData = { isInstancedBlocks: true, fixture: bObj.fixType, instanceMeta: metaArr };
           three.fixtureMeshes.push(inst);
         } else {
+          inst.receiveShadow = true;
           inst.userData = { isInstancedBlocks: true, instanceMeta: metaArr };
           three.blockMeshes.push(inst);
         }
@@ -4103,8 +4246,8 @@
       }
     }
 
-    // Inspection hatches (4x4 cells = 1.00 x 1.00 m with red dashed border)
-    if (showComponents) {
+    // Inspection hatches (4x4 cells = 1.00 x 1.00 m with red dashed border) — Poolteknik
+    if (showTechRoom) {
       for (var hIdx = 0; hIdx < hatches.length; hIdx++) {
         var ht = hatches[hIdx];
         var hPlate = new THREE.Mesh(wc.hatchGeo, wc.hatchMat);
@@ -4165,18 +4308,41 @@
         }));
       }
       var slabMesh = new THREE.Mesh(slabGeo, three.slabMat);
+      slabMesh.receiveShadow = true;
       slabMesh.userData = { disposeGeo: true, isPoolSlab: true };
       three.worldGroup.add(slabMesh);
       three.slabGeo = slabGeo;
     }
 
-    // Always update underwater pool light uniforms, real PointLights, and volumetric beam cones
+    // Always update underwater pool light uniforms, interior light mask, and volumetric beam cones
     var puWorld = ensurePoolLightUniforms();
     var pLightCount = 0;
+    if (puWorld && three.poolInteriorBuf) {
+      three.poolInteriorBuf.fill(0);
+      var maskStep = 24.0 / POOL_MASK_RES;
+      var inMKeys = Object.keys(wTopo.inside || {});
+      for (var imk = 0; imk < inMKeys.length; imk++) {
+        var ipP = inMKeys[imk].split(',');
+        var iW = cellToWorld(Number(ipP[0]), Number(ipP[1]));
+        var mx0 = Math.max(0, Math.floor((iW.x - 0.125 + 12.0) / maskStep));
+        var mx1 = Math.min(POOL_MASK_RES - 1, Math.ceil((iW.x + 0.125 + 12.0) / maskStep) - 1);
+        var mz0 = Math.max(0, Math.floor((iW.z - 0.125 + 12.0) / maskStep));
+        var mz1 = Math.min(POOL_MASK_RES - 1, Math.ceil((iW.z + 0.125 + 12.0) / maskStep) - 1);
+        for (var mzz = mz0; mzz <= mz1; mzz++) {
+          var mRow = mzz * POOL_MASK_RES;
+          for (var mxx = mx0; mxx <= mx1; mxx++) {
+            three.poolInteriorBuf[mRow + mxx] = 255;
+          }
+        }
+      }
+      puWorld.uPoolInteriorTex.value.needsUpdate = true;
+      puWorld.uPoolWallTopY.value = courses * CELL_M;
+    }
     if (!three.poolLightPool && three.poolLightsGroup) {
       var realPtLights = [];
       for (var rli = 0; rli < 4; rli++) {
         var rPtL = new THREE.PointLight(0x7dd3fc, 0, 10.5, 1.35);
+        rPtL.castShadow = false;
         three.poolLightsGroup.add(rPtL);
         realPtLights.push(rPtL);
       }
@@ -4192,7 +4358,9 @@
           uLightTime: puWorld.uLightTime,
           uWaterLit: puWorld.uWaterLit,
           uWaterLevelY: puWorld.uWaterLevelY,
-          uNightMix: puWorld.uNightMix
+          uNightMix: puWorld.uNightMix,
+          uPoolInteriorTex: puWorld.uPoolInteriorTex,
+          uPoolWallTopY: puWorld.uPoolWallTopY
         },
         vertexShader: [
           'varying vec2 vBeamUv;',
@@ -4211,17 +4379,24 @@
           'uniform float uWaterLit;',
           'uniform float uWaterLevelY;',
           'uniform float uNightMix;',
+          'uniform sampler2D uPoolInteriorTex;',
+          'uniform float uPoolWallTopY;',
           'varying vec2 vBeamUv;',
           'varying vec3 vBeamWorld;',
           'varying vec3 vBeamNormal;',
           'void main() {',
+          '  vec2 bUv = (vBeamWorld.xz + 12.0) / 24.0;',
+          '  float bIn = step(0.0, bUv.x) * step(bUv.x, 1.0) * step(0.0, bUv.y) * step(bUv.y, 1.0);',
+          '  float bInterior = smoothstep(0.15, 0.65, texture2D(uPoolInteriorTex, clamp(bUv, 0.0, 1.0)).r * bIn);',
+          '  float bBelowTop = smoothstep(uPoolWallTopY + 0.01, uPoolWallTopY - 0.04, vBeamWorld.y);',
+          '  if (bInterior * bBelowTop < 0.01) discard;',
           '  float axial = pow(clamp(1.0 - vBeamUv.y, 0.0, 1.0), 1.55) * smoothstep(0.0, 0.05, vBeamUv.y);',
           '  vec3 V = normalize(cameraPosition - vBeamWorld);',
           '  float viewRim = pow(abs(dot(normalize(vBeamNormal), V)), 1.55);',
           '  float subMask = uWaterLit > 0.05 ? smoothstep(uWaterLevelY + 0.03, uWaterLevelY - 0.10, vBeamWorld.y) : 1.0;',
           '  float shimmer = 0.80 + 0.20 * sin(vBeamWorld.x * 4.2 + uLightTime * 1.3) * cos(vBeamWorld.z * 4.2 - uLightTime * 1.1);',
           '  float gain = mix(0.14, 0.44, uNightMix);',
-          '  float alpha = axial * viewRim * subMask * shimmer * gain;',
+          '  float alpha = axial * viewRim * subMask * shimmer * gain * bInterior * bBelowTop;',
           '  if (alpha < 0.004) discard;',
           '  gl_FragColor = vec4(vec3(0.45, 0.92, 1.0), alpha);',
           '}'
@@ -4261,7 +4436,8 @@
           if (pLightCount < three.poolLightPool.pointLights.length) {
             var rpL = three.poolLightPool.pointLights[pLightCount];
             rpL.position.set(plW.x + plN.x * 0.52, plY, plW.z + plN.z * 0.52);
-            rpL.intensity = nightMode ? 2.6 : 0.42;
+            rpL.intensity = 0;
+            rpL.castShadow = false;
           }
           if (pLightCount < three.poolLightPool.beams.length) {
             var bmL = three.poolLightPool.beams[pLightCount];
@@ -4276,6 +4452,7 @@
     if (three.poolLightPool) {
       for (var pliOff = pLightCount; pliOff < three.poolLightPool.pointLights.length; pliOff++) {
         three.poolLightPool.pointLights[pliOff].intensity = 0;
+        three.poolLightPool.pointLights[pliOff].castShadow = false;
       }
       for (var bmiOff = pLightCount; bmiOff < three.poolLightPool.beams.length; bmiOff++) {
         three.poolLightPool.beams[bmiOff].visible = false;
@@ -4392,7 +4569,7 @@
           }
           continue;
         }
-        var cm = getCellCourseMask(sc, courses) & visCourseMask;
+        var cm = getEffectiveCellCourseMask(sc, courses) & visCourseMask;
         if (cm === visCourseMask) {
           for (var sx = 0; sx < sub; sx++) {
             for (var sz = 0; sz < sub; sz++) {
@@ -4612,7 +4789,7 @@
               if (wTopo.inside[nk] && !visitedIn[nk]) {
                 visitedIn[nk] = true; cq.push(nk);
               } else if (cells[nk] && cells[nk].fixture !== 'stairs') {
-                if ((getCellCourseMask(cells[nk], courses) & fullCMask) !== fullCMask) {
+                if ((getEffectiveCellCourseMask(cells[nk], courses) & fullCMask) !== fullCMask) {
                   hasOpenWallHole = true;
                 }
               }
@@ -4677,11 +4854,76 @@
       three.fluidSeedMode = 'none';
       fluid.setVisible(showWater || fluid.isDrainingOff());
       three.fluidPoolMask = poolMask;
+      three.colliderGrid = fluid;
     } else if (!opts.deferFluid && fluid) {
       fluid.reset();
       fluid.setActive(false);
       three.fluidPoolMask = null;
       three.fluidSeedMode = showWater ? 'instant' : 'none';
+      if (!b.empty) {
+        var dcW = (b.maxX - b.minX + 1) + 2;
+        var dcH = (b.maxY - b.minY + 1) + 2;
+        var dcN = dcW * dcH;
+        var dcMinX = b.minX - 1, dcMinY = b.minY - 1;
+        if (!three._dryCollider || three._dryCollider.n !== dcN) {
+          three._dryCollider = {
+            n: dcN,
+            solid: new Uint8Array(dcN),
+            bed: new Float32Array(dcN),
+            holeTop: new Float32Array(dcN),
+            poolMask: new Uint8Array(dcN),
+            d: null,
+            vx: null,
+            vz: null
+          };
+        }
+        var dCore = three._dryCollider;
+        dCore.W = dcW;
+        dCore.H = dcH;
+        dCore.dx = CELL_M;
+        dCore.ox = (dcMinX - 0.5) * CELL_M;
+        dCore.oz = (dcMinY - 0.5) * CELL_M;
+        var visCMax = Math.max(1, Math.min(courses, visibleCourses));
+        var visCMaskDry = (1 << visCMax) - 1;
+        dCore.wallTop = visCMax * CELL_M;
+        dCore.solid.fill(0);
+        dCore.bed.fill(0);
+        dCore.holeTop.fill(0);
+        dCore.poolMask.fill(0);
+        for (var dci = 0; dci < keys.length; dci++) {
+          var dcCell = cells[keys[dci]];
+          var dcx = dcCell.x - dcMinX, dcy = dcCell.y - dcMinY;
+          if (dcx < 0 || dcx >= dcW || dcy < 0 || dcy >= dcH) continue;
+          var dcIdx = dcy * dcW + dcx;
+          if (dcCell.fixture === 'stairs') {
+            dCore.bed[dcIdx] = Math.min(visCMax * CELL_M, (dcCell.stairCourses || 1) * CELL_M);
+            continue;
+          }
+          var dcm = getEffectiveCellCourseMask(dcCell, courses) & visCMaskDry;
+          if (dcm === visCMaskDry) {
+            dCore.solid[dcIdx] = 1;
+          } else {
+            var lowM = 0;
+            while (lowM < visCMax && (dcm & (1 << lowM))) lowM++;
+            var highM = lowM;
+            while (highM < visCMax && !(dcm & (1 << highM))) highM++;
+            dCore.bed[dcIdx] = lowM * CELL_M;
+            dCore.holeTop[dcIdx] = highM * CELL_M;
+          }
+        }
+        var inK = wTopo.inside ? Object.keys(wTopo.inside) : [];
+        for (var ikD = 0; ikD < inK.length; ikD++) {
+          var ipD = inK[ikD].split(',');
+          var ixD = Number(ipD[0]) - dcMinX, izD = Number(ipD[1]) - dcMinY;
+          if (ixD >= 0 && ixD < dcW && izD >= 0 && izD < dcH) {
+            var pidD = izD * dcW + ixD;
+            if (!dCore.solid[pidD]) dCore.poolMask[pidD] = 1;
+          }
+        }
+        three.colliderGrid = { core: dCore, offX: -three.centerOffset.x, offZ: -three.centerOffset.z };
+      } else {
+        three.colliderGrid = null;
+      }
     }
 
     refreshRaycastTargets();
@@ -4917,7 +5159,7 @@
     }
     three.pipeMeshes = [];
     three.pipeCurves = [];
-    if (!showComponents || pipes.length === 0) {
+    if (!showTechRoom || pipes.length === 0) {
       refreshRaycastTargets();
       requestRender();
       return;
@@ -4990,18 +5232,6 @@
       pc.fadeUniforms.uFadeEndY.value = Math.max(visibleTopY + 0.12, (courses - 0.5) * CELL_M);
     }
     var pipeYDefault = 0.12;
-
-    function isPipeTech(pipeObj, ptsArr) {
-      if (pipeObj.sourceKey) {
-        for (var qi = 0; qi < equip.length; qi++) {
-          if (equip[qi].id === pipeObj.sourceKey) return true;
-        }
-      }
-      if (ptsArr && ptsArr.length > 0) {
-        if (findEquipNear(ptsArr[0], 0.56) || findEquipNear(ptsArr[ptsArr.length - 1], 0.56)) return true;
-      }
-      return false;
-    }
 
     function computeTeeYaw(teePipe) {
       var tPt = teePipe.teeAt.pt;
@@ -5184,7 +5414,6 @@
           }
         }
       }
-      if (!showTechRoom && isPipeTech(pipeObj, renderPts)) continue;
       if (srcPort) {
         addCompressionFitting(srcPort.x, srcPort.y, srcPort.z, srcPort.axis.x, srcPort.axis.y, srcPort.axis.z);
       } else if (srcEqObj && renderPts.length >= 2) {
@@ -5372,6 +5601,8 @@
     var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     wrap.appendChild(renderer.domElement);
     window.addEventListener('resize', resizeThreeScene);
@@ -5411,9 +5642,31 @@
 
     var ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
     scene.add(ambientLight);
-    var dir = new THREE.DirectionalLight(0xffffff, 0.75);
-    dir.position.set(12, 18, 10);
+    var dir = new THREE.DirectionalLight(0xffffff, 0.56);
+    dir.position.set(1.0, 24, 0.8);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    dir.shadow.radius = 2.4;
+    dir.shadow.camera.near = 1;
+    dir.shadow.camera.far = 55;
+    dir.shadow.camera.left = -15;
+    dir.shadow.camera.right = 15;
+    dir.shadow.camera.top = 15;
+    dir.shadow.camera.bottom = -15;
+    dir.shadow.bias = -0.0005;
+    dir.shadow.normalBias = 0.02;
     scene.add(dir);
+    var fillDir = new THREE.DirectionalLight(0xffffff, 0.28);
+    fillDir.position.set(12, 16, 10);
+    fillDir.castShadow = false;
+    scene.add(fillDir);
+    var shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.34, transparent: true, depthWrite: false });
+    var shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), shadowPlaneMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.002;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+    three.shadowPlaneMat = shadowPlaneMat;
     var dayGrid = new THREE.GridHelper(24, 96, 0x94a3b8, 0xe2e8f0);
     var nightGrid = new THREE.GridHelper(24, 96, 0x334155, 0x131d31);
     nightGrid.visible = false;
@@ -5434,6 +5687,7 @@
     three.controls = controls;
     three.ambientLight = ambientLight;
     three.dirLight = dir;
+    three.fillLight = fillDir;
     three.dayGrid = dayGrid;
     three.nightGrid = nightGrid;
     three.worldGroup = worldGroup;
@@ -5442,6 +5696,9 @@
     three.measureGroup = measureGroup;
     three.previewGroup = previewGroup;
     three.effectGroup = effectGroup;
+    three.requestRender = requestRender;
+    three.getHitOnGrid = getHitOnGrid;
+    three.raycastFluidPointer = raycastFluidPointer;
     applyDayNightTheme();
 
     // Capture-phase Ctrl (orbit around pool) or Alt (pan) across all tools and camera modes
@@ -5581,7 +5838,7 @@
       for (var i = 0; i < keys.length; i++) {
         var c = cells[keys[i]];
         if (!c || c.fixture === 'stairs' || typeof c.courseMask !== 'number') continue;
-        var cm = getCellCourseMask(c, courses);
+        var cm = getEffectiveCellCourseMask(c, courses);
         if (cm === fullMask) continue;
         var cw = cellToWorld(c.x, c.y);
         for (var cr = 0; cr < visC; cr++) {
@@ -5624,7 +5881,7 @@
       var courses = getCourseCount();
       var visC = Math.max(1, Math.min(courses, visibleCourses));
       var c = cells[keyOf(meta.subX, meta.subY)];
-      var cm = c ? (getCellCourseMask(c, courses) & ((1 << visC) - 1)) : ((1 << visC) - 1);
+      var cm = c ? (getEffectiveCellCourseMask(c, courses) & ((1 << visC) - 1)) : ((1 << visC) - 1);
       var topCourse = 0;
       for (var cr = visC - 1; cr >= 0; cr--) {
         if (cm & (1 << cr)) { topCourse = cr; break; }
@@ -5847,6 +6104,24 @@
       if (!actionMode) return null;
       syncRaycasterPointer(evt);
 
+      if (window.AIPoolWaterToys && window.AIPoolWaterToys.pickAtRay) {
+        var toyHit = window.AIPoolWaterToys.pickAtRay(raycaster.ray);
+        if (toyHit) {
+          return {
+            kind: 'toy',
+            toyId: toyHit.toyId,
+            toyType: toyHit.toyType,
+            toyLabel: toyHit.label,
+            toyHint: toyHit.hint,
+            toyMass: toyHit.mass,
+            toyBuoyant: toyHit.buoyant,
+            toyInWater: toyHit.inWater,
+            toySkips: toyHit.skips,
+            anchorPt: toyHit.hit.point.clone()
+          };
+        }
+      }
+
       var fxPrio = pickDirectFixtureHit();
       if (fxPrio) {
         return { kind: 'fixture', cellKey: fxPrio.ud.cellKey, anchorPt: fxPrio.hit.point.clone() };
@@ -5868,17 +6143,17 @@
         if ((ud.stairId || ud.stairModel) && showComponents) {
           return { kind: 'stair', id: ud.stairId || null, stairModel: ud.stairModel || null, anchorPt: anchorPt };
         }
-        if (ud.teePipeId && showComponents) {
+        if (ud.teePipeId && showTechRoom) {
           var tPipeObj = null;
           for (var tpi = 0; tpi < pipes.length; tpi++) {
             if (pipes[tpi].id === ud.teePipeId) { tPipeObj = pipes[tpi]; break; }
           }
           return { kind: 'tee', id: ud.teePipeId, pt: tPipeObj && tPipeObj.teeAt ? tPipeObj.teeAt.pt : (anchorPt || (gHit && gHit.world) || null), anchorPt: anchorPt };
         }
-        if ((ud.pipeId || ud.pipeLabel) && showComponents) {
+        if ((ud.pipeId || ud.pipeLabel) && showTechRoom) {
           return { kind: 'pipe', id: ud.pipeId || null, pipeLabel: ud.pipeLabel || null, anchorPt: anchorPt };
         }
-        if ((ud.hatchId || ud.hatchLabel) && showComponents) {
+        if ((ud.hatchId || ud.hatchLabel) && showTechRoom) {
           return { kind: 'hatch', id: ud.hatchId || null, hatchLabel: ud.hatchLabel || 'Inspektionslucka', anchorPt: anchorPt };
         }
         if ((ud.equipId || ud.equipType) && showTechRoom) {
@@ -5916,16 +6191,14 @@
         if (showTechRoom) {
           var eqNearH = findEquipNear(wFallback, 0.5);
           if (eqNearH) return { kind: 'equip', id: eqNearH.id, equipType: eqNearH.type, anchorPt: null };
-        }
-        if (showComponents) {
           var htNearH = findHatchNear(wFallback, 0.55);
           if (htNearH) return { kind: 'hatch', id: htNearH.id, hatchLabel: htNearH.label || 'Inspektionslucka', anchorPt: null };
-        }
-        if (showComponents && (actionMode === 'move' || actionMode === 'delete')) {
-          var teeNearF = findTeePipeNear(wFallback, 0.45);
-          if (teeNearF) return { kind: 'tee', id: teeNearF.id, pt: teeNearF.teeAt ? teeNearF.teeAt.pt : wFallback, anchorPt: null };
-          var pNearF = findPipeHandleNear(wFallback, actionMode === 'delete' ? 0.35 : 0.45);
-          if (pNearF) return { kind: 'pipe', id: pNearF.pipe.id, pipeHandle: pNearF, pipeLabel: '50 mm PEM-slang', anchorPt: null };
+          if (actionMode === 'move' || actionMode === 'delete') {
+            var teeNearF = findTeePipeNear(wFallback, 0.45);
+            if (teeNearF) return { kind: 'tee', id: teeNearF.id, pt: teeNearF.teeAt ? teeNearF.teeAt.pt : wFallback, anchorPt: null };
+            var pNearF = findPipeHandleNear(wFallback, actionMode === 'delete' ? 0.35 : 0.45);
+            if (pNearF) return { kind: 'pipe', id: pNearF.pipe.id, pipeHandle: pNearF, pipeLabel: '50 mm PEM-slang', anchorPt: null };
+          }
         }
       }
 
@@ -5942,7 +6215,11 @@
     }
 
     function buildHoverTargetFromResolved(target) {
+      if (window.AIPoolWaterToys && window.AIPoolWaterToys.setHovered) {
+        window.AIPoolWaterToys.setHovered(target && target.kind === 'toy' ? target.toyId : null, tool === 'erase' ? 'delete' : (tool === 'move' ? 'move' : 'info'));
+      }
       if (!target) return null;
+      if (target.kind === 'toy') return null;
       if (target.kind === 'rebar') return { kind: 'rebar', barIdx: target.barIdx };
       if (target.kind === 'stair') return target.id ? { kind: 'stair', id: target.id } : null;
       if (target.kind === 'tee') return { kind: 'tee', id: target.id, pt: target.pt || target.anchorPt };
@@ -5968,6 +6245,21 @@
 
     function buildTooltipFromResolved(target, actionMode) {
       if (!target || !actionMode) return null;
+      if (target.kind === 'toy') {
+        var tData = (window.AIPoolWaterToys && window.AIPoolWaterToys.getTooltipData)
+          ? window.AIPoolWaterToys.getTooltipData(target.toyType)
+          : null;
+        var tBullets = tData ? tData.bullets.slice() : [
+          '<strong>Vikt:</strong> ' + String(target.toyMass).replace('.', ',') + ' kg',
+          '<strong>Flyter:</strong> ' + (target.toyBuoyant ? 'Ja' : 'Nej')
+        ];
+        if (actionMode === 'delete') tBullets.push('Klicka för att radera objektet');
+        else if (actionMode === 'move') tBullets.push('Dra för att flytta objektet');
+        var toyBtn = document.querySelector('[data-tool="toy:' + target.toyType + '"]');
+        var toySvgEl = toyBtn ? toyBtn.querySelector('svg') : null;
+        var toyIcon = toySvgEl ? toySvgEl.outerHTML.replace(/class="[^"]*"/, 'width="22" height="22"') : 'block';
+        return buildTooltipPayload('Objekt', tData ? tData.title : target.toyLabel, tBullets, toyIcon, '', actionMode);
+      }
       if (target.kind === 'rebar') {
         return buildTooltipPayload('Skiftarmering Ø10 mm', 'Järn ' + target.ud.rebarBarId, [
           target.ud.rebarCutPlan,
@@ -6018,6 +6310,18 @@
     function beginMoveFromTarget(target, moveGround, isSide) {
       if (!target) return false;
       var anchor = target.anchorPt || null;
+      if (target.kind === 'toy') {
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.beginMove && window.AIPoolWaterToys.beginMove(target.toyId)) {
+          dragState = {
+            kind: 'toy',
+            toyId: target.toyId,
+            sideAnchor: anchor,
+            lastPt: anchor ? anchor.clone() : new THREE.Vector3(moveGround ? moveGround.x : 0, 1.0, moveGround ? moveGround.z : 0)
+          };
+          return true;
+        }
+        return false;
+      }
       if (target.kind === 'fixture') {
         if (!cells[target.cellKey]) return false;
         pushHistory();
@@ -6172,7 +6476,11 @@
             var sHit = getSideDragHit(e, sAnchor);
             if (sHit) {
               var moveXAxis = (sideIndex === 0 || sideIndex === 2);
-              if (dragState.kind === 'hatch') {
+              if (dragState.kind === 'toy') {
+                if (window.AIPoolWaterToys && window.AIPoolWaterToys.dragMove) {
+                  window.AIPoolWaterToys.dragMove(dragState.toyId, sHit.world.x, sHit.world.y, sHit.world.z);
+                }
+              } else if (dragState.kind === 'hatch') {
                 if (moveXAxis) dragState.hatch.x = sHit.world.x;
                 else dragState.hatch.z = sHit.world.z;
                 rebuildWorldGroup(false);
@@ -6218,6 +6526,15 @@
         showTooltipText(e, rayTip);
         return;
       }
+      if (isThrowTool(tool)) {
+        hoverTarget = null;
+        showTooltipText(e, null);
+        renderer.domElement.style.cursor = 'crosshair';
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.onPointerMove) {
+          window.AIPoolWaterToys.onPointerMove(e);
+        }
+        return;
+      }
 
       var gHit = cameraMode === 'side' ? getSidePlacementHit(e) : getHitOnGrid(e);
       if (!gHit) {
@@ -6248,6 +6565,15 @@
         rebuildMeasures3D();
         rebuildPreviewGroup();
         updateMeasureOverlay();
+        return;
+      }
+
+      if (dragState && dragState.kind === 'toy') {
+        var tGroundMove = getGroundHit(e, dragState.lastPt ? dragState.lastPt.y : 1.0) || (gHit ? gHit.world : null);
+        if (tGroundMove && window.AIPoolWaterToys && window.AIPoolWaterToys.dragMove) {
+          dragState.lastPt.set(tGroundMove.x, dragState.lastPt.y, tGroundMove.z);
+          window.AIPoolWaterToys.dragMove(dragState.toyId, tGroundMove.x, tGroundMove.y, tGroundMove.z);
+        }
         return;
       }
 
@@ -6336,6 +6662,14 @@
           return;
         }
         if (paintMode.tool === 'erase') {
+          if (window.AIPoolWaterToys && window.AIPoolWaterToys.pickAtRay) {
+            syncRaycasterPointer(e);
+            var toyDragHit = window.AIPoolWaterToys.pickAtRay(raycaster.ray);
+            if (toyDragHit && window.AIPoolWaterToys.removeById(toyDragHit.toyId)) {
+              playEraseSound();
+              dismissTooltipErase();
+            }
+          }
           var dragWorldE = null;
           if (cameraMode === 'side' || Math.abs(raycaster.ray.direction.y) < 0.18) {
             var sdDrag = getSideDragHit(e, paintMode.anchorWorld || _sideDefaultAnchor);
@@ -6788,7 +7122,6 @@
       var finishedSrc = pipeDraft.sourceType;
       pipes.push(pipeDraft);
       clearPipeDraft();
-      ensureVisibility('components');
       ensureVisibility('techroom');
       saveToCookie();
       renderAll(false);
@@ -6833,6 +7166,12 @@
       }
       if (tool === 'pan' && e.button === 0 && !e.altKey) {
         renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+      if (isThrowTool(tool) && e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.onPointerDown) {
+          window.AIPoolWaterToys.onPointerDown(e);
+        }
         return;
       }
       if (three.fluid && three.fluid.active && three.fluid.visible && showWater && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -6923,7 +7262,7 @@
             renderAll(false);
             return;
           }
-          if (eud.hatchId && showComponents) {
+          if (eud.hatchId && showTechRoom) {
             pushHistory();
             hatches = hatches.filter(function (hh) { return hh.id !== eud.hatchId; });
             pipes = pipes.filter(function (pp) { return pp.sourceKey !== eud.hatchId && pp.targetKey !== eud.hatchId; });
@@ -6941,7 +7280,7 @@
             renderAll(false);
             return;
           }
-          if (eud.teePipeId && showComponents) {
+          if (eud.teePipeId && showTechRoom) {
             for (var tpiE = 0; tpiE < pipes.length; tpiE++) {
               if (pipes[tpiE].id === eud.teePipeId) {
                 pushHistory();
@@ -6953,7 +7292,7 @@
               }
             }
           }
-          if (eud.pipeId && showComponents) {
+          if (eud.pipeId && showTechRoom) {
             pushHistory();
             removePipeById(eud.pipeId);
             dismissTooltipErase();
@@ -7002,6 +7341,16 @@
         beginMoveFromTarget(sMoveTarget, sMoveTarget && sMoveTarget.anchorPt ? sMoveTarget.anchorPt : null, true);
         return;
       }
+      if (tool === 'erase') {
+        var toyPreErase = resolveInteractiveTarget(e, 'delete', null, false);
+        if (toyPreErase && toyPreErase.kind === 'toy') {
+          if (window.AIPoolWaterToys && window.AIPoolWaterToys.removeById && window.AIPoolWaterToys.removeById(toyPreErase.toyId)) {
+            playEraseSound();
+            dismissTooltipErase();
+          }
+          return;
+        }
+      }
       if (tool === 'pan') {
         showTooltipText(e, null);
         return;
@@ -7025,7 +7374,7 @@
 
       if (tool === 'hatch') {
         pushHistory();
-        ensureVisibility('components');
+        ensureVisibility('techroom');
         hatches.push({ id: 'h' + (hatchSeq++), x: gHit.world.x, z: gHit.world.z });
         playPlaceSound();
         saveToCookie();
@@ -7045,7 +7394,6 @@
       }
 
       if (tool === 'pipe') {
-        ensureVisibility('components');
         ensureVisibility('techroom');
         var pipeGround = (cameraMode === 'side' ? gHit.world : getGroundHit(e, 0.12)) || gHit.world;
         var coursesNow = Math.round(heightM / 0.25);
@@ -7340,6 +7688,13 @@
       else if (tool === 'erase') {
         var singleCellTop = Boolean(e.ctrlKey || e.metaKey);
         var eraseTarget = resolveInteractiveTarget(e, 'delete', gHit, singleCellTop);
+        if (eraseTarget && eraseTarget.kind === 'toy') {
+          if (window.AIPoolWaterToys && window.AIPoolWaterToys.removeById(eraseTarget.toyId)) {
+            playEraseSound();
+            dismissTooltipErase();
+          }
+          return;
+        }
         if (eraseTarget && eraseTarget.kind === 'fixture' && cells[eraseTarget.cellKey]) {
           var eFxCell = cells[eraseTarget.cellKey];
           pushHistory();
@@ -7593,6 +7948,13 @@
         rebuildPreviewGroup();
         return;
       }
+      if (dragState && dragState.kind === 'toy') {
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.endMove) {
+          window.AIPoolWaterToys.endMove(dragState.toyId);
+        }
+        dragState = null;
+        return;
+      }
       if (dragState && (dragState.kind === 'pipePt' || dragState.kind === 'tee' || dragState.kind === 'equip' || dragState.kind === 'hatch' || dragState.kind === 'stair')) {
         dragState = null;
         saveToCookie();
@@ -7841,8 +8203,7 @@
             fluid.setActive(false);
             if (showWater) {
               showWater = false;
-              var wToggleAuto = document.getElementById('d2-toggle-water');
-              if (wToggleAuto) wToggleAuto.checked = false;
+              syncVisToggleEl('d2-toggle-water', false);
               saveToCookie(false);
             }
             needsRender = true;
@@ -7915,6 +8276,11 @@
           three.flowBeadGroup.children[hOff].visible = false;
         }
       }
+      if (window.AIPoolWaterToys && window.AIPoolWaterToys.step) {
+        if (window.AIPoolWaterToys.step(now, three)) {
+          needsRender = true;
+        }
+      }
       if (controls && controls.update()) {
         needsRender = true;
         needsMeasureProj = true;
@@ -7981,13 +8347,17 @@
     return '';
   }
 
-  function buildTooltipPayload(category, name, bullets, iconKind, extraHtml, actionType) {
+  function buildTooltipPayload(category, name, bullets, iconKind, extraHtml, actionType, statusPill) {
     var mode = actionType || 'info';
-    var badgeSvg = getActionBadgeSvg(mode);
+    var badgeSvg = statusPill ? '' : getActionBadgeSvg(mode);
+    var statusMarkup = statusPill
+      ? '<span class="aipool-tooltip-status ' + (statusPill.isOn ? 'is-on' : 'is-off') + '">' + escapeHtml(statusPill.label) + '</span>'
+      : '';
     var iconMarkup = (typeof iconKind === 'string' && iconKind.indexOf('<svg') === 0) ? iconKind : getTooltipIconSvg(iconKind);
     var html = '<div class="aipool-tooltip-head">' +
       '<div class="aipool-tooltip-icon">' + iconMarkup + '</div>' +
       '<div class="aipool-tooltip-title">' + escapeHtml(category) + '</div>' +
+      statusMarkup +
       (badgeSvg ? '<div class="aipool-tooltip-action">' + badgeSvg + '</div>' : '') +
       '</div>';
     if (name) {
@@ -8219,9 +8589,9 @@
     var mode = actionType || 'info';
     if (mode !== 'info') {
       var actMsg = mode === 'delete' ? 'Klicka för att radera inspektionslucka' : mode === 'move' ? 'Dra för att flytta' : 'Klicka för att placera (4×4 celler)';
-      return buildTooltipPayload('Komponent', label || 'Inspektionslucka', [actMsg], 'hatch', '', mode);
+      return buildTooltipPayload('Poolteknik', label || 'Inspektionslucka', [actMsg], 'hatch', '', mode);
     }
-    return buildTooltipPayload('Komponent', label || 'Inspektionslucka', [
+    return buildTooltipPayload('Poolteknik', label || 'Inspektionslucka', [
       'Montering: Markplan (4×4 celler = 1 000 × 1 000 mm)',
       'Funktion: Kopplingspunkt för 50 mm-slang'
     ], 'hatch', buildComponentDiagramSvg('hatch'), 'info');
@@ -8493,11 +8863,14 @@
     if (three.updateSelectOverlay) three.updateSelectOverlay();
     tool = nextTool || 'info';
     modelPickerDismissed = false;
-    if (!window.AIPOOL_DISABLE_AUTOLOAD) {
+    if (!window.AIPOOL_DISABLE_AUTOLOAD && !isThrowTool(tool)) {
       try { localStorage.setItem('aipool_last_tool', tool); } catch (eTool) { }
       saveToCookie(false);
     }
     syncToolButtons();
+    if (window.AIPoolWaterToys && window.AIPoolWaterToys.onToolChange) {
+      window.AIPoolWaterToys.onToolChange(tool);
+    }
     if (tool !== 'info') {
       var insp = document.getElementById('d2-inspector');
       if (insp) insp.classList.remove('is-open');
@@ -8544,6 +8917,7 @@
       );
     }
     if (t === 'pipe') return 'default';
+    if (isThrowTool(t)) return 'crosshair';
     return makeSvgCursor(
       '<circle cx="12" cy="12" r="9.5" fill="#f0fdf4" stroke="#15803d" stroke-width="1.8"/>' +
       '<path d="M12 7.5v9M7.5 12h9" stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/>',
@@ -8589,7 +8963,7 @@
     return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
   }
 
-  function applyBtnStyle(btn, isActive, accentHex) {
+  function applyBtnStyle(btn, isActive, accentHex, noInactiveBorderTint) {
     if (!btn) return;
     btn.classList.toggle('is-tool-active', Boolean(isActive));
     if (isActive) {
@@ -8607,7 +8981,7 @@
       btn.classList.add('bg-slate-50', 'border-slate-300', 'border-t-2', 'text-[#162e51]');
       btn.style.backgroundColor = '';
       btn.style.borderColor = '';
-      btn.style.borderTopColor = accentHex || '#162e51';
+      btn.style.borderTopColor = noInactiveBorderTint ? '' : (accentHex || '#162e51');
     }
   }
 
@@ -8639,6 +9013,17 @@
       modelPickerAutoHideTimer = null;
       if (!modelPickerHovered) hideModelPicker(true);
     }, 3000);
+  }
+
+  function hasModelPickerForTool(tName) {
+    var db = (window.AIPoolRules && window.AIPoolRules.DATABASE) ? window.AIPoolRules.DATABASE : null;
+    var cat = (db && (tName === 'skimmer' || tName === 'inlet' || tName === 'light' || tName === 'jetstream' || tName === 'stairs')) ? db[tName] : null;
+    if (!cat || !cat.models) return false;
+    var mKeys = Object.keys(cat.models).filter(function (k) {
+      return !window.AIPoolRules || !window.AIPoolRules.isModelForPoolType ||
+        window.AIPoolRules.isModelForPoolType(cat.models[k], activePoolType);
+    });
+    return mKeys.length > 0;
   }
 
   function hideModelPicker(markDismissed) {
@@ -9234,23 +9619,55 @@
       rebuildPreviewGroup();
     }
 
+    var activeTooltipState = { el: null, showFn: null, lastEvt: null };
+    function refreshActiveBtnTooltip(targetEl) {
+      if (!activeTooltipState.el || !activeTooltipState.showFn || !activeTooltipState.lastEvt) return;
+      if (targetEl && activeTooltipState.el !== targetEl) return;
+      activeTooltipState.showFn(activeTooltipState.lastEvt);
+    }
+
     var tipButtons = document.querySelectorAll('[data-tooltip]');
     for (var tb = 0; tb < tipButtons.length; tb++) {
       (function (el) {
         var showBtnTip = function (ev) {
-          if (el.classList.contains('is-tool-active')) {
+          if (el.classList.contains('is-tool-active') && el.classList.contains('aipool-tool-btn')) {
+            activeTooltipState.el = null;
             showTooltipText(ev, null);
             return;
           }
+          activeTooltipState.el = el;
+          activeTooltipState.showFn = showBtnTip;
+          activeTooltipState.lastEvt = ev;
+          var tAttr = el.getAttribute('data-tool') || '';
           var txt = el.getAttribute('data-tooltip');
+          var desc = el.getAttribute('data-tooltip-desc');
           var isDisabled = el.dataset.toolDisabled === 'true';
           var btnSvg = el.querySelector('svg');
-          var tIcon = btnSvg ? btnSvg.outerHTML.replace(/class="[^"]*"/, 'width="18" height="18" style="color:' + (isDisabled ? '#d97706' : '#162e51') + '"') : (el.getAttribute('data-tool') || 'info');
-          showTooltipText(ev, buildTooltipPayload(txt, null, [], tIcon, '', isDisabled ? 'warning' : 'info'));
+          var tIcon = btnSvg ? btnSvg.outerHTML.replace(/class="[^"]*"/, 'width="18" height="18" style="color:' + (isDisabled ? '#d97706' : '#162e51') + '"') : (tAttr || 'info');
+          if (tAttr.indexOf('toy:') === 0 && window.AIPoolWaterToys && window.AIPoolWaterToys.getTooltipData) {
+            var toyInfo = window.AIPoolWaterToys.getTooltipData(tAttr.slice(4));
+            if (toyInfo) {
+              var bList = toyInfo.bullets.slice();
+              bList.push('Klicka för att sikta & kasta i scenen');
+              showTooltipText(ev, buildTooltipPayload('Objekt', toyInfo.title, bList, tIcon, '', 'info'));
+              return;
+            }
+          }
+          var inVisning = Boolean(el.closest && el.closest('#d2-visning-bar'));
+          var hasToggleStatus = (inVisning && el.hasAttribute('aria-pressed')) || el.getAttribute('data-tooltip-toggle') === 'true';
+          var statusPill = hasToggleStatus
+            ? { label: el.getAttribute('aria-pressed') === 'true' ? 'På' : 'Av', isOn: el.getAttribute('aria-pressed') === 'true' }
+            : null;
+          showTooltipText(ev, buildTooltipPayload(txt, null, desc ? [desc] : [], tIcon, '', isDisabled ? 'warning' : 'info', statusPill));
         };
         el.addEventListener('pointerenter', showBtnTip);
         el.addEventListener('pointermove', showBtnTip);
         el.addEventListener('pointerleave', function (ev) {
+          if (activeTooltipState.el === el) {
+            activeTooltipState.el = null;
+            activeTooltipState.showFn = null;
+            activeTooltipState.lastEvt = null;
+          }
           showTooltipText(ev, null);
         });
       })(tipButtons[tb]);
@@ -9266,6 +9683,15 @@
           return;
         }
         if (clicked === 'block' && tool === 'block') { toggleRotate(); return; }
+        if (tool === clicked && hasModelPickerForTool(clicked)) {
+          var pickerEl = document.getElementById('d2-model-picker');
+          if (!pickerEl || !pickerEl.classList.contains('is-open')) {
+            modelPickerDismissed = false;
+            syncModelPicker();
+            showTooltipText(ev, null);
+            return;
+          }
+        }
         setActiveTool((clicked === 'info') ? 'info' : (tool === clicked ? 'info' : clicked));
         if (this.classList.contains('is-tool-active')) showTooltipText(ev, null);
       });
@@ -9526,27 +9952,66 @@
       var newMax = Math.max(1, Math.round(heightM / CELL_M));
       if (visibleCourses >= prevMax) visibleCourses = newMax;
       else visibleCourses = Math.max(1, Math.min(newMax, visibleCourses));
-      var inpCourses = document.getElementById('d2-toggle-courses');
-      if (inpCourses) {
-        inpCourses.max = String(newMax);
-        inpCourses.value = String(visibleCourses);
-      }
+      syncCoursesUI();
       if (showWater) three.fluidSeedMode = 'heightSync';
       saveToCookie();
       renderAll(false); // Preserve current camera zoom and pan when changing wall height
     });
 
     var coursesInput = document.getElementById('d2-toggle-courses');
+    var coursesUpBtn = document.getElementById('d2-courses-up');
+    var coursesDownBtn = document.getElementById('d2-courses-down');
+
+    function syncTransparencyTooltip() {
+      var trBtn = document.getElementById('d2-toggle-transparency');
+      if (!trBtn) return;
+      var maxC = Math.max(1, Math.round(heightM / CELL_M));
+      var visC = Math.max(1, Math.min(maxC, visibleCourses));
+      var hiddenC = Math.max(0, maxC - visC);
+      trBtn.setAttribute('data-tooltip', 'Transparens');
+      if (hiddenC > 0) {
+        trBtn.setAttribute('data-tooltip-desc', showTransparency
+          ? ('Aktiv nu: Visar ' + hiddenC + ' dolda blockskift och komponenter halvgenomskinliga (' + visC + '/' + maxC + ' skift synliga).')
+          : ('Slå på för att visa de ' + hiddenC + ' dolda skiften och komponenterna halvgenomskinliga (' + visC + '/' + maxC + ' skift synliga).'));
+      } else {
+        trBtn.setAttribute('data-tooltip-desc', showTransparency
+          ? ('Väntar på dolda skift: Blir aktiv så snart du sänker Skift under ' + maxC + ' (visar alla ' + maxC + ' skift nu).')
+          : ('Visar dolda blockskift och komponenter halvgenomskinliga. Aktiveras när du döljer ett eller fler skift under Skift.'));
+      }
+      refreshActiveBtnTooltip(trBtn);
+    }
+
+    function syncCoursesUI() {
+      var maxC = Math.max(1, Math.round(heightM / CELL_M));
+      visibleCourses = Math.max(1, Math.min(maxC, visibleCourses));
+      if (coursesInput) {
+        coursesInput.max = String(maxC);
+        coursesInput.value = String(visibleCourses);
+      }
+      if (coursesUpBtn) coursesUpBtn.disabled = (visibleCourses >= maxC);
+      if (coursesDownBtn) coursesDownBtn.disabled = (visibleCourses <= 1);
+      syncTransparencyTooltip();
+    }
+
+    function applyCourseStep(delta) {
+      var maxC = Math.max(1, Math.round(heightM / CELL_M));
+      var nextVal = Math.max(1, Math.min(maxC, visibleCourses + delta));
+      if (nextVal === visibleCourses) return;
+      visibleCourses = nextVal;
+      syncCoursesUI();
+      if (showWater) three.fluidSeedMode = 'heightSync';
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+    }
+
     if (coursesInput) {
-      var maxCInit = Math.max(1, Math.round(heightM / CELL_M));
-      coursesInput.max = String(maxCInit);
-      coursesInput.value = String(Math.max(1, Math.min(maxCInit, visibleCourses)));
+      syncCoursesUI();
       var onCoursesChange = function () {
         var maxC = Math.max(1, Math.round(heightM / CELL_M));
         var val = parseInt(this.value, 10);
         if (isNaN(val)) return;
         visibleCourses = Math.max(1, Math.min(maxC, val));
-        this.value = String(visibleCourses);
+        syncCoursesUI();
         if (showWater) three.fluidSeedMode = 'heightSync';
         saveToCookie(false);
         rebuildWorldGroup(false);
@@ -9554,74 +10019,92 @@
       coursesInput.addEventListener('input', onCoursesChange);
       coursesInput.addEventListener('change', onCoursesChange);
     }
+    if (coursesUpBtn) coursesUpBtn.addEventListener('click', function () { applyCourseStep(1); });
+    if (coursesDownBtn) coursesDownBtn.addEventListener('click', function () { applyCourseStep(-1); });
 
-    document.getElementById('d2-toggle-rebar').addEventListener('change', function () {
-      showRebarOverlay = this.checked;
+    function bindVisToggle(id, getVal, onUpdate) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      syncVisToggleEl(id, getVal());
+      if (el.tagName === 'INPUT') {
+        el.addEventListener('change', function () {
+          onUpdate(this.checked);
+        });
+      } else {
+        el.addEventListener('click', function () {
+          var next = !getVal();
+          onUpdate(next);
+          syncVisToggleEl(id, next);
+          if (id === 'd2-toggle-transparency') syncTransparencyTooltip();
+          refreshActiveBtnTooltip(el);
+        });
+      }
+    }
+
+    bindVisToggle('d2-toggle-rebar', function () { return showRebarOverlay; }, function (next) {
+      showRebarOverlay = next;
       saveToCookie(false);
       rebuildWorldGroup(false);
     });
 
-    document.getElementById('d2-toggle-birons').addEventListener('change', function () {
-      showBIrons = this.checked;
+    bindVisToggle('d2-toggle-birons', function () { return showBIrons; }, function (next) {
+      showBIrons = next;
       saveToCookie(false);
       rebuildWorldGroup(false);
     });
 
-    document.getElementById('d2-toggle-components').addEventListener('change', function () {
-      showComponents = this.checked;
+    bindVisToggle('d2-toggle-components', function () { return showComponents; }, function (next) {
+      showComponents = next;
       saveToCookie(false);
       rebuildWorldGroup(false);
     });
 
-    document.getElementById('d2-toggle-techroom').addEventListener('change', function () {
-      showTechRoom = this.checked;
+    bindVisToggle('d2-toggle-techroom', function () { return showTechRoom; }, function (next) {
+      showTechRoom = next;
       saveToCookie(false);
       rebuildWorldGroup(false);
     });
 
-    var waterToggle = document.getElementById('d2-toggle-water');
-    if (waterToggle) {
-      waterToggle.addEventListener('change', function () {
-        var nextShow = this.checked;
-        showWater = nextShow;
-        if (nextShow) {
-          three.fluidSeedMode = 'rise';
-          if (three.fluid && three.fluid.core) {
-            three.fluid.core.drainOff = false;
-            three.fluid.drainDone = false;
-          }
-        } else {
-          three.fluidSeedMode = 'none';
-          three.fluidHasHoleLeak = false;
-          if (three.fluid && three.fluid.active && three.fluid.hasWater()) {
-            three.fluid.beginDrainOff();
-          }
+    bindVisToggle('d2-toggle-water', function () { return showWater; }, function (nextShow) {
+      showWater = nextShow;
+      if (nextShow) {
+        three.fluidSeedMode = 'rise';
+        if (three.fluid && three.fluid.core) {
+          three.fluid.core.drainOff = false;
+          three.fluid.drainDone = false;
         }
-        saveToCookie(false);
-        rebuildWorldGroup(false);
-        requestRender();
-      });
-    }
+      } else {
+        three.fluidSeedMode = 'none';
+        three.fluidHasHoleLeak = false;
+        if (three.fluid && three.fluid.active && three.fluid.hasWater()) {
+          three.fluid.beginDrainOff();
+        }
+      }
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+      requestRender();
+    });
 
-    var transparencyToggle = document.getElementById('d2-toggle-transparency');
-    if (transparencyToggle) {
-      transparencyToggle.addEventListener('change', function () {
-        showTransparency = this.checked;
-        saveToCookie(false);
-        rebuildWorldGroup(false);
-        requestRender();
-      });
-    }
+    bindVisToggle('d2-toggle-transparency', function () { return showTransparency; }, function (next) {
+      showTransparency = next;
+      saveToCookie(false);
+      rebuildWorldGroup(false);
+      requestRender();
+    });
 
     var animToggle = document.getElementById('d2-toggle-animations');
     function syncAnimButton() {
       if (!animToggle) return;
-      applyBtnStyle(animToggle, showAnimations, '#0f62fe');
+      applyBtnStyle(animToggle, showAnimations, '#0f62fe', true);
       animToggle.setAttribute('aria-pressed', showAnimations ? 'true' : 'false');
-      animToggle.setAttribute('data-tooltip', showAnimations ? 'Stoppa animation' : 'Animera');
+      animToggle.setAttribute('data-tooltip', 'Animera');
+      animToggle.setAttribute('data-tooltip-desc', showAnimations
+        ? 'Animerar flödespulser i slangar (trycksida, sugsida och backspolning) samt strömning från inlopp och jetstream.'
+        : 'Slå på för att animera vattenflödet i slangar samt strömning från inlopp och jetstream.');
       animToggle.innerHTML = showAnimations
         ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>'
         : '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+      refreshActiveBtnTooltip(animToggle);
     }
     syncAnimButton();
     if (animToggle) {
@@ -9640,12 +10123,13 @@
       dayNightBtn.addEventListener('click', function () {
         nightMode = !nightMode;
         applyDayNightTheme();
+        refreshActiveBtnTooltip(dayNightBtn);
         if (hasActiveDrawing) saveToCookie(false);
       });
     }
 
-    document.getElementById('d2-toggle-measures').addEventListener('change', function () {
-      showMeasures = this.checked;
+    bindVisToggle('d2-toggle-measures', function () { return showMeasures; }, function (next) {
+      showMeasures = next;
       saveToCookie(false);
       rebuildMeasures3D();
       rebuildPreviewGroup();
@@ -9670,7 +10154,30 @@
       } else if (cameraMode === '3d') {
         cameraYawRad = getCurrentCameraAzimuth() + (Math.PI / 2);
         perspectiveYawIndex = ((Math.round((cameraYawRad - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4;
-        animateToMode('3d', false, true);
+        if (three.initialized && three.camera && three.controls) {
+          var fromP = three.anim ? three.anim.toPos.clone() : three.camera.position.clone();
+          var tgtP = three.anim ? three.anim.toTarget.clone() : three.controls.target.clone();
+          var off = new THREE.Vector3().subVectors(fromP, tgtP);
+          var rotOffX = off.z;
+          var rotOffZ = -off.x;
+          if (Math.hypot(rotOffX, rotOffZ) < 0.05) {
+            rotOffX = Math.sin(cameraYawRad) * 0.25;
+            rotOffZ = Math.cos(cameraYawRad) * 0.25;
+          }
+          three.anim = {
+            startTime: performance.now(),
+            duration: 280,
+            fromPos: three.camera.position.clone(),
+            toPos: new THREE.Vector3(tgtP.x + rotOffX, tgtP.y + off.y, tgtP.z + rotOffZ),
+            fromTarget: three.controls.target.clone(),
+            toTarget: tgtP,
+            fromFov: three.camera.fov,
+            toFov: 45
+          };
+          requestRender();
+        } else {
+          animateToMode('3d', false, true);
+        }
         updateMeasureOverlay();
       }
       saveToCookie(false);
@@ -9945,6 +10452,9 @@
             openWallBreach(b.side, b.widthCells, b.offsetCells);
           }
         }
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.clearAll) {
+          window.AIPoolWaterToys.clearAll();
+        }
       },
       openBreach: openWallBreach,
       loadDividedPool: function (lenM, widM, depthM) {
@@ -9993,6 +10503,25 @@
       },
       setTool: function (nextTool) {
         setActiveTool(nextTool);
+        if (window.AIPoolWaterToys && window.AIPoolWaterToys.onToolChange) {
+          window.AIPoolWaterToys.onToolChange(nextTool);
+        }
+      },
+      getContext: function () {
+        return {
+          three: three,
+          scene: three.scene,
+          camera: three.camera,
+          controls: three.controls,
+          renderer: three.renderer,
+          getHitOnGrid: three.getHitOnGrid,
+          raycastFluid: three.raycastFluidPointer,
+          requestRender: three.requestRender || function () {},
+          getTool: function () { return tool; },
+          getCameraMode: function () { return cameraMode; },
+          getDepthM: function () { return heightM; },
+          breakBlockAt: breakBlockAt
+        };
       },
       splash: function () {
         if (!three.triggerSplash) return;

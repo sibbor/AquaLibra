@@ -10,7 +10,7 @@
     rel="stylesheet">
   <link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201a">
   <script src="../assets/js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261218p">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261219b">
   <style>
     .wt-telemetry-grid {
       display: grid;
@@ -70,6 +70,9 @@
               block</button>
             <button type="button" data-wt-tool="erase"
               class="px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded">Radera</button>
+            <button type="button" data-wt-tool="throw"
+              class="px-2.5 py-1 text-xs font-bold border border-sky-400 bg-sky-50 text-sky-900 rounded hover:bg-sky-100">Kasta
+              objekt</button>
           </div>
           <label class="text-xs font-bold text-slate-700" for="wt-depth">Pooldjup:</label>
           <select id="wt-depth" class="px-2 py-1 text-xs font-semibold border border-slate-300 rounded bg-white">
@@ -131,9 +134,54 @@
           class="px-2.5 py-1 text-xs font-bold border border-indigo-400 bg-indigo-50 text-indigo-950 rounded hover:bg-indigo-100">Öppna
           mellanvägg</button>
       </div>
+
+      <!-- RAD 3: KASTA / SKJUT OBJEKT I VATTNET -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 mt-2.5 border-t border-slate-200">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kastobjekt">
+          <span class="text-xs font-bold text-slate-600 mr-1">Kasta objekt:</span>
+          <button type="button" data-wt-toy="duck"
+            class="px-2.5 py-1 text-xs font-bold border border-amber-500 bg-amber-400 text-slate-950 rounded shadow-sm"
+            title="Lätt & självupprättande, studsar och guppar">🦆 Badanka</button>
+          <button type="button" data-wt-toy="flamingo"
+            class="px-2.5 py-1 text-xs font-bold border border-pink-300 bg-pink-50 text-pink-950 rounded hover:bg-pink-100"
+            title="Stor flytring som flyter högt och lutar med vågorna">🦩 Flamingoring</button>
+          <button type="button" data-wt-toy="stone"
+            class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100"
+            title="Platt sten – studsar flertalet gånger vid flack vinkel, sjunker sedan">🪨 Kasta macka</button>
+          <button type="button" data-wt-toy="beachball"
+            class="px-2.5 py-1 text-xs font-bold border border-sky-300 bg-sky-50 text-sky-950 rounded hover:bg-sky-100"
+            title="Fjäderlätt badboll med maximal studs">🏐 Badboll</button>
+          <button type="button" data-wt-toy="cannonball"
+            class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100"
+            title="Tung järnkula (18 kg) – jätteplask & sjunker rakt ned">💣 Kanonkula</button>
+          <button type="button" data-wt-toy="brick"
+            class="px-2.5 py-1 text-xs font-bold border border-orange-300 bg-orange-50 text-orange-950 rounded hover:bg-orange-100"
+            title="Kantig tegelsten som tumlar & sjunker">🧱 Tegelsten</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2 py-1">
+            <label for="wt-toy-angle" class="text-[11px] font-bold text-slate-700">Vinkel:</label>
+            <input id="wt-toy-angle" type="range" min="6" max="68" step="1" value="22" class="w-20 accent-[#0f62fe]">
+            <span id="wt-toy-angle-val" class="font-mono text-[11px] font-bold text-[#162e51] w-8 text-right">22°</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded px-2 py-1">
+            <label for="wt-toy-power" class="text-[11px] font-bold text-slate-700">Kraft:</label>
+            <input id="wt-toy-power" type="range" min="4" max="18" step="0.5" value="9.5" class="w-20 accent-[#0f62fe]">
+            <span id="wt-toy-power-val" class="font-mono text-[11px] font-bold text-[#162e51] w-11 text-right">9,5
+              m/s</span>
+          </div>
+          <button type="button" id="wt-toy-shoot"
+            class="px-2.5 py-1 text-xs font-bold bg-[#0f62fe] text-white rounded hover:bg-[#0353e9]">Skjut i
+            mitten</button>
+          <button type="button" id="wt-toy-clear"
+            class="px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-700 rounded hover:bg-slate-100">Rensa
+            (<span id="wt-toy-count">0</span>)</button>
+        </div>
+      </div>
     </section>
 
-    <!-- RAD 3: LIVE TELEMETRI (1x6 GRID) -->
+    <!-- RAD 3: LIVE TELEMETRY (1x6 GRID) -->
     <section class="wt-telemetry-grid mb-4">
       <div class="bg-white border border-slate-300 p-3">
         <div class="font-mono text-[10px] font-bold uppercase text-slate-500">Vattendjup</div>
@@ -166,7 +214,9 @@
       <div id="d2-webgl-container"
         class="relative w-full h-[540px] sm:h-[620px] bg-[#f8fafc] border border-slate-200 overflow-hidden select-none">
         <div id="d2-measure-overlay" class="absolute inset-0 pointer-events-none"></div>
-      </div>p
+        <button type="button" id="d2-daynight-btn" data-tooltip="Växla till nattläge"
+          aria-label="Växla mellan dag och natt" aria-pressed="false" class="aipool-ripple"></button>
+      </div>
     </section>
 
     <!-- HIDDEN COMPATIBILITY ELEMENTS REQUIRED BY POOL-DESIGNER.JS -->
@@ -239,10 +289,9 @@
   <script src="../assets/js/component-rules.js"></script>
   <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
   <script src="https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="../assets/js/fluid-sim.js?v=20261218ac"></script>
-  <script src="../assets/js/pool-designer.js?v=20261218ac"></script>
-  <script src="../assets/js/fluid-sim.js?v=20261218aw"></script>
-  <script src="../assets/js/pool-designer.js?v=20261218aw"></script>
+  <script src="../assets/js/fluid-sim.js?v=20261219b"></script>
+  <script src="../assets/js/pool-designer.js?v=20261219b"></script>
+  <script src="../assets/js/water-toys.js?v=20261219b"></script>
   <script>
     (function () {
       function getDepth() {
@@ -259,21 +308,99 @@
         }, 60);
 
         var toolBtns = document.querySelectorAll('[data-wt-tool]');
-        for (var ti = 0; ti < toolBtns.length; ti++) {
-          toolBtns[ti].addEventListener('click', function () {
-            var nextTool = this.getAttribute('data-wt-tool');
-            if (window.AIPoolWaterTest && window.AIPoolWaterTest.setTool) {
-              window.AIPoolWaterTest.setTool(nextTool);
-            }
-            for (var tj = 0; tj < toolBtns.length; tj++) {
-              var active = toolBtns[tj] === this;
-              var isErase = toolBtns[tj].getAttribute('data-wt-tool') === 'erase';
+        function activateTool(nextTool) {
+          if (window.AIPoolWaterTest && window.AIPoolWaterTest.setTool) {
+            window.AIPoolWaterTest.setTool(nextTool);
+          }
+          for (var tj = 0; tj < toolBtns.length; tj++) {
+            var kind = toolBtns[tj].getAttribute('data-wt-tool');
+            var active = kind === nextTool;
+            if (kind === 'erase') {
               toolBtns[tj].className = active
-                ? (isErase
-                  ? 'px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded'
-                  : 'px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded')
+                ? 'px-2.5 py-1 text-xs font-bold border border-red-600 bg-red-600 text-white rounded'
+                : 'px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100';
+            } else if (kind === 'throw') {
+              toolBtns[tj].className = active
+                ? 'px-2.5 py-1 text-xs font-bold border border-[#0f62fe] bg-[#0f62fe] text-white rounded'
+                : 'px-2.5 py-1 text-xs font-bold border border-sky-400 bg-sky-50 text-sky-900 rounded hover:bg-sky-100';
+            } else {
+              toolBtns[tj].className = active
+                ? 'px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded'
                 : 'px-2.5 py-1 text-xs font-bold border border-slate-300 bg-white text-slate-800 rounded hover:bg-slate-100';
             }
+          }
+        }
+        for (var ti = 0; ti < toolBtns.length; ti++) {
+          toolBtns[ti].addEventListener('click', function () {
+            activateTool(this.getAttribute('data-wt-tool'));
+          });
+        }
+
+        // Water toys UI wiring
+        var toyBtns = document.querySelectorAll('[data-wt-toy]');
+        var toyAngleEl = document.getElementById('wt-toy-angle');
+        var toyAngleValEl = document.getElementById('wt-toy-angle-val');
+        var toyPowerEl = document.getElementById('wt-toy-power');
+        var toyPowerValEl = document.getElementById('wt-toy-power-val');
+        var toyCountEl = document.getElementById('wt-toy-count');
+
+        function syncAngleLabel() {
+          if (toyAngleEl && toyAngleValEl) toyAngleValEl.textContent = toyAngleEl.value + '°';
+        }
+        function syncPowerLabel() {
+          if (toyPowerEl && toyPowerValEl) toyPowerValEl.textContent = Number(toyPowerEl.value).toFixed(1).replace('.', ',') + ' m/s';
+        }
+        if (window.AIPoolWaterToys) {
+          window.AIPoolWaterToys.onCountChange(function (cnt) {
+            if (toyCountEl) toyCountEl.textContent = String(cnt);
+          });
+        }
+        function selectToyButton(btn) {
+          var tKey = btn.getAttribute('data-wt-toy');
+          if (window.AIPoolWaterToys) {
+            var res = window.AIPoolWaterToys.setType(tKey);
+            if (res && toyAngleEl && toyPowerEl) {
+              toyAngleEl.value = String(res.angleDeg);
+              toyPowerEl.value = String(res.powerSpeed);
+              syncAngleLabel();
+              syncPowerLabel();
+            }
+          }
+          for (var j = 0; j < toyBtns.length; j++) {
+            var act = toyBtns[j] === btn;
+            toyBtns[j].className = act
+              ? 'px-2.5 py-1 text-xs font-bold border border-[#162e51] bg-[#162e51] text-white rounded shadow-sm'
+              : 'px-2.5 py-1 text-xs font-bold border border-slate-300 bg-slate-50 text-slate-900 rounded hover:bg-slate-100';
+          }
+          activateTool('throw');
+        }
+        for (var bk = 0; bk < toyBtns.length; bk++) {
+          toyBtns[bk].addEventListener('click', function () {
+            selectToyButton(this);
+          });
+        }
+        if (toyAngleEl) {
+          toyAngleEl.addEventListener('input', function () {
+            syncAngleLabel();
+            if (window.AIPoolWaterToys) window.AIPoolWaterToys.setAngle(this.value);
+          });
+        }
+        if (toyPowerEl) {
+          toyPowerEl.addEventListener('input', function () {
+            syncPowerLabel();
+            if (window.AIPoolWaterToys) window.AIPoolWaterToys.setPower(this.value);
+          });
+        }
+        var shootBtn = document.getElementById('wt-toy-shoot');
+        if (shootBtn) {
+          shootBtn.addEventListener('click', function () {
+            if (window.AIPoolWaterToys) window.AIPoolWaterToys.shootCenter();
+          });
+        }
+        var clearToysBtn = document.getElementById('wt-toy-clear');
+        if (clearToysBtn) {
+          clearToysBtn.addEventListener('click', function () {
+            if (window.AIPoolWaterToys) window.AIPoolWaterToys.clearAll();
           });
         }
 
