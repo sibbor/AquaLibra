@@ -207,8 +207,8 @@
             '</button>' +
             '<div class="aipool-dropdown-panel lg:absolute lg:left-0 lg:top-full lg:pt-1.5 lg:min-w-[230px] z-50">' +
               '<div class="bg-white border border-slate-300 rounded shadow-lg overflow-hidden">' +
-                '<a href="' + base + 'knowledge-base.html" class="' + subLinkCls(isKnowledgeBase, 'knowledge') + '"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
-                '<a href="' + base + 'knowledge-check.html" class="' + subLinkCls(isKnowledge, 'knowledge') + ' border-t border-slate-100"' + (isKnowledge ? ' aria-current="page"' : '') + '><span id="aipool-kc-label">Quiz (0%)</span></a>' +
+                '<a href="' + base + 'knowledge-check.html" class="' + subLinkCls(isKnowledge, 'knowledge') + '"' + (isKnowledge ? ' aria-current="page"' : '') + '><span id="aipool-kc-label">Quiz (0%)</span></a>' +
+                '<a href="' + base + 'knowledge-base.html" class="' + subLinkCls(isKnowledgeBase, 'knowledge') + ' border-t border-slate-100"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
               '</div>' +
             '</div>' +
           '</li>' +
@@ -253,13 +253,13 @@
           '<a href="' + base + 'tools/chemistry-room.html" class="' + linkCls(route === 'tool-chemistry', 'tools') + ' w-full justify-start"' + (route === 'tool-chemistry' ? ' aria-current="page"' : '') + '>Kemrummet</a>' +
 
           '<div class="pt-2 pb-0.5 px-3 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300">Kunskap</div>' +
-          '<a href="' + base + 'knowledge-base.html" class="' + linkCls(isKnowledgeBase, 'knowledge') + ' w-full justify-start"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
           '<a href="' + base + 'knowledge-check.html" class="' + linkCls(isKnowledge, 'knowledge') + ' w-full justify-between relative pb-2.5"' + (isKnowledge ? ' aria-current="page"' : '') + '>' +
             '<span id="aipool-kc-label-mobile">Quiz (0%)</span>' +
             '<span class="absolute left-3 right-3 bottom-1 h-1 bg-white/25 rounded-full overflow-hidden" aria-hidden="true">' +
               '<span id="aipool-kc-bar-mobile" class="block h-full bg-emerald-400 transition-all duration-300" style="width:0%"></span>' +
             '</span>' +
           '</a>' +
+          '<a href="' + base + 'knowledge-base.html" class="' + linkCls(isKnowledgeBase, 'knowledge') + ' w-full justify-start"' + (isKnowledgeBase ? ' aria-current="page"' : '') + '>Fakta &amp; FAQ</a>' +
 
           '<div class="my-2 border-t border-white/15"></div>' +
           '<a href="' + base + 'settings.html" class="' + linkCls(isSettings, '') + ' w-full justify-start"' + (isSettings ? ' aria-current="page"' : '') + '>' +

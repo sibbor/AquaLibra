@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="sv">
 
 <head>
@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,100..900;1,100..900&family=IBM+Plex+Mono:wght@500;700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="../assets/css/tailwind-nopreflight.css?v=20261201a">
-  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <script src="../assets/js/vendor/lucide.min.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -762,21 +762,35 @@
     }
 
     /* Module 4 (Handbook): Interactive Component & Armature Guide */
+    .armature-guide {
+      display: grid;
+      gap: var(--space-md);
+      background: var(--surface-container-low);
+      border: 1px solid var(--outline-variant);
+      border-radius: 4px;
+      padding: var(--space-lg);
+      margin: var(--space-md) 0 var(--space-lg);
+    }
+
     .armature-split-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       gap: var(--space-lg);
       align-items: start;
-      margin: var(--space-md) 0 var(--space-lg);
+      margin: 0;
     }
 
-    .armature-guide {
-      display: grid;
-      gap: var(--space-md);
-      background: var(--surface-container-low);
-      border-left: var(--inset-rule);
-      padding: var(--space-lg);
-      margin: 0;
+    #armature-guide .kpi-tile {
+      background: #f8fafc;
+      border: 1px solid var(--outline-variant);
+      border-radius: 4px;
+    }
+
+    #armature-guide .kpi-value {
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.35;
+      color: #162e51;
     }
 
     .armature-schematic-card {
@@ -907,15 +921,15 @@
     .armature-summary-chip:hover,
     .armature-summary-chip.is-hovered {
       opacity: 1;
-      border-color: #0f62fe;
-      background: #e5effd;
+      border-color: var(--cat-color, #0f62fe);
+      background: var(--cat-bg, #e5effd);
     }
 
     .armature-summary-chip.is-marked {
       opacity: 1;
-      border-color: var(--primary);
-      border-left: 4px solid #0f62fe;
-      background: var(--primary-container);
+      border-color: var(--cat-color, #0f62fe);
+      border-top: 3px solid var(--cat-color, #0f62fe);
+      background: var(--cat-bg, rgba(15, 98, 254, 0.12));
     }
 
     .armature-summary-top {
@@ -938,16 +952,25 @@
     }
 
     .armature-summary-chip.is-marked .armature-summary-badge {
-      background: #0f62fe;
+      background: var(--cat-color, #0f62fe);
       color: #ffffff;
     }
 
     .armature-summary-cat {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 0.7rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--on-surface-variant);
+    }
+
+    .armature-summary-cat svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
     }
 
     .armature-summary-val {
@@ -1062,28 +1085,40 @@
     }
 
     body.aipool-handbook #armature-category-btns .armature-cat-btn {
-      background: var(--background);
-      color: var(--on-surface);
-      border: 1px solid var(--outline-variant);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: #f8fafc;
+      color: #162e51;
+      border: 1px solid #cbd5e1;
+      border-top: 2px solid #162e51;
       box-shadow: none;
+      font-weight: 700;
+    }
+
+    body.aipool-handbook #armature-category-btns .armature-cat-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
     }
 
     body.aipool-handbook #armature-category-btns .armature-cat-btn:hover {
-      background: var(--primary-container);
-      color: var(--on-primary-container);
-      border-color: var(--primary);
+      background: var(--cat-bg, #edf5ff);
+      color: #0b0c0c;
+      border-color: var(--cat-color, #0f62fe);
     }
 
     body.aipool-handbook #armature-category-btns .armature-cat-btn.is-active {
-      background: #0f62fe;
-      color: #ffffff;
-      border-color: #0f62fe;
-      box-shadow: var(--button-ground);
+      background: var(--cat-bg, rgba(15, 98, 254, 0.14));
+      color: #0b0c0c;
+      border-color: var(--cat-color, #0f62fe);
+      border-top: 4px solid var(--cat-color, #0f62fe);
+      box-shadow: none;
     }
 
     body.aipool-handbook #armature-category-btns .armature-cat-btn.is-active:hover {
-      background: #0353e9;
-      color: #ffffff;
+      background: var(--cat-bg, rgba(15, 98, 254, 0.18));
+      color: #0b0c0c;
     }
 
     .armature-spec-card {
@@ -1401,7 +1436,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="../assets/css/site.css?v=20261218p">
+  <link rel="stylesheet" href="../assets/css/site.css?v=20261221y">
 </head>
 
 <body class="aipool-handbook">
@@ -1789,34 +1824,71 @@
             ut under gjutning.</p>
 
           <!-- Interactive Armature & Model Guide + Dynamic Wall Illustration -->
-          <div class="armature-split-grid">
-            <section class="armature-guide" id="armature-guide"
-              aria-label="Interaktiv monteringsguide för väggarmaturer och trappor">
-              <div class="armature-guide-header">
-                <div>
-                  <div class="module-kicker">Interaktiv monteringsguide</div>
-                  <h4 style="margin: 0;">Välj komponent &amp; modell</h4>
+          <section class="armature-guide" id="armature-guide"
+            aria-label="Interaktiv monteringsguide för väggarmaturer och trappor">
+            <div class="armature-guide-header">
+              <div>
+                <div class="module-kicker">Interaktiv monteringsguide</div>
+                <h4 style="margin: 0;">Välj komponent &amp; modell</h4>
+              </div>
+            </div>
+
+            <div class="armature-guide-controls">
+              <div>
+                <span class="filter-group-label">Komponentkategori</span>
+                <div class="filter-btn-row" id="armature-category-btns" role="tablist" aria-label="Välj komponenttyp">
+                  <button type="button" class="button armature-cat-btn is-active" data-armature-cat="skimmer"
+                    style="--cat-color:#7c2d12; --cat-bg:rgba(124,45,18,0.12);" role="tab" aria-selected="true">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="2" fill="#e0f2fe" stroke="#7c2d12"
+                        stroke-width="1.8" />
+                      <rect x="6" y="8" width="12" height="5" rx="1" fill="#0284c7" />
+                      <path d="M5 16h14" stroke="#7c2d12" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                    <span>Bräddavlopp</span>
+                  </button>
+                  <button type="button" class="button armature-cat-btn" data-armature-cat="inlet"
+                    style="--cat-color:#1e3a8a; --cat-bg:rgba(30,58,138,0.12);" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.8" />
+                      <circle cx="12" cy="12" r="3" fill="#1e3a8a" />
+                      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#1e3a8a" stroke-width="1.5"
+                        stroke-linecap="round" />
+                    </svg>
+                    <span>Inlopp</span>
+                  </button>
+                  <button type="button" class="button armature-cat-btn" data-armature-cat="light"
+                    style="--cat-color:#f59e0b; --cat-bg:rgba(245,158,11,0.14);" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="6" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8" />
+                      <path
+                        d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"
+                        stroke="#eab308" stroke-width="1.6" stroke-linecap="round" />
+                    </svg>
+                    <span>Poolbelysning</span>
+                  </button>
+                  <button type="button" class="button armature-cat-btn" data-armature-cat="jetstream"
+                    style="--cat-color:#064e3b; --cat-bg:rgba(6,78,59,0.12);" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="3" y="7" width="6" height="10" rx="1.5" fill="#064e3b" />
+                      <path d="M10 9l9-2M10 12h11M10 15l9 2" stroke="#0f766e" stroke-width="1.8"
+                        stroke-linecap="round" />
+                    </svg>
+                    <span>Jetstream</span>
+                  </button>
+                  <button type="button" class="button armature-cat-btn" data-armature-cat="stairs"
+                    style="--cat-color:#0f766e; --cat-bg:rgba(15,118,110,0.12);" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M4 19h16v-4h-4v-4h-4V7H4v12z" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.8"
+                        stroke-linejoin="round" />
+                    </svg>
+                    <span>Trappor &amp; stegar</span>
+                  </button>
                 </div>
               </div>
+            </div>
 
-              <div class="armature-guide-controls">
-                <div>
-                  <span class="filter-group-label">Komponentkategori</span>
-                  <div class="filter-btn-row" id="armature-category-btns" role="tablist" aria-label="Välj komponenttyp">
-                    <button type="button" class="button armature-cat-btn is-active" data-armature-cat="skimmer"
-                      role="tab" aria-selected="true">Bräddavlopp</button>
-                    <button type="button" class="button armature-cat-btn" data-armature-cat="inlet" role="tab"
-                      aria-selected="false">Inlopp</button>
-                    <button type="button" class="button armature-cat-btn" data-armature-cat="light" role="tab"
-                      aria-selected="false">Poolbelysning</button>
-                    <button type="button" class="button armature-cat-btn" data-armature-cat="jetstream" role="tab"
-                      aria-selected="false">Jetstream</button>
-                    <button type="button" class="button armature-cat-btn" data-armature-cat="stairs" role="tab"
-                      aria-selected="false">Trappor &amp; stegar</button>
-                  </div>
-                </div>
-              </div>
-
+            <div class="armature-split-grid">
               <div class="armature-spec-card" id="armature-spec-output" aria-live="polite">
                 <div class="armature-heading-select-wrap">
                   <select class="armature-heading-select" id="armature-model-select" aria-label="Välj modell"></select>
@@ -1869,29 +1941,28 @@
                   </div>
                 </div>
               </div>
-            </section>
 
-            <div class="schematic-card armature-schematic-card">
-              <button type="button" class="schematic-zoom-trigger" id="armature-svg-trigger"
-                data-lb-title="Skiss 1C: Placering &amp; mått för valda väggarmaturer"
-                data-lb-caption="Inbyggnadshöjder från poolens överkant för markerade modeller."
-                onclick="openLightbox('svg-step-4', this)" aria-label="Förstora skiss 1C: Valda väggarmaturer">
-                <span class="schematic-svg-wrap" id="svg-step-4">
-                  <svg id="armature-schematic-svg" viewBox="0 0 640 490" xmlns="http://www.w3.org/2000/svg" role="img"
-                    aria-label="Interaktiv måttskiss för valda väggarmaturer">
-                  </svg>
-                </span>
-              </button>
-              <div class="schematic-caption-bar">
-                <span class="schematic-title" id="armature-svg-caption">Skiss 1C: Väggarmaturer (valda modeller)</span>
-              </div>
-              <div>
-                <span class="filter-group-label" style="margin-bottom: 4px;">Valda modeller i illustrationen — klicka
-                  för att visa/dölja i skissen</span>
-                <div class="armature-selected-summary" id="armature-selected-summary"></div>
+              <div class="schematic-card armature-schematic-card">
+                <button type="button" class="schematic-zoom-trigger" id="armature-svg-trigger"
+                  data-lb-title="Skiss 1C: Placering &amp; mått för valda väggarmaturer"
+                  data-lb-caption="Inbyggnadshöjder från poolens överkant för markerade modeller."
+                  onclick="openLightbox('svg-step-4', this)" aria-label="Förstora skiss 1C: Valda väggarmaturer">
+                  <span class="schematic-svg-wrap" id="svg-step-4">
+                    <svg id="armature-schematic-svg" viewBox="0 0 640 490" xmlns="http://www.w3.org/2000/svg" role="img"
+                      aria-label="Interaktiv måttskiss för valda väggarmaturer">
+                    </svg>
+                  </span>
+                </button>
+                <div class="schematic-caption-bar">
+                  <span class="schematic-title" id="armature-svg-caption">Skiss 1C: Vägginstallationer</span>
+                </div>
+                <div>
+                  <span class="filter-group-label" style="margin-bottom: 4px;">Valda modeller</span>
+                  <div class="armature-selected-summary" id="armature-selected-summary"></div>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
           <div class="inset">
             <h4>Allmänna monteringsregler: Snäpp-in list, lamellskydd &amp; korrosion</h4>
@@ -1986,12 +2057,15 @@
           </div>
 
           <ul class="fact-list">
+            <li><strong>Kryssmätning:</strong> Kontrollmät poolens diagonaler (kryssmått) mycket noggrant redan första
+              varvet. Justera och
+              räta upp blocken direkt vid minsta avvikelse. B-järn kan behöva justeras genom kapning och montering av
+              nya armeringsjärn med ankarmassa.</li>
             <li><strong>Murarsnöre i överkant:</strong> Fäst murarsnöre i överkant längs alla poolväggar för att
               säkerställa att blocken står absolut räta i linje innan gjutningen låser formen.</li>
-            <li><strong>Kryssmätning:</strong> Kontrollmät poolens diagonaler (kryssmått) mycket noggrant. Justera och
-              räta upp blocken direkt vid minsta avvikelse.</li>
             <li><strong>Snäpp-in lister &amp; toppvarv:</strong> Skär bort inre och yttre spår på översta blockvarvet
-              enligt manualen. Montera snäpp-in listerna (enkel för Luxe, dubbel för Dura) och såga <strong>5 mm
+              enligt manualen och kundens ritning (stensarg, toppregel för trädäck invid pool etc.). Montera snäpp-in
+              listerna (enkel för Luxe, dubbel för Dura) och såga <strong>5 mm
                 gering</strong> i varje hörn.</li>
           </ul>
         </article>
@@ -2054,9 +2128,9 @@
               sand-/stenmjölsbädd. Använd i första hand <strong>mjuka 90°-böjar</strong> eller 45°-vinklar framför
               skarpa
               90°-knän för att minimera tryckfall.</li>
-            <li><strong>Gängtejp / gängsnöre (gängtråd):</strong> Alla gängade övergångar vid bräddavlopp, inlopp och
+            <li><strong>Gängtråd &amp; silikon:</strong> Alla gängade övergångar vid bräddavlopp, inlopp och
               ventiler ska tätas noggrant med <strong>gängsnöre (gängtråd) eller rikligt med gängtejp</strong>.
-              Ev. kan man applicera silikon Loctite SI 5331 över
+              Ev. kan man applicera silikon <strong>Loctite SI 5331</strong> över
               gängtråden innan man skruvar fast kopplingarna. Använd <strong>aldrig PVC-lim på gängor</strong>.</li>
             <li><strong>Symmetrisk T-koppling mellan inloppen:</strong> Koppla ihop returledningarna till inloppen via
               en
@@ -2086,11 +2160,6 @@
               vattenytan), eventuell matning till jetstream/lamelltak samt skyddsjordning/potentialutjämning enligt
               elinstallationsregler.</li>
           </ul>
-          <div class="inset"
-            style="margin-top: var(--space-md); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem;">
-            <span>Fortsätt med inkoppling av pump, sandfilter, 3-ventils bypass och desinficering i teknikrummet.</span>
-            <a class="button" href="technical-room.html">Öppna Handbok: Teknikrum &amp; VVS →</a>
-          </div>
         </article>
       </div>
     </section>
@@ -2098,35 +2167,39 @@
     <!-- STEG 7 -->
     <section id="steg-7" class="module-section" aria-labelledby="steg-7-heading">
       <div class="module-header">
-        <span class="module-kicker">Steg 7 • Nästa steg &amp; verktyg</span>
+        <span class="module-kicker">Steg 7 • Kommande steg</span>
         <h2 id="steg-7-heading">Teknikrum, liner, pooltak &amp; ritverktyg</h2>
         <p>Fortsätt till nästa handbok eller beräkna exakt materialåtgång i ritverktyget.</p>
       </div>
       <div class="aqualibra-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Handbok: Poolteknik</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">VVS, pump &amp; bypass</div>
+        <div class="aqualibra-kpi-card" style="display:flex; flex-direction:column;">
+          <span class="aqualibra-kpi-label">VVS, pump &amp; bypass</span>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Poolteknik</div>
           <div class="aqualibra-kpi-desc">Flödesschema, PVC-limning, ΔT 2 °C och vinterkonservering.</div>
-          <div style="margin-top:0.85rem;"><a class="button" href="technical-room.html">Öppna Poolteknik →</a></div>
+          <div style="margin-top:auto; padding-top:0.85rem;"><a class="button aipool-ripple aipool-cat-btn--handbook"
+              href="technical-room.html">Handbok: Poolteknik →</a></div>
         </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Handbok: Liner</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Förberedelser &amp; svetsning</div>
+        <div class="aqualibra-kpi-card" style="display:flex; flex-direction:column;">
+          <span class="aqualibra-kpi-label">Förberedelser &amp; svetsning</span>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Liner</div>
           <div class="aqualibra-kpi-desc">Dräneringshål, bottenfilt, snäpp-in-list, påsliner &amp; platssvetsad duk.
           </div>
-          <div style="margin-top:0.85rem;"><a class="button" href="liner.html">Öppna Liner →</a></div>
+          <div style="margin-top:auto; padding-top:0.85rem;"><a class="button aipool-ripple aipool-cat-btn--handbook"
+              href="liner.html">Handbok: Liner →</a></div>
         </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Handbok: Pooltak</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Tak, skenor &amp; lamelltak</div>
+        <div class="aqualibra-kpi-card" style="display:flex; flex-direction:column;">
+          <span class="aqualibra-kpi-label">Tak, skenor &amp; lamelltak</span>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Pooltak</div>
           <div class="aqualibra-kpi-desc">Skjutbara pooltak, konsoler, diagonalmått och snölastregler.</div>
-          <div style="margin-top:0.85rem;"><a class="button" href="pool-cover.html">Öppna Pooltak →</a></div>
+          <div style="margin-top:auto; padding-top:0.85rem;"><a class="button aipool-ripple aipool-cat-btn--handbook"
+              href="pool-cover.html">Handbok: Pooltak →</a></div>
         </div>
-        <div class="aqualibra-kpi-card">
-          <span class="aqualibra-kpi-label">Verktyg: Poolbyggare</span>
-          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">3D, betong &amp; armering</div>
+        <div class="aqualibra-kpi-card" style="display:flex; flex-direction:column;">
+          <span class="aqualibra-kpi-label">3D, betong &amp; armering</span>
+          <div class="aqualibra-kpi-value" style="font-size:1.15rem;">Poolbyggare</div>
           <div class="aqualibra-kpi-desc">Rita poolen och räkna ut platta (C30/37), vägg och B-järn.</div>
-          <div style="margin-top:0.85rem;"><a class="button" href="../tools/pool-designer.html">Öppna Poolbyggare →</a>
+          <div style="margin-top:auto; padding-top:0.85rem;"><a class="button aipool-ripple aipool-cat-btn--tools"
+              href="../tools/pool-designer.html">Verktyg: Poolbyggare →</a>
           </div>
         </div>
       </div>
@@ -3522,18 +3595,11 @@
 
         svgEl.innerHTML = parts.join('');
 
-        var markedNames = markedComponents.map(function (c) {
-          var mKey = selectedModels[c];
-          var mObj = db[c] && db[c].models ? db[c].models[mKey] : null;
-          return shortModelLabel(mObj ? mObj.name : c, 18);
-        });
-        var captionTitle = markedNames.length > 0
-          ? 'Skiss 1C: ' + markedNames.join(', ')
-          : 'Skiss 1C: Markera en komponent nedan för att visa i skissen';
-        if (captionEl) captionEl.textContent = captionTitle;
+        var staticTitle = 'Skiss 1C: Vägginstallationer';
+        if (captionEl) captionEl.textContent = staticTitle;
 
         if (triggerEl) {
-          triggerEl.setAttribute('data-lb-title', captionTitle);
+          triggerEl.setAttribute('data-lb-title', staticTitle);
           triggerEl.setAttribute('data-lb-caption',
             'Bräddavlopp: ' + (skimmer ? skimmer.name : '-') +
             ' | Inlopp: ' + (inlet ? inlet.name : '-') +
@@ -3543,6 +3609,12 @@
         }
 
         /* Render clickable/hoverable summary strip for the 4 wall cutout components */
+        var CAT_STYLES = {
+          skimmer: { color: '#7c2d12', bg: 'rgba(124,45,18,0.12)' },
+          inlet: { color: '#1e3a8a', bg: 'rgba(30,58,138,0.12)' },
+          light: { color: '#f59e0b', bg: 'rgba(245,158,11,0.14)' },
+          jetstream: { color: '#064e3b', bg: 'rgba(6,78,59,0.12)' }
+        };
         if (summaryEl) {
           summaryEl.innerHTML = '';
           for (var sIdx = 0; sIdx < WALL_CATEGORIES.length; sIdx++) {
@@ -3555,11 +3627,18 @@
             chip.className = 'armature-summary-chip' +
               (activeMark ? ' is-marked' : '') +
               (hoveredComponent === sCat ? ' is-hovered' : '');
+            var cst = CAT_STYLES[sCat];
+            if (cst) {
+              chip.style.setProperty('--cat-color', cst.color);
+              chip.style.setProperty('--cat-bg', cst.bg);
+            }
             chip.setAttribute('data-summary-cat', sCat);
             chip.setAttribute('aria-pressed', activeMark ? 'true' : 'false');
+            var srcCatBtn = document.querySelector('#armature-category-btns [data-armature-cat="' + sCat + '"] svg');
+            var catIconHtml = srcCatBtn ? srcCatBtn.outerHTML : '';
             chip.innerHTML =
               '<span class="armature-summary-top">' +
-              '<span class="armature-summary-cat">' + escapeSvgText(CATEGORY_SHORT_LABELS[sCat] || sCat) + '</span>' +
+              '<span class="armature-summary-cat">' + catIconHtml + '<span>' + escapeSvgText(CATEGORY_SHORT_LABELS[sCat] || sCat) + '</span></span>' +
               '<span class="armature-summary-badge">' + (sModel ? (activeMark ? 'Visas' : 'Dold') : 'Ej vald') + '</span>' +
               '</span>' +
               '<span class="armature-summary-val">' + escapeSvgText(sModel ? shortModelLabel(sModel.name, 26) : 'Välj modell') + '</span>';
@@ -3751,6 +3830,10 @@
       });
 
       loadSavedArmatures();
+      try {
+        var compParam = new URLSearchParams(window.location.search).get('comp');
+        if (compParam && ARMATURE_DATA[compParam]) currentCategory = compParam;
+      } catch (eComp) { }
       setActiveCategoryButton(currentCategory);
       populateModels(currentCategory);
       renderDetails();
@@ -3763,8 +3846,8 @@
   <script src="../assets/js/calculator.js"></script>
   <script src="../assets/js/knowledge-data.js"></script>
   <script src="../assets/js/search-index.js"></script>
-  <script src="../assets/js/handbook.js"></script>
-  <script src="../assets/js/nav.js?v=20261218p"></script>
+  <script src="../assets/js/handbook.js?v=20261221r"></script>
+  <script src="../assets/js/nav.js?v=20261221s"></script>
 </body>
 
 </html>

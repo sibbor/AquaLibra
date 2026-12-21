@@ -747,6 +747,11 @@
     if (this.streamActive || this.srcCount > 0 || this.drainOff || !this.poolMask) return;
     var W = this.W, H = this.H, n = this.n, pm = this.poolMask, solid = this.solid;
     var d = this.d, bed = this.bed, dx = this.dx, ext = this._exteriorMask;
+    if (!this._bfsQueue || this._bfsQueue.length !== n) this._bfsQueue = new Int32Array(n);
+    if (!this._bfsVis || this._bfsVis.length !== n) this._bfsVis = new Uint8Array(n);
+    var q = this._bfsQueue, vis = this._bfsVis;
+    vis.fill(0);
+    var qHead = 0, qTail = 0;
     var leakCells = 0, minSill = 1e9, spillIdx = -1, spillCount = 0;
     for (var z = 1; z < H - 1; z++) {
       for (var x = 1; x < W - 1; x++) {
@@ -761,6 +766,7 @@
             var sill = bed[i] > bed[nb] ? bed[i] : bed[nb];
             if (elev > sill + 0.015) {
               leakCells++;
+              if (!vis[i]) { vis[i] = 1; q[qTail++] = i; }
               if (sill < minSill) minSill = sill;
               if (spillCount === 0 || (k & 1) === 0) { spillIdx = nb; spillCount++; }
             }
@@ -769,9 +775,19 @@
       }
     }
     if (leakCells === 0) return;
+    // Flood-fill only the breached basin component so intact divided basins retain their water
+    while (qHead < qTail) {
+      var ci = q[qHead++];
+      var cx = ci % W, cz = (ci / W) | 0;
+      if (cx > 0 && !vis[ci - 1] && !solid[ci - 1] && pm[ci - 1]) { vis[ci - 1] = 1; q[qTail++] = ci - 1; }
+      if (cx + 1 < W && !vis[ci + 1] && !solid[ci + 1] && pm[ci + 1]) { vis[ci + 1] = 1; q[qTail++] = ci + 1; }
+      if (cz > 0 && !vis[ci - W] && !solid[ci - W] && pm[ci - W]) { vis[ci - W] = 1; q[qTail++] = ci - W; }
+      if (cz + 1 < H && !vis[ci + W] && !solid[ci + W] && pm[ci + W]) { vis[ci + W] = 1; q[qTail++] = ci + W; }
+    }
     var maxElev = 0, poolCells = 0;
-    for (var i2 = 0; i2 < n; i2++) {
-      if (pm[i2] && !solid[i2] && d[i2] > 0) {
+    for (var qi = 0; qi < qTail; qi++) {
+      var i2 = q[qi];
+      if (d[i2] > 0) {
         var e2 = bed[i2] + d[i2];
         if (e2 > maxElev) maxElev = e2;
         if (e2 > minSill) poolCells++;
@@ -784,9 +800,10 @@
     var dropRate = (0.36 + 0.34 * Math.min(3.0, leakW)) * Math.max(0.28, headAbove);
     var drop = dropRate * dt;
     var removedVol = 0, area = dx * dx, tot = 0, maxD = 0;
-    for (var i3 = 0; i3 < n; i3++) {
+    for (var qi2 = 0; qi2 < qTail; qi2++) {
+      var i3 = q[qi2];
       // Elevated stairs/ledges drain physically by cascading step-by-step down into the floor, never vertically through concrete
-      if (!solid[i3] && pm[i3] && bed[i3] <= 0.02 && d[i3] > 0) {
+      if (bed[i3] <= 0.02 && d[i3] > 0) {
         if (d[i3] > minSill) {
           var dd = Math.min(drop, d[i3] - minSill);
           d[i3] -= dd;
@@ -1311,11 +1328,11 @@
     '  col = mix(col, vec3(0.08, 0.62, 0.88), thinFilm * 0.34);',
     '  col = mix(col, col * vec3(0.24, 0.38, 0.58), uNightMix * 0.72);',
     '  float waveRelief = dot(N.xz, normalize(uSunDir.xz));',
-    '  float slopeAmt = clamp(length(vN.xz) * 5.0 + flowW * 0.55, 0.15, 1.0);',
-    '  col += vec3(0.24, 0.42, 0.52) * clamp(waveRelief * 2.4, -0.22, 0.72) * slopeAmt * mix(1.0, 0.65, uNightMix);',
+    '  float slopeAmt = clamp(length(vN.xz) * 3.8 + flowW * 0.45, 0.12, 1.0);',
+    '  col += vec3(0.24, 0.42, 0.52) * clamp(waveRelief * 1.4, -0.16, 0.42) * slopeAmt * mix(1.0, 0.65, uNightMix);',
     '  col = mix(col, mix(vec3(0.82, 0.96, 1.0), vec3(0.45, 0.74, 0.98), uNightMix), clamp(fres * (0.55 + length(N.xz) * 1.4), 0.0, 0.82) * mix(1.0, 0.62, uNightMix));',
     '  float steep = length(vN.xz);',
-    '  float foam = smoothstep(0.068, 0.25, steep) * (0.52 + 0.48 * fl);',
+    '  float foam = smoothstep(0.14, 0.36, steep) * (0.48 + 0.52 * fl);',
     '  foam += smoothstep(0.75, 2.5, spd) * (0.38 + 0.62 * fl);',
     '  float wallEdge = smoothstep(0.18, 0.92, vInfo.w) * smoothstep(0.025, 0.14, d);',
     '  float edgeNoise = vnoise(vXZ * 6.5 - vec2(uTime * 0.15, -uTime * 0.12) + vec2(fl * 0.75, flb * 0.75));',

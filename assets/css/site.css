@@ -211,25 +211,33 @@ a {
 }
 
 /* ---------- Category Buttons (Overview & Shared Actions) ---------- */
-.aipool-cat-btn--handbook {
+.aipool-cat-btn--handbook,
+a.button.aipool-cat-btn--handbook,
+body.aipool-handbook a.button.aipool-cat-btn--handbook {
   background-color: #0f62fe;
   color: #ffffff;
   border: 1px solid #0f62fe;
 }
 
-.aipool-cat-btn--handbook:hover {
+.aipool-cat-btn--handbook:hover,
+a.button.aipool-cat-btn--handbook:hover,
+body.aipool-handbook a.button.aipool-cat-btn--handbook:hover {
   background-color: #0353e9;
   border-color: #0353e9;
   color: #ffffff;
 }
 
-.aipool-cat-btn--tools {
+.aipool-cat-btn--tools,
+a.button.aipool-cat-btn--tools,
+body.aipool-handbook a.button.aipool-cat-btn--tools {
   background-color: #ea580c;
   color: #ffffff;
   border: 1px solid #ea580c;
 }
 
-.aipool-cat-btn--tools:hover {
+.aipool-cat-btn--tools:hover,
+a.button.aipool-cat-btn--tools:hover,
+body.aipool-handbook a.button.aipool-cat-btn--tools:hover {
   background-color: #c2410c;
   border-color: #c2410c;
   color: #ffffff;
@@ -1467,6 +1475,7 @@ body.aipool-handbook .btn:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: visible;
   border-radius: 9999px;
   border: 1px solid #cbd5e1;
   background-color: rgba(255, 255, 255, 0.96);
@@ -1511,6 +1520,7 @@ body.aipool-handbook .btn:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: visible;
   border-radius: 9999px;
   border: 1px solid #cbd5e1;
   background-color: rgba(255, 255, 255, 0.96);
@@ -1539,8 +1549,10 @@ body.aipool-handbook .btn:hover {
 
 .d2-objects-badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
+  top: -5px;
+  right: -5px;
+  z-index: 2;
+  pointer-events: none;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
@@ -1562,7 +1574,7 @@ body.aipool-handbook .btn:hover {
   bottom: 0;
   width: 33.333%;
   min-width: 240px;
-  max-width: 420px;
+  max-width: min(420px, 88vw);
   z-index: 28;
   display: flex;
   flex-direction: column;
@@ -1638,7 +1650,20 @@ body.aipool-handbook .btn:hover {
   border-radius: 5px;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 180ms ease, transform 200ms ease, max-height 220ms ease, padding 220ms ease, margin 220ms ease;
+}
+
+.d2-obj-row.is-removing {
+  opacity: 0;
+  transform: translateX(18px);
+  max-height: 0 !important;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  border-color: transparent;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .d2-obj-row:hover {
@@ -2007,17 +2032,17 @@ body.aipool-handbook p {
 .d2-fixtures-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 0.75rem;
-  margin-top: 0.15rem;
+  gap: 0.22rem 0.55rem;
+  margin-top: 0;
 }
 
 .d2-fixture-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.78rem;
+  gap: 0.25rem;
+  font-size: 0.72rem;
   color: #334155;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .d2-fixture-chip.is-zero {
@@ -2028,4 +2053,30 @@ body.aipool-handbook p {
   font-family: var(--ai-mono);
   font-weight: 700;
   color: #162e51;
+}
+
+.qc-expand-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 210ms cubic-bezier(0.16, 1, 0.3, 1), opacity 170ms ease;
+}
+
+.qc-expand-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.qc-expand-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.qc-retry-fade {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.qc-retry-fade.is-visible {
+  opacity: 1;
 }

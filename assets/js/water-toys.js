@@ -536,6 +536,11 @@
               this.onSurfaceBounce(obj, impactSpeed, 'wall');
             }
           }
+          // Prevent buoyant toys from getting wedged in pool corners near inlets
+          if (pass > 0 && sp.buoyant && obj.inWater && nLen > 1e-5) {
+            obj.vx += nx * 0.24 - nz * 0.12;
+            obj.vz += nz * 0.24 + nx * 0.12;
+          }
         }
       } else {
         break;
@@ -853,13 +858,13 @@
 
         // 5. Living aquatic creature AI (fish & octopus swim in water, flop/die on land)
         if (sp.living && obj.alive) {
-          if (obj.inWater && samp.d > 0.14) {
+          if (obj.inWater && samp.d > 0.08) {
             obj.landTime = Math.max(0, obj.landTime - h * 2.5);
             obj.swimTimer -= h;
             var lookX = obj.x + Math.sin(obj.swimAng) * 0.48;
             var lookZ = obj.z + Math.cos(obj.swimAng) * 0.48;
             var ahead = this._sampleFluid(core, lookX, lookZ, offX, offZ);
-            if (ahead.solid === 1 || ahead.d < 0.12) {
+            if (ahead.solid === 1 || ahead.d < 0.07) {
               obj.swimAng += (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 0.9);
               obj.swimTimer = 0.7 + Math.random() * 0.7;
             }
@@ -868,30 +873,43 @@
                 obj.swimTimer = 1.1 + Math.random() * 1.4;
                 obj.swimAng += (Math.random() - 0.5) * 1.4;
               }
-              var cruise = 0.68;
+              var cruise = 0.72;
               var tVx = Math.sin(obj.swimAng) * cruise;
               var tVz = Math.cos(obj.swimAng) * cruise;
               obj.vx += (tVx - obj.vx) * Math.min(1, 3.2 * h);
               obj.vz += (tVz - obj.vz) * Math.min(1, 3.2 * h);
-              var targetFishY = samp.groundY + clamp(samp.d * 0.48, sp.halfH + 0.08, Math.max(0.2, samp.d - sp.halfH - 0.10));
+              var minFishY = Math.min(samp.d * 0.45, sp.halfH + 0.015);
+              var maxFishY = Math.max(minFishY, samp.d - sp.halfH * 0.55);
+              var targetFishY = samp.groundY + clamp(samp.d * 0.48, minFishY, maxFishY);
               obj.vy += ((targetFishY - obj.y) * 2.8 - obj.vy * 1.8) * h;
-              obj.ry = obj.swimAng;
+              obj.ry = obj.swimAng + Math.sin(obj.age * 11.5 + obj.id) * 0.24;
               obj.rx *= Math.pow(0.85, h * 60);
-              obj.rz = Math.sin(obj.age * 9.0 + obj.id) * 0.06;
+              obj.rz = Math.sin(obj.age * 11.5 + obj.id) * 0.16;
             } else if (obj.type === 'octopus') {
               if (obj.swimTimer <= 0) {
-                obj.swimTimer = 1.2 + Math.random() * 0.9;
-                obj.swimAng += (Math.random() - 0.5) * 1.8;
-                // Rhythmic octopus jet-propulsion pulse!
-                obj.vx += Math.sin(obj.swimAng) * 0.62;
-                obj.vz += Math.cos(obj.swimAng) * 0.62;
-                if (obj.y < samp.waterY - sp.halfH - 0.22) {
-                  obj.vy += 0.52;
-                }
+                obj.swimTimer = 1.1 + Math.random() * 0.9;
+                obj.swimAng += (Math.random() - 0.5) * 1.6;
               }
-              var octTargetY = samp.groundY + clamp(samp.d * 0.34, sp.halfH + 0.05, Math.max(0.18, samp.d - 0.24));
-              obj.vy += ((octTargetY - obj.y) * 1.5 - obj.vy * 0.9) * h;
-              obj.ry = obj.swimAng;
+              // Rhythmic contraction jet-propulsion cycle (head forward, tentacles trailing)
+              var octCyc = (obj.age * 0.85 + obj.id * 0.37) % 1.0;
+              var jetPower = (octCyc >= 0.52 && octCyc < 0.78)
+                ? Math.sin(((octCyc - 0.52) / 0.26) * Math.PI)
+                : 0;
+              if (jetPower > 0) {
+                obj.vx += Math.sin(obj.swimAng) * jetPower * 4.2 * h;
+                obj.vz += Math.cos(obj.swimAng) * jetPower * 4.2 * h;
+              }
+              if (samp.d > 0.35 && obj.y < samp.waterY - sp.halfH - 0.22 && jetPower > 0.4) {
+                obj.vy += 0.45 * h;
+              }
+              var minOctY = Math.min(samp.d * 0.45, sp.halfH + 0.01);
+              var maxOctY = Math.max(minOctY, samp.d - sp.halfH * 0.50);
+              var octTargetY = samp.groundY + clamp(samp.d * 0.45, minOctY, maxOctY);
+              obj.vy += ((octTargetY - obj.y) * 1.8 - obj.vy * 0.95) * h;
+              obj.ry = obj.swimAng + Math.sin(obj.age * 3.2 + obj.id) * 0.08;
+              var targetPitch = (samp.d < 0.32 ? 0.82 : 1.08) + jetPower * 0.14;
+              obj.rx += (targetPitch - obj.rx) * Math.min(1, 6.0 * h);
+              obj.rz = Math.sin(obj.age * 3.8 + obj.id) * 0.10;
             }
           } else if (!obj.inWater) {
             obj.landTime += h;
@@ -900,29 +918,35 @@
             } else if (obj._flopCd <= 0 && obj.y - sp.halfH <= floorY + 0.04) {
               if (obj.type === 'fish') {
                 // Energetic dry-land fish flop!
-                obj._flopCd = 0.30 + Math.random() * 0.35;
+                obj._flopCd = 0.16 + Math.random() * 0.22;
                 var fAng = Math.random() * Math.PI * 2;
-                obj.vy = 1.45 + Math.random() * 0.95;
-                obj.vx += Math.cos(fAng) * (0.45 + Math.random() * 0.55);
-                obj.vz += Math.sin(fAng) * (0.45 + Math.random() * 0.55);
-                obj.avy = (Math.random() - 0.5) * 9.0;
-                obj.rz = (Math.random() < 0.5 ? 1 : -1) * (0.65 + Math.random() * 0.55);
+                obj.vy = 1.85 + Math.random() * 1.15;
+                obj.vx += Math.cos(fAng) * (0.75 + Math.random() * 0.75);
+                obj.vz += Math.sin(fAng) * (0.75 + Math.random() * 0.75);
+                obj.avy = (Math.random() - 0.5) * 13.0;
+                obj.rz = (Math.random() < 0.5 ? 1 : -1) * (0.85 + Math.random() * 0.75);
               } else {
-                // Slow desperate octopus squirm
-                obj._flopCd = 0.75 + Math.random() * 0.65;
+                // Vigorous desperate octopus thrashing on land
+                obj._flopCd = 0.34 + Math.random() * 0.30;
                 var oAng = Math.random() * Math.PI * 2;
-                obj.vy = 0.55 + Math.random() * 0.35;
-                obj.vx += Math.cos(oAng) * 0.28;
-                obj.vz += Math.sin(oAng) * 0.28;
+                obj.vy = 1.15 + Math.random() * 0.65;
+                obj.vx += Math.cos(oAng) * (0.55 + Math.random() * 0.45);
+                obj.vz += Math.sin(oAng) * (0.55 + Math.random() * 0.45);
+                obj.avy = (Math.random() - 0.5) * 7.5;
+                obj.rx = (Math.random() - 0.5) * 0.5;
+                obj.rz = (Math.random() - 0.5) * 0.5;
               }
             }
           }
         } else if (sp.living && !obj.alive) {
-          // Dead fish lies sideways; dead octopus slumps still
+          // Dead fish lies sideways; dead octopus slumps flat and still
           if (obj.type === 'fish') {
             obj.rz += (Math.PI * 0.5 - obj.rz) * Math.min(1, 5.0 * h);
-            obj.avx *= 0.85; obj.avy *= 0.85; obj.avz *= 0.85;
+          } else {
+            obj.rx += (0 - obj.rx) * Math.min(1, 5.0 * h);
+            obj.rz += (0 - obj.rz) * Math.min(1, 5.0 * h);
           }
+          obj.avx *= 0.85; obj.avy *= 0.85; obj.avz *= 0.85;
         }
 
         // 6. Outer scene boundary safety clamp
@@ -1396,10 +1420,12 @@
       // Scaled to fit easily through a 25 cm pool block opening
       group.scale.setScalar(0.66);
     } else if (type === 'octopus') {
+      group.rotation.order = 'YXZ';
       var mantle = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 14), mats.octoBody);
       mantle.scale.set(0.96, 1.12, 1.04);
       mantle.position.set(0, 0.055, 0);
       group.add(mantle);
+      group.userData.mantle = mantle;
       for (var oe = -1; oe <= 1; oe += 2) {
         var oScl = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), mats.whiteGloss);
         oScl.position.set(oe * 0.058, 0.045, 0.092);
@@ -1764,6 +1790,12 @@
     var foamGroup = null;
     var shadowGroup = null;
     var ringPool = [];
+    var ringMaskTex = null;
+    var ringMaskBuf = null;
+    var ringMaskW = 0;
+    var ringMaskH = 0;
+    var ringMaskVer = -1;
+    var ringMaskUniforms = null;
     var foamById = Object.create(null);
     var shadowById = Object.create(null);
     var foamSharedGeo = null;
@@ -1813,10 +1845,12 @@
       slot.dur = dur;
       slot.age = -(delay || 0);
       slot.baseAlpha = baseAlpha;
+      slot.wallBits = 0;
       slot.mesh.visible = (slot.age >= 0);
       slot.mesh.position.set(wx, wy + 0.011, wz);
       slot.mesh.scale.set(startR, startR, 1);
-      slot.mat.opacity = 0;
+      if (slot.mat.uniforms && slot.mat.uniforms.uOpacity) slot.mat.uniforms.uOpacity.value = 0;
+      else slot.mat.opacity = 0;
     }
 
     function spawnWaterRingsForImpact(obj, impactVy, speedH, isSkip, wx, wy, wz) {
@@ -1835,12 +1869,64 @@
       }
     }
 
+    function updateRingWaterMask(core, offX, offZ) {
+      if (!core || !core.W || !core.H || !core.d || !core.solid || !root.THREE) {
+        if (ringMaskUniforms) ringMaskUniforms.uHasMask.value = 0.0;
+        return;
+      }
+      var W = core.W, H = core.H, n = W * H;
+      var ver = (core.version || 0) + (core.flow ? 1 : 0);
+      if (!ringMaskTex || ringMaskW !== W || ringMaskH !== H) {
+        ringMaskW = W;
+        ringMaskH = H;
+        ringMaskBuf = new Uint8Array(n * 4);
+        if (ringMaskTex) ringMaskTex.dispose();
+        ringMaskTex = new root.THREE.DataTexture(ringMaskBuf, W, H, root.THREE.RGBAFormat);
+        ringMaskTex.magFilter = root.THREE.LinearFilter;
+        ringMaskTex.minFilter = root.THREE.LinearFilter;
+        ringMaskTex.wrapS = root.THREE.ClampToEdgeWrapping;
+        ringMaskTex.wrapT = root.THREE.ClampToEdgeWrapping;
+        ringMaskVer = -1;
+      }
+      if (ringMaskVer !== ver) {
+        ringMaskVer = ver;
+        var dArr = core.d, sArr = core.solid;
+        for (var mi = 0; mi < n; mi++) {
+          var v = (!sArr[mi] && dArr[mi] > 0.01) ? 255 : 0;
+          var p4 = mi * 4;
+          ringMaskBuf[p4] = v;
+          ringMaskBuf[p4 + 1] = v;
+          ringMaskBuf[p4 + 2] = v;
+          ringMaskBuf[p4 + 3] = 255;
+        }
+        ringMaskTex.needsUpdate = true;
+      }
+      if (ringMaskUniforms) {
+        var dx = core.dx || 0.125;
+        ringMaskUniforms.uWaterMask.value = ringMaskTex;
+        ringMaskUniforms.uPoolRect.value.set(
+          (core.ox || 0) + offX,
+          (core.oz || 0) + offZ,
+          W * dx,
+          H * dx
+        );
+        ringMaskUniforms.uHasMask.value = 1.0;
+      }
+    }
+
+    var RING_WALL_DIRS = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]
+    ];
+
     function stepRings(dt, fluid) {
       var anyActive = false;
       var core = (fluid && fluid.core) ? fluid.core : fluid;
+      var view = (fluid && fluid.view) ? fluid.view : null;
       var offX = (fluid && typeof fluid.offX === 'number') ? fluid.offX : 0;
       var offZ = (fluid && typeof fluid.offZ === 'number') ? fluid.offZ : 0;
       var bedY = engine.bedY;
+      updateRingWaterMask(core, offX, offZ);
       for (var i = 0; i < ringPool.length; i++) {
         var r = ringPool[i];
         if (!r.active) continue;
@@ -1861,18 +1947,54 @@
         var curR = r.startR + (r.endR - r.startR) * easeOut;
         var ySurf = r.wy;
         if (core && core.n && core.depthAt) {
-          var dCur = core.depthAt(r.wx - offX, r.wz - offZ);
+          var mxC = r.wx - offX, mzC = r.wz - offZ;
+          var dCur = core.depthAt(mxC, mzC);
           if (dCur <= 0.008) {
             r.active = false;
             r.mesh.visible = false;
             continue;
           }
           ySurf = bedY + dCur;
+          // Emit wall splash & reflected wave when expanding ring hits a solid pool wall
+          if (curR > 0.14 && core.solid && core.indexAt) {
+            var dxC = core.dx || 0.125;
+            for (var di = 0; di < RING_WALL_DIRS.length; di++) {
+              if (r.wallBits & (1 << di)) continue;
+              var wd = RING_WALL_DIRS[di];
+              var px = mxC + wd[0] * curR;
+              var pz = mzC + wd[1] * curR;
+              var pIdx = core.indexAt(px, pz);
+              if (pIdx >= 0 && core.solid[pIdx]) {
+                r.wallBits |= (1 << di);
+                var wxIn = px - wd[0] * dxC * 1.1;
+                var wzIn = pz - wd[1] * dxC * 1.1;
+                var inIdx = core.indexAt(wxIn, wzIn);
+                if (inIdx >= 0 && !core.solid[inIdx] && core.d[inIdx] > 0.02) {
+                  var strW = clamp(r.baseAlpha * (1 - t), 0.15, 0.9);
+                  if (core.impulse) core.impulse(wxIn, wzIn, -0.014 * strW, 0.24);
+                  if (core.push) core.push(wxIn, wzIn, -wd[0], -wd[1], 0.55 * strW, 0.28);
+                  if (view && view.spawnDrop) {
+                    for (var spk = 0; spk < 3; spk++) {
+                      var sAng = Math.atan2(-wd[1], -wd[0]) + (Math.random() - 0.5) * 0.9;
+                      var sSpd = 0.45 + Math.random() * 0.75 * strW;
+                      view.spawnDrop(
+                        wxIn, ySurf + 0.02, wzIn,
+                        Math.cos(sAng) * sSpd, 0.85 + Math.random() * 0.95 * strW, Math.sin(sAng) * sSpd,
+                        0.016 + Math.random() * 0.014, 0
+                      );
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
         r.mesh.visible = true;
         r.mesh.position.set(r.wx, ySurf + 0.011, r.wz);
         r.mesh.scale.set(curR, curR, 1);
-        r.mat.opacity = r.baseAlpha * Math.pow(1 - t, 1.65);
+        var opVal = r.baseAlpha * Math.pow(1 - t, 1.65);
+        if (r.mat.uniforms && r.mat.uniforms.uOpacity) r.mat.uniforms.uOpacity.value = opVal;
+        else r.mat.opacity = opVal;
       }
       return anyActive;
     }
@@ -1923,7 +2045,7 @@
           beachball: new THREE.MeshStandardMaterial({ map: createBeachballTexture(THREE), roughness: 0.18, metalness: 0.04 }),
           brickRed: new THREE.MeshStandardMaterial({ color: 0xb4432a, roughness: 0.88, metalness: 0.02 }),
           brickCore: new THREE.MeshStandardMaterial({ color: 0x5c1d10, roughness: 0.95 }),
-          octoBody: new THREE.MeshStandardMaterial({ color: 0x9333ea, roughness: 0.34, metalness: 0.04 }),
+          octoBody: new THREE.MeshStandardMaterial({ color: 0x9333ea, roughness: 0.18, metalness: 0.02 }),
           octoDead: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.82, metalness: 0.0 }),
           fishGold: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.22, metalness: 0.08 }),
           fishFin: new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.28, metalness: 0.04, transparent: true, opacity: 0.92 }),
@@ -1940,12 +2062,58 @@
         ringGroup.name = 'AIPoolWaterRings';
         ringTex = createWaterRingTexture(THREE);
         var sharedRingGeo = new THREE.PlaneGeometry(2, 2);
+        ringMaskUniforms = {
+          uRingTex: { value: ringTex },
+          uWaterMask: { value: null },
+          uPoolRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+          uHasMask: { value: 0.0 }
+        };
+        var ringVS = [
+          'varying vec2 vUv;',
+          'varying vec2 vWorldXZ;',
+          'void main() {',
+          '  vUv = uv;',
+          '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+          '  vWorldXZ = wp.xz;',
+          '  gl_Position = projectionMatrix * viewMatrix * wp;',
+          '}'
+        ].join('\n');
+        var ringFS = [
+          'uniform sampler2D uRingTex;',
+          'uniform sampler2D uWaterMask;',
+          'uniform vec4 uPoolRect;',
+          'uniform float uHasMask;',
+          'uniform float uOpacity;',
+          'uniform vec3 uColor;',
+          'varying vec2 vUv;',
+          'varying vec2 vWorldXZ;',
+          'void main() {',
+          '  vec4 tex = texture2D(uRingTex, vUv);',
+          '  float a = tex.a * uOpacity;',
+          '  if (a < 0.005) discard;',
+          '  if (uHasMask > 0.5) {',
+          '    vec2 pUv = (vWorldXZ - uPoolRect.xy) / uPoolRect.zw;',
+          '    if (pUv.x < 0.0 || pUv.x > 1.0 || pUv.y < 0.0 || pUv.y > 1.0) discard;',
+          '    float m = texture2D(uWaterMask, pUv).r;',
+          '    a *= smoothstep(0.32, 0.78, m);',
+          '    if (a < 0.005) discard;',
+          '  }',
+          '  gl_FragColor = vec4(uColor * tex.rgb, a);',
+          '}'
+        ].join('\n');
         for (var ri = 0; ri < 48; ri++) {
-          var rMat = new THREE.MeshBasicMaterial({
-            map: ringTex,
-            color: 0xe0f2fe,
+          var rMat = new THREE.ShaderMaterial({
+            vertexShader: ringVS,
+            fragmentShader: ringFS,
+            uniforms: {
+              uRingTex: ringMaskUniforms.uRingTex,
+              uWaterMask: ringMaskUniforms.uWaterMask,
+              uPoolRect: ringMaskUniforms.uPoolRect,
+              uHasMask: ringMaskUniforms.uHasMask,
+              uOpacity: { value: 0.0 },
+              uColor: { value: new THREE.Color(0xe0f2fe) }
+            },
             transparent: true,
-            opacity: 0,
             depthWrite: false,
             side: THREE.DoubleSide,
             polygonOffset: true,
@@ -1968,7 +2136,8 @@
             endR: 1.0,
             dur: 1.2,
             age: 0,
-            baseAlpha: 0.75
+            baseAlpha: 0.75,
+            wallBits: 0
           });
         }
         ctx.scene.add(ringGroup);
@@ -1992,17 +2161,19 @@
         aimGroup.name = 'AIPoolWaterToysAim';
         aimGroup.visible = false;
         var dotGeo = new THREE.SphereGeometry(0.036, 10, 8);
-        var dotMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.88, depthWrite: false });
+        var dotMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.96, depthWrite: false });
         for (var i = 0; i < 24; i++) {
           var dm = new THREE.Mesh(dotGeo, dotMat);
+          dm.renderOrder = 22;
           aimGroup.add(dm);
           aimDots.push(dm);
         }
         aimRing = new THREE.Mesh(
-          new THREE.RingGeometry(0.14, 0.22, 28),
-          new THREE.MeshBasicMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+          new THREE.RingGeometry(0.14, 0.23, 28),
+          new THREE.MeshBasicMaterial({ color: 0x00e5ff, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false, depthTest: false })
         );
         aimRing.rotation.x = -Math.PI / 2;
+        aimRing.renderOrder = 22;
         aimGroup.add(aimRing);
         ctx.scene.add(aimGroup);
       }
@@ -2021,24 +2192,60 @@
 
     function computeOriginForTarget(target, ctx, speedOverride) {
       var cam = ctx.camera;
-      var dir = getCameraBackXZ(cam);
+      var THREE = root.THREE;
+      var ndcY = heldObj ? -0.86 : -1.12;
       var wallTopY = DEFAULT_BED_Y + (ctx.getDepthM ? (Number(ctx.getDepthM()) || 1.5) : 1.5);
-      var launchY;
-      if (target.surface === 'water' || target.surface === 'slab') {
-        // Launch clear above the pool coping rim so throws from any angle land inside the pool without clipping the near wall
-        launchY = Math.max(wallTopY + 0.55, target.y + 0.75, 2.05);
-      } else if (target.surface === 'wall') {
-        launchY = Math.max(target.y + 0.18, 1.35);
-      } else {
-        launchY = Math.max(target.y + 0.45, 1.85);
-      }
+      if (cam && THREE) {
+        var camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
+        var nearPt = new THREE.Vector3(0, ndcY, -1).unproject(cam);
+        var farPt = new THREE.Vector3(0, ndcY, 1).unproject(cam);
+        var rayDir = farPt.sub(nearPt).normalize();
 
-      // Power scales throw distance back along the camera's screen-out vector
+        if (cam.isOrthographicCamera || cam.fov < 10) {
+          // Top-down ('topp') view: intersect bottom-center ray with horizontal launch plane
+          if (Math.abs(camFwd.y) > 0.65 && Math.abs(rayDir.y) > 1e-4) {
+            var topY = Math.max(wallTopY + 0.55, target.y + 0.65, 2.0);
+            var tTop = (topY - nearPt.y) / rayDir.y;
+            return {
+              x: nearPt.x + rayDir.x * tTop,
+              y: topY,
+              z: nearPt.z + rayDir.z * tTop
+            };
+          }
+          // Side ('sida') view: intersect bottom-center ray with vertical plane 2.6m in front of target toward camera
+          var planePt = new THREE.Vector3(
+            target.x - camFwd.x * 2.6,
+            target.y,
+            target.z - camFwd.z * 2.6
+          );
+          var denom = rayDir.dot(camFwd);
+          if (Math.abs(denom) > 1e-4) {
+            var tSide = planePt.clone().sub(nearPt).dot(camFwd) / denom;
+            var sPt = nearPt.clone().addScaledVector(rayDir, tSide);
+            return {
+              x: sPt.x,
+              y: clamp(sPt.y, Math.max(0.35, target.y - 0.15), wallTopY + 0.45),
+              z: sPt.z
+            };
+          }
+        }
+
+        // Perspective view: start off-screen bottom-center along camera ray
+        var tgtDist = cam.position.distanceTo(new THREE.Vector3(target.x, target.y, target.z));
+        var dCam = clamp(tgtDist * 0.36, 1.8, 5.5);
+        var ox = cam.position.x + rayDir.x * dCam;
+        var oy = cam.position.y + rayDir.y * dCam;
+        var oz = cam.position.z + rayDir.z * dCam;
+        var minY = Math.max(target.y + 0.35, 0.55);
+        if (oy < minY) oy = minY;
+        return { x: ox, y: oy, z: oz };
+      }
+      var dir = getCameraBackXZ(cam);
       var spd = speedOverride || powerSpeed;
       var dist = clamp(spd * 0.54, 2.2, 8.6);
       return {
         x: target.x + dir.x * dist,
-        y: launchY,
+        y: Math.max(wallTopY + 0.55, target.y + 0.75, 2.05),
         z: target.z + dir.z * dist
       };
     }
@@ -2090,20 +2297,27 @@
         }
       }
 
-      // 3. Exterior ground plane y = 0.0 (or pool slab y = 0.032)
+      // 3. Exterior ground plane y = 0.0 (or water surface / pool slab y = 0.032)
       var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       var pt = new THREE.Vector3();
       if (ray.ray.intersectPlane(plane, pt)) {
         var tG = ray.ray.origin.distanceTo(pt);
         if (tG > 0.05 && tG < bestT) {
-          var isInside = fluid && fluid.core && fluid.core.indexAt &&
-            fluid.core.poolMask && (function () {
-              var mx = pt.x - (fluid.offX || 0), mz = pt.z - (fluid.offZ || 0);
-              var idx = fluid.core.indexAt(mx, mz);
-              return idx >= 0 && fluid.core.poolMask[idx] === 1;
-            })();
+          var cellIdx = (fluid && fluid.core && fluid.core.indexAt)
+            ? fluid.core.indexAt(pt.x - (fluid.offX || 0), pt.z - (fluid.offZ || 0))
+            : -1;
+          var isInside = cellIdx >= 0 && fluid.core.poolMask && fluid.core.poolMask[cellIdx] === 1;
+          var hasWaterHere = fluid && fluid.active && fluid.visible && cellIdx >= 0 &&
+            (!fluid.core.solid || fluid.core.solid[cellIdx] === 0) &&
+            fluid.core.d && fluid.core.d[cellIdx] > 0.015;
           bestT = tG;
-          bestPt = { x: pt.x, y: isInside ? DEFAULT_BED_Y : 0.0, z: pt.z, nx: 0, ny: 1, nz: 0, surface: isInside ? 'slab' : 'ground' };
+          if (hasWaterHere) {
+            var wSurfY = (typeof fluid.bedY === 'number' ? fluid.bedY : DEFAULT_BED_Y) +
+              (fluid.core.bed ? fluid.core.bed[cellIdx] : 0) + fluid.core.d[cellIdx];
+            bestPt = { x: pt.x, y: wSurfY, z: pt.z, nx: 0, ny: 1, nz: 0, surface: 'water' };
+          } else {
+            bestPt = { x: pt.x, y: isInside ? DEFAULT_BED_Y : 0.0, z: pt.z, nx: 0, ny: 1, nz: 0, surface: isInside ? 'slab' : 'ground' };
+          }
         }
       }
 
@@ -2133,21 +2347,22 @@
       return bestPt;
     }
 
-    function updateAimArc(target, speedVal) {
+    function updateAimArc(target, speedVal, angleOverride) {
       var ctx = threeRef || (root.AIPoolWaterTest && root.AIPoolWaterTest.getContext ? root.AIPoolWaterTest.getContext() : null);
       if (!ctx || !ensureSceneObjects(ctx) || !target) {
         if (aimGroup) aimGroup.visible = false;
         return;
       }
+      var useAng = typeof angleOverride === 'number' ? angleOverride : angleDeg;
       var origin = computeOriginForTarget(target, ctx, speedVal);
-      var vel = solveLaunchVelocity(origin, target, angleDeg, speedVal);
+      var vel = solveLaunchVelocity(origin, target, useAng, speedVal);
       var spec = engine.getSpec(activeType);
-      // Highlight ring green when aiming at water in skip range, blue/amber on water plunge or solid surface
+      // Highlight ring green when aiming at water in skip range, glowing cyan-blue on water plunge or amber on solid surface
       var maxSkipDeg = clamp(14.0 * spec.skipCoeff, 8.0, 44.0);
       var vh = Math.hypot(vel.vx, vel.vz);
       var minSkipV = (spec.density > 1.0) ? (3.2 / Math.max(0.5, Math.sqrt(spec.skipCoeff))) : (1.95 / Math.max(0.5, Math.sqrt(spec.skipCoeff)));
-      var willSkip = target.surface === 'water' && angleDeg < maxSkipDeg && vh > minSkipV;
-      var colHex = willSkip ? 0x10b981 : (target.surface === 'water' ? 0x0ea5e9 : 0xf59e0b);
+      var willSkip = target.surface === 'water' && useAng < maxSkipDeg && vh > minSkipV;
+      var colHex = willSkip ? 0x34d399 : (target.surface === 'water' ? 0x00e5ff : 0xfbbf24);
 
       var tFlight = vel.tFlight || 1.0;
 
@@ -2179,11 +2394,12 @@
       if (ctx.requestRender) ctx.requestRender();
     }
 
-    function launchAtTarget(target, speedOverride) {
+    function launchAtTarget(target, speedOverride, angleOverride) {
       var ctx = threeRef || (root.AIPoolWaterTest && root.AIPoolWaterTest.getContext ? root.AIPoolWaterTest.getContext() : null);
       if (!ctx || !ensureSceneObjects(ctx)) return null;
+      var useAng = typeof angleOverride === 'number' ? angleOverride : angleDeg;
       var origin = computeOriginForTarget(target, ctx, speedOverride);
-      var vel = solveLaunchVelocity(origin, target, angleDeg, speedOverride || powerSpeed);
+      var vel = solveLaunchVelocity(origin, target, useAng, speedOverride || powerSpeed);
       var sp = engine.getSpec(activeType);
 
       var sx = 0, sy = 0, sz = 0;
@@ -2227,39 +2443,86 @@
           meshById[o.id] = mesh;
           toyGroup.add(mesh);
         }
-        mesh.position.set(o.x, o.y, o.z);
+        var slumpDrop = (o.spec.living && !o.alive) ? o.spec.halfH * 0.22 : 0;
+        mesh.position.set(o.x, o.y - slumpDrop, o.z);
         mesh.rotation.set(o.rx, o.ry, o.rz);
-        // Living aquatic animations (tentacles, tail wag & dead muted material)
+        if (o.grabbed) {
+          var heldScale = clamp(0.18 / Math.max(0.12, o.spec.radius), 0.34, 0.52);
+          mesh.scale.setScalar(heldScale);
+        } else if (o.spec.living) {
+          if (!o.alive) {
+            mesh.scale.set(1.08, 0.72, 1.08);
+            if (mesh.userData.mantle) mesh.userData.mantle.scale.set(0.96, 1.12, 1.04);
+          } else if (o.type === 'octopus') {
+            if (o.inWater) {
+              var octCyc = (o.age * 0.85 + o.id * 0.37) % 1.0;
+              var radS = 1.0, lenS = 1.0;
+              if (octCyc < 0.52) {
+                var uIn = octCyc / 0.52;
+                var easeIn = Math.sin(uIn * Math.PI * 0.5);
+                radS = 1.0 + 0.15 * easeIn;
+                lenS = 1.0 - 0.12 * easeIn;
+              } else if (octCyc < 0.78) {
+                var uJet = (octCyc - 0.52) / 0.26;
+                var easeJet = Math.sin(uJet * Math.PI * 0.7);
+                radS = 1.15 - 0.36 * easeJet;
+                lenS = 0.88 + 0.40 * easeJet;
+              } else {
+                var uGl = (octCyc - 0.78) / 0.22;
+                var wob = Math.sin(uGl * Math.PI * 2.5) * (1 - uGl) * 0.10;
+                radS = 0.90 + 0.10 * uGl + wob;
+                lenS = 1.12 - 0.12 * uGl - wob;
+              }
+              mesh.scale.set(radS, lenS, radS);
+              if (mesh.userData.mantle) {
+                var jWob = Math.sin(o.age * 9.5 + o.id) * 0.055;
+                mesh.userData.mantle.scale.set(0.96 * (1 + jWob), 1.12 * (1 - jWob), 1.04 * (1 + jWob));
+              }
+            } else {
+              var jLand = Math.sin(o.age * 16.0 + o.id) * 0.12;
+              mesh.scale.set(1 + jLand, 1 - jLand * 0.85, 1 + jLand);
+              if (mesh.userData.mantle) mesh.userData.mantle.scale.set(0.96, 1.12, 1.04);
+            }
+          } else {
+            mesh.scale.set(1, 1, 1);
+          }
+        } else {
+          mesh.scale.set(1, 1, 1);
+        }
+        // Living aquatic animations (tentacles, tail wag & lifeless slump without color fade)
         if (o.type === 'octopus' && mesh.userData.tentacles) {
           var tList = mesh.userData.tentacles;
-          for (var ti = 0; ti < tList.length; ti++) {
-            if (o.alive) {
-              var wRate = o.inWater ? 5.6 : 9.5;
-              var wAmp = o.inWater ? 0.34 : 0.22;
-              tList[ti].rotation.z = Math.sin(o.age * wRate + ti * 0.85 + o.id) * wAmp - (o.inWater ? 0.10 : 0.38);
+          var octCycT = (o.age * 0.85 + o.id * 0.37) % 1.0;
+          var baseTentZ = -0.32, wRate = 16.0, wAmp = 0.52;
+          if (o.alive && o.inWater) {
+            wRate = 7.4;
+            if (octCycT < 0.52) {
+              baseTentZ = -0.25 - 0.25 * (octCycT / 0.52);
+              wAmp = 0.42;
+            } else if (octCycT < 0.78) {
+              var uJT = (octCycT - 0.52) / 0.26;
+              baseTentZ = -0.50 - 0.68 * Math.sin(uJT * Math.PI * 0.7);
+              wAmp = 0.18;
             } else {
-              tList[ti].rotation.z = -0.45;
+              var uGT = (octCycT - 0.78) / 0.22;
+              baseTentZ = -1.05 + 0.55 * uGT;
+              wAmp = 0.35;
             }
           }
-          if (mesh.userData.bodyMeshes) {
-            var wantOctMat = o.alive ? mats.octoBody : mats.octoDead;
-            for (var om = 0; om < mesh.userData.bodyMeshes.length; om++) {
-              if (mesh.userData.bodyMeshes[om].material !== wantOctMat) mesh.userData.bodyMeshes[om].material = wantOctMat;
+          for (var ti = 0; ti < tList.length; ti++) {
+            if (o.alive) {
+              tList[ti].rotation.z = Math.sin(o.age * wRate + ti * 0.85 + o.id) * wAmp + baseTentZ;
+            } else {
+              tList[ti].rotation.z = -1.02;
             }
           }
         } else if (o.type === 'fish' && mesh.userData.tailPivot) {
           if (o.alive) {
-            var fRate = o.inWater ? 11.0 : 22.0;
-            var fAmp = o.inWater ? 0.48 : 0.72;
+            var fRate = o.inWater ? 15.0 : 28.0;
+            var fAmp = o.inWater ? 0.72 : 0.85;
             mesh.userData.tailPivot.rotation.y = Math.sin(o.age * fRate + o.id) * fAmp;
           } else {
             mesh.userData.tailPivot.rotation.y = 0.0;
-          }
-          if (mesh.userData.bodyMeshes) {
-            for (var fm2 = 0; fm2 < mesh.userData.bodyMeshes.length; fm2++) {
-              var targetFMat = o.alive ? (fm2 === 0 ? mats.fishGold : mats.fishFin) : mats.fishDead;
-              if (mesh.userData.bodyMeshes[fm2].material !== targetFMat) mesh.userData.bodyMeshes[fm2].material = targetFMat;
-            }
           }
         }
         // Bottom sky shadow rendered cleanly onto water-covered pool slab/stairs beneath the water surface
@@ -2379,15 +2642,26 @@
       }
     }
 
+    function getHoldCharge(clientX, clientY) {
+      if (!dragAim) return { speed: powerSpeed, angle: angleDeg };
+      var now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      var heldSec = Math.max(0, (now - (dragAim.startMs || now)) * 0.001);
+      var timeCharge = clamp((heldSec - 0.08) / 1.32, 0, 1);
+      var d = (typeof clientX === 'number' && typeof clientY === 'number')
+        ? Math.hypot(clientX - dragAim.startX, clientY - dragAim.startY)
+        : 0;
+      var dragBoost = d > 24 ? clamp((d - 24) * 0.045, 0, 8.0) : 0;
+      return {
+        speed: clamp(powerSpeed + timeCharge * 8.0 + dragBoost, 4.0, 20.0),
+        angle: clamp(angleDeg + timeCharge * 26.0, 6, 68)
+      };
+    }
+
     root.addEventListener('pointerup', function (e) {
       if (!dragAim) return;
-      var d = Math.hypot(e.clientX - dragAim.startX, e.clientY - dragAim.startY);
-      var boostSpd = powerSpeed;
-      if (d > 24) {
-        boostSpd = clamp(powerSpeed + (d - 24) * 0.045, 4.0, 20.0);
-      }
+      var ch = getHoldCharge(e.clientX, e.clientY);
       if (dragAim.target) {
-        launchAtTarget(dragAim.target, boostSpd);
+        launchAtTarget(dragAim.target, ch.speed, ch.angle);
       }
       dragAim = null;
     });
@@ -2691,12 +2965,13 @@
         var pt = raycastAimPoint(e, ctx);
         if (pt) {
           lastAimWorld = pt;
-          var boostSpd = powerSpeed;
           if (dragAim) {
-            var d = Math.hypot(e.clientX - dragAim.startX, e.clientY - dragAim.startY);
-            if (d > 24) boostSpd = clamp(powerSpeed + (d - 24) * 0.045, 4.0, 20.0);
+            dragAim.target = pt;
+            var chM = getHoldCharge(e.clientX, e.clientY);
+            updateAimArc(pt, chM.speed, chM.angle);
+          } else {
+            updateAimArc(pt, powerSpeed);
           }
-          updateAimArc(pt, boostSpd);
         } else if (aimGroup) {
           aimGroup.visible = false;
         }
@@ -2714,36 +2989,35 @@
           updateAimArc(pt, powerSpeed);
           return;
         }
-        dragAim = { startX: e.clientX, startY: e.clientY, target: pt };
+        var nowT = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        dragAim = { startX: e.clientX, startY: e.clientY, startMs: nowT, target: pt };
         updateAimArc(pt, powerSpeed);
       },
       step: function (nowMs, threeObj) {
         var dt = lastFrameMs ? (nowMs - lastFrameMs) * 0.001 : 0.016;
         lastFrameMs = nowMs;
         if (dt <= 0) dt = 0.016;
+        if (dragAim && lastAimWorld) {
+          var chS = getHoldCharge();
+          updateAimArc(lastAimWorld, chS.speed, chS.angle);
+        }
         var hasToys = engine.objects.length > 0;
         var ctx = root.AIPoolWaterTest && root.AIPoolWaterTest.getContext ? root.AIPoolWaterTest.getContext() : null;
         if (ctx && (hasToys || ringPool.length > 0)) ensureSceneObjects(ctx);
-        // Visually suck held object smoothly toward camera while aiming with Move tool
+        // Anchor held object neatly at the base of the aiming arc (scaled down while held)
         if (heldObj && !heldObj._removed && ctx && ctx.camera && ctx.controls && root.THREE) {
           heldPullT = Math.min(1, heldPullT + dt * 4.5);
           var easeP = 1 - Math.pow(1 - heldPullT, 3);
-          var cam = ctx.camera;
-          var fwd = new root.THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-          var upV = new root.THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-          var distToTgt = cam.position.distanceTo(ctx.controls.target);
-          var pullDist = cam.fov < 10 ? (distToTgt * 0.45) : Math.min(2.2, Math.max(1.25, distToTgt * 0.16));
-          var anchorX = cam.position.x + fwd.x * pullDist - upV.x * (cam.fov < 10 ? 0 : 0.28);
-          var anchorY = cam.position.y + fwd.y * pullDist - upV.y * (cam.fov < 10 ? 0 : 0.28);
-          var anchorZ = cam.position.z + fwd.z * pullDist - upV.z * (cam.fov < 10 ? 0 : 0.28);
-          if (cam.fov < 10) {
-            anchorX = ctx.controls.target.x + (cam.position.x - ctx.controls.target.x) * 0.12;
-            anchorY = Math.max(1.9, ctx.controls.target.y + 1.4);
-            anchorZ = ctx.controls.target.z + (cam.position.z - ctx.controls.target.z) * 0.12;
-          }
-          heldObj.x = heldStartPos.x + (anchorX - heldStartPos.x) * easeP;
-          heldObj.y = heldStartPos.y + (anchorY - heldStartPos.y) * easeP + Math.sin(nowMs * 0.004) * 0.025 * easeP;
-          heldObj.z = heldStartPos.z + (anchorZ - heldStartPos.z) * easeP;
+          var aimTarget = lastAimWorld || {
+            x: ctx.controls.target.x,
+            y: DEFAULT_BED_Y,
+            z: ctx.controls.target.z,
+            surface: 'water'
+          };
+          var anchorOrigin = computeOriginForTarget(aimTarget, ctx, powerSpeed);
+          heldObj.x = heldStartPos.x + (anchorOrigin.x - heldStartPos.x) * easeP;
+          heldObj.y = heldStartPos.y + (anchorOrigin.y - heldStartPos.y) * easeP + Math.sin(nowMs * 0.004) * 0.02 * easeP;
+          heldObj.z = heldStartPos.z + (anchorOrigin.z - heldStartPos.z) * easeP;
           heldObj.ry += dt * 1.4;
           heldObj.rx *= 0.88;
           heldObj.rz *= 0.88;
@@ -2755,8 +3029,13 @@
           engine.step(dt, fluid);
           syncMeshes();
         }
+        if (hoverRing && hoverRing.visible) {
+          var hPulse = 0.60 + 0.35 * Math.sin(nowMs * 0.0065);
+          hoverRing.material.opacity = hPulse;
+          hoverRing.scale.setScalar(1.0 + 0.12 * Math.sin(nowMs * 0.0065));
+        }
         var ringsMoving = stepRings(dt, fluid);
-        return hasToys || ringsMoving;
+        return hasToys || ringsMoving || Boolean(hoverRing && hoverRing.visible);
       }
     };
   }

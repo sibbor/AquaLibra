@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="sv">
 
 <head>
@@ -10,12 +10,12 @@
     rel="stylesheet">
   <link rel="stylesheet" href="assets/css/tailwind.css?v=20261202a">
   <script src="assets/js/tailwind-config.js"></script>
-  <link rel="stylesheet" href="assets/css/site.css?v=20261218p">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261221y">
 </head>
 
 <body class="bg-canvas text-ink font-sans antialiased">
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-16">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-28">
     <section class="aipool-hero-box p-5 sm:p-7 mb-6">
       <div class="aipool-page-kicker">
         AquaLibra · Konfiguration
@@ -27,48 +27,162 @@
       </p>
     </section>
 
-    <section class="bg-white border border-slate-300 p-5 sm:p-6 shadow-sm">
-      <form id="settings-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label class="block text-sm font-bold mb-1" for="setting-name">Montörens namn</label>
-          <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="text"
-            id="setting-name" placeholder="T.ex. Anna Andersson">
+    <form id="settings-form" class="flex flex-col gap-6">
+      <!-- GRUPP 1: ANVÄNDAREN -->
+      <section class="bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-5 sm:p-6 shadow-sm">
+        <div class="border-b border-slate-200 pb-3 mb-4">
+          <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#162e51]">Användaren</div>
+          <h2 class="text-base font-extrabold text-[#162e51] mt-0.5">Namn &amp; kunskapsmål</h2>
         </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-bold mb-1" for="setting-name">Montörens namn</label>
+            <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="text"
+              id="setting-name" placeholder="T.ex. Anna Andersson">
+          </div>
 
-        <div>
-          <label class="block text-sm font-bold mb-1" for="setting-target">Målnivå för godkänd kunskap (%)</label>
-          <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="number"
-            id="setting-target" min="50" max="100" step="5" value="80">
+          <div>
+            <label class="block text-sm font-bold mb-1" for="setting-target">Målnivå för godkänd kunskap (%)</label>
+            <input class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" type="number"
+              id="setting-target" min="50" max="100" step="5" value="80">
+          </div>
         </div>
+      </section>
 
-        <div>
-          <label class="block text-sm font-bold mb-1" for="setting-handbook">Standardfilter i quiz</label>
-          <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" id="setting-handbook">
-            <option value="all">Alla handböcker (76 frågor)</option>
-            <option value="pool">Endast Pool (25 frågor)</option>
-            <option value="teknikrum">Endast Poolteknik (30 frågor)</option>
-            <option value="liner">Endast Liner (11 frågor)</option>
-            <option value="pooltak">Endast Pooltak (10 frågor)</option>
-          </select>
+      <!-- GRUPP 2: KUNSKAP -->
+      <section class="bg-white border border-slate-300 border-t-[4px] border-t-[#059669] p-5 sm:p-6 shadow-sm">
+        <div class="border-b border-slate-200 pb-3 mb-4">
+          <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#059669]">Kunskap</div>
+          <h2 class="text-base font-extrabold text-[#162e51] mt-0.5">Quiz &amp; kunskapskontroll</h2>
         </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-bold mb-1" for="setting-handbook">Standardfilter i quiz</label>
+            <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" id="setting-handbook">
+              <option value="all">Alla handböcker (76 frågor)</option>
+              <option value="pool">Endast Pool (25 frågor)</option>
+              <option value="teknikrum">Endast Poolteknik (30 frågor)</option>
+              <option value="liner">Endast Liner (11 frågor)</option>
+              <option value="pooltak">Endast Pooltak (10 frågor)</option>
+            </select>
+          </div>
 
-        <div class="flex items-center gap-2.5 md:pt-6">
-          <input type="checkbox" id="setting-explanations" checked class="w-4 h-4">
-          <label for="setting-explanations" class="text-sm font-semibold cursor-pointer">Visa teknisk förklaring
-            direkt efter svar</label>
+          <div class="flex flex-col gap-2.5 justify-center pt-1">
+            <label class="flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
+              <input type="checkbox" id="setting-explanations" checked class="w-4 h-4">
+              <span>Visa teknisk förklaring direkt efter svar</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
+              <input type="checkbox" id="setting-compact-answered" checked class="w-4 h-4">
+              <span>Komprimera tidigare besvarade frågor i quizet</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
+              <input type="checkbox" id="setting-auto-resume" checked class="w-4 h-4">
+              <span>Scrolla automatiskt till nästa obesvarade fråga</span>
+            </label>
+          </div>
         </div>
+      </section>
 
-        <div class="md:col-span-2 flex flex-wrap gap-3 items-center pt-2">
-          <button type="submit"
-            class="aipool-ripple px-4 py-2.5 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors">Spara
-            inställningar</button>
-          <button type="button" id="btn-clear-all"
-            class="aipool-ripple aipool-ripple--dark px-4 py-2.5 bg-white text-red-700 border-2 border-red-600 font-bold text-sm rounded hover:bg-red-50 transition-colors">Rensa
-            all sparad data</button>
+      <!-- GRUPP 3: POOLBYGGARE -->
+      <section class="bg-white border border-slate-300 border-t-[4px] border-t-[#ea580c] p-5 sm:p-6 shadow-sm">
+        <div class="border-b border-slate-200 pb-3 mb-4">
+          <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#ea580c]">Poolbyggare</div>
+          <h2 class="text-base font-extrabold text-[#162e51] mt-0.5">Standardmått &amp; ljud</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+          <div>
+            <label class="block text-sm font-bold mb-1" for="setting-default-courses">Standardhöjd vid ny poolskiss</label>
+            <select class="w-full px-3 py-2 border-2 border-slate-300 rounded bg-white text-sm" id="setting-default-courses">
+              <option value="5">5 skift (1 250 mm)</option>
+              <option value="6">6 skift (1 500 mm — standard)</option>
+              <option value="7">7 skift (1 750 mm)</option>
+              <option value="8">8 skift (2 000 mm)</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col gap-2.5 pt-1 md:pt-5">
+            <label class="flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
+              <input type="checkbox" id="setting-sound" checked class="w-4 h-4">
+              <span>Aktivera ljudeffekter (vattenplask, objekt &amp; radering)</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- FLYTANDE SPARA-RAD I BOTTEN FÖR SAMTLIGA INSTÄLLNINGAR -->
+      <div id="settings-save-bar"
+        class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-4xl bg-white/95 backdrop-blur-md border border-slate-300 border-t-[3px] border-t-[#0f62fe] rounded-lg px-4 py-3 shadow-2xl flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-3 items-center">
+          <button type="submit" id="btn-save-settings" disabled
+            class="aipool-ripple px-5 py-2.5 bg-[#162e51] text-white font-bold text-sm rounded hover:bg-[#0f62fe] transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#162e51]">Spara
+            alla inställningar</button>
           <span id="settings-feedback" class="text-sm font-bold text-emerald-700"></span>
         </div>
-      </form>
+        <span id="settings-dirty-hint" class="text-xs text-slate-600">Gäller Användaren, Kunskap och Poolbyggare</span>
+      </div>
+    </form>
+
+    <!-- GRUPP 3: NOLLSTÄLL -->
+    <section class="bg-white border border-slate-300 border-t-[4px] border-t-red-600 p-5 sm:p-6 shadow-sm mt-6">
+      <div class="border-b border-slate-200 pb-3 mb-4">
+        <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-red-700">Nollställ</div>
+        <h2 class="text-base font-extrabold text-[#162e51] mt-0.5">Rensa sparad data i webbläsaren</h2>
+        <p class="text-sm text-slate-600 mt-1">Samtliga åtgärder nedan kräver bekräftelse innan data tas bort.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button type="button" data-reset-action="quizzes"
+          class="aipool-ripple aipool-ripple--dark text-left p-3.5 border border-slate-300 rounded hover:border-red-500 hover:bg-red-50/50 transition-colors">
+          <div class="text-sm font-bold text-[#162e51]">Nollställ quiz</div>
+          <div class="text-xs text-slate-600 mt-0.5">Tar bort alla besvarade quizfrågor men behåller inställningar och skisser.</div>
+        </button>
+        <button type="button" data-reset-action="history"
+          class="aipool-ripple aipool-ripple--dark text-left p-3.5 border border-slate-300 rounded hover:border-red-500 hover:bg-red-50/50 transition-colors">
+          <div class="text-sm font-bold text-[#162e51]">Rensa quizhistorik</div>
+          <div class="text-xs text-slate-600 mt-0.5">Rensar sparade historikposter över resultatutveckling.</div>
+        </button>
+        <button type="button" data-reset-action="sketches"
+          class="aipool-ripple aipool-ripple--dark text-left p-3.5 border border-slate-300 rounded hover:border-red-500 hover:bg-red-50/50 transition-colors">
+          <div class="text-sm font-bold text-[#162e51]">Radera poolskisser</div>
+          <div class="text-xs text-slate-600 mt-0.5">Tar bort aktiv ritning och alla sparade skisser i Poolbyggaren.</div>
+        </button>
+        <button type="button" data-reset-action="all"
+          class="aipool-ripple aipool-ripple--dark text-left p-3.5 border-2 border-red-600 bg-red-50/40 rounded hover:bg-red-50 transition-colors">
+          <div class="text-sm font-bold text-red-700">Rensa all sparad data</div>
+          <div class="text-xs text-red-800/80 mt-0.5">Återställer hela AquaLibra till fabriksinställningar.</div>
+        </button>
+      </div>
     </section>
+
+    <!-- BEKRÄFTELSEMODAL FÖR NOLLSTÄLLNING -->
+    <div id="settings-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="settings-confirm-title">
+      <div class="bg-white border border-slate-300 border-t-[4px] border-t-red-600 rounded shadow-2xl max-w-md w-full p-5">
+        <h3 id="settings-confirm-title" class="text-base font-extrabold text-[#162e51]">Bekräfta åtgärd</h3>
+        <p id="settings-confirm-desc" class="text-sm text-slate-700 mt-2"></p>
+        <div class="flex justify-end gap-2 mt-5">
+          <button type="button" id="settings-confirm-cancel"
+            class="px-4 py-2 text-sm font-semibold border border-slate-300 bg-white rounded hover:bg-slate-100">Avbryt</button>
+          <button type="button" id="settings-confirm-ok"
+            class="px-4 py-2 text-sm font-bold bg-red-600 text-white rounded hover:bg-red-700">Ja, rensa</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL FÖR OSPARADE INSTÄLLNINGAR VID BORTNAVIGERING -->
+    <div id="settings-unsaved-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="settings-unsaved-title">
+      <div class="bg-white border border-slate-300 border-t-[4px] border-t-[#0f62fe] rounded shadow-2xl max-w-md w-full p-5">
+        <h3 id="settings-unsaved-title" class="text-base font-extrabold text-[#162e51]">Osparade inställningar</h3>
+        <p class="text-sm text-slate-700 mt-2">Du har osparade inställningar, spara?</p>
+        <div class="flex justify-end gap-2 mt-5">
+          <button type="button" id="settings-unsaved-no"
+            class="px-4 py-2 text-sm font-semibold border border-slate-300 bg-white rounded hover:bg-slate-100">Nej</button>
+          <button type="button" id="settings-unsaved-yes"
+            class="px-4 py-2 text-sm font-bold bg-[#0f62fe] text-white rounded hover:bg-[#0353e9]">Ja</button>
+        </div>
+      </div>
+    </div>
 
     <section class="bg-white border border-slate-300 border-t-[4px] border-t-[#162e51] p-5 sm:p-6 shadow-sm mt-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -90,13 +204,50 @@
     </footer>
   </main>
 
-  <script src="assets/js/cookies.js"></script>
+  <script src="assets/js/cookies.js?v=20261221u"></script>
   <script src="assets/js/knowledge-data.js"></script>
   <script src="assets/js/search-index.js"></script>
-  <script src="assets/js/nav.js?v=20261218p"></script>
+  <script src="assets/js/nav.js?v=20261221s"></script>
   <script>
     (function () {
       'use strict';
+
+      var savedSnapshot = '';
+      var saveBtn = document.getElementById('btn-save-settings');
+      var formEl = document.getElementById('settings-form');
+
+      function readFormValues() {
+        return {
+          installerName: document.getElementById('setting-name').value.trim(),
+          targetPct: Math.min(100, Math.max(50, Number(document.getElementById('setting-target').value) || 80)),
+          defaultHandbook: document.getElementById('setting-handbook').value,
+          showExplanations: document.getElementById('setting-explanations').checked,
+          compactAnswered: document.getElementById('setting-compact-answered').checked,
+          autoResumeQuiz: document.getElementById('setting-auto-resume').checked,
+          defaultCourses: Number(document.getElementById('setting-default-courses').value) || 6,
+          soundEnabled: document.getElementById('setting-sound').checked
+        };
+      }
+
+      function isDirtyNow() {
+        return JSON.stringify(readFormValues()) !== savedSnapshot;
+      }
+
+      function syncSaveButtonState() {
+        if (!saveBtn) return;
+        var dirty = isDirtyNow();
+        saveBtn.disabled = !dirty;
+        if (dirty) document.getElementById('settings-feedback').textContent = '';
+      }
+
+      function persistCurrentSettings() {
+        if (!window.AIPoolCookies) return;
+        var next = readFormValues();
+        window.AIPoolCookies.saveSettings(next);
+        savedSnapshot = JSON.stringify(next);
+        syncSaveButtonState();
+        document.getElementById('settings-feedback').textContent = '✓ Alla inställningar sparade!';
+      }
 
       function loadSettingsUI() {
         if (!window.AIPoolCookies) return;
@@ -104,34 +255,147 @@
         document.getElementById('setting-name').value = settings.installerName || '';
         document.getElementById('setting-target').value = settings.targetPct || 80;
         document.getElementById('setting-handbook').value = settings.defaultHandbook || 'all';
-        document.getElementById('setting-explanations').checked = Boolean(settings.showExplanations);
+        document.getElementById('setting-explanations').checked = settings.showExplanations !== false;
+        document.getElementById('setting-compact-answered').checked = settings.compactAnswered !== false;
+        document.getElementById('setting-auto-resume').checked = settings.autoResumeQuiz !== false;
+        document.getElementById('setting-default-courses').value = String(settings.defaultCourses || 6);
+        document.getElementById('setting-sound').checked = settings.soundEnabled !== false;
+        savedSnapshot = JSON.stringify(readFormValues());
+        syncSaveButtonState();
       }
 
-      document.getElementById('settings-form').addEventListener('submit', function (e) {
+      formEl.addEventListener('input', syncSaveButtonState);
+      formEl.addEventListener('change', syncSaveButtonState);
+
+      formEl.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (!window.AIPoolCookies) return;
-        var next = {
-          installerName: document.getElementById('setting-name').value.trim(),
-          targetPct: Math.min(100, Math.max(50, Number(document.getElementById('setting-target').value) || 80)),
-          defaultHandbook: document.getElementById('setting-handbook').value,
-          showExplanations: document.getElementById('setting-explanations').checked
-        };
-        window.AIPoolCookies.saveSettings(next);
-        document.getElementById('settings-feedback').textContent = 'Inställningar sparade!';
+        persistCurrentSettings();
       });
 
-      document.getElementById('btn-clear-all').addEventListener('click', function () {
-        if (this.dataset.armed !== 'true') {
-          this.dataset.armed = 'true';
-          this.textContent = 'Klicka igen för att bekräfta rensning';
-          return;
+      var unsavedModal = document.getElementById('settings-unsaved-modal');
+      var pendingNavHref = null;
+      var bypassUnload = false;
+
+      function closeUnsavedModal() {
+        pendingNavHref = null;
+        if (unsavedModal) unsavedModal.classList.add('hidden');
+      }
+
+      document.addEventListener('click', function (e) {
+        if (!isDirtyNow()) return;
+        var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        var href = link.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || link.target === '_blank') return;
+        e.preventDefault();
+        pendingNavHref = link.href;
+        if (unsavedModal) unsavedModal.classList.remove('hidden');
+      }, true);
+
+      document.getElementById('settings-unsaved-no').addEventListener('click', function () {
+        var dest = pendingNavHref;
+        closeUnsavedModal();
+        if (dest) {
+          bypassUnload = true;
+          window.location.href = dest;
         }
-        this.dataset.armed = 'false';
-        this.textContent = 'Rensa all sparad data';
-        if (window.AIPoolCookies) window.AIPoolCookies.resetAllData();
+      });
+
+      document.getElementById('settings-unsaved-yes').addEventListener('click', function () {
+        var dest = pendingNavHref;
+        persistCurrentSettings();
+        closeUnsavedModal();
+        if (dest) {
+          bypassUnload = true;
+          window.location.href = dest;
+        }
+      });
+
+      if (unsavedModal) {
+        unsavedModal.addEventListener('click', function (e) {
+          if (e.target === unsavedModal) closeUnsavedModal();
+        });
+      }
+
+      window.addEventListener('beforeunload', function (e) {
+        if (!bypassUnload && isDirtyNow()) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      var RESET_META = {
+        quizzes: {
+          title: 'Nollställ quiz?',
+          desc: 'Är du säker på att du vill nollställa alla besvarade quizfrågor? Dina inställningar och sparade poolskisser påverkas inte.'
+        },
+        history: {
+          title: 'Rensa quizhistorik?',
+          desc: 'Är du säker på att du vill radera all sparad resultat- och poänghistorik för quizet?'
+        },
+        sketches: {
+          title: 'Radera alla poolskisser?',
+          desc: 'Är du säker på att du vill radera aktiv ritning och alla sparade poolskisser i Poolbyggaren? Detta går inte att ångra.'
+        },
+        all: {
+          title: 'Rensa all sparad data?',
+          desc: 'Är du säker på att du vill rensa alla inställningar, quizsvar, historik och sparade poolskisser?'
+        }
+      };
+
+      var pendingResetAction = null;
+      var modal = document.getElementById('settings-confirm-modal');
+      var modalTitle = document.getElementById('settings-confirm-title');
+      var modalDesc = document.getElementById('settings-confirm-desc');
+
+      function closeModal() {
+        pendingResetAction = null;
+        if (modal) modal.classList.add('hidden');
+      }
+
+      document.querySelectorAll('[data-reset-action]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var act = this.getAttribute('data-reset-action');
+          var meta = RESET_META[act];
+          if (!meta) return;
+          pendingResetAction = act;
+          modalTitle.textContent = meta.title;
+          modalDesc.textContent = meta.desc;
+          modal.classList.remove('hidden');
+        });
+      });
+
+      document.getElementById('settings-confirm-cancel').addEventListener('click', closeModal);
+      modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
+      });
+
+      document.getElementById('settings-confirm-ok').addEventListener('click', function () {
+        var act = pendingResetAction;
+        closeModal();
+        if (!act || !window.AIPoolCookies) return;
+        var fb = document.getElementById('settings-feedback');
+        if (act === 'quizzes') {
+          window.AIPoolCookies.resetAllQuizzes();
+          try { localStorage.removeItem('aqualibra_quiz_last_uid'); } catch (e) { }
+          fb.textContent = '✓ Alla quizsvar nollställda.';
+        } else if (act === 'history') {
+          window.AIPoolCookies.clearHistory();
+          fb.textContent = '✓ Quizhistorik rensad.';
+        } else if (act === 'sketches') {
+          window.AIPoolCookies.clearPoolSketches();
+          fb.textContent = '✓ Alla poolskisser raderade.';
+        } else if (act === 'all') {
+          window.AIPoolCookies.resetAllData();
+          try {
+            localStorage.removeItem('aqualibra_quiz_last_uid');
+            localStorage.removeItem('aipool_last_tool');
+          } catch (e) { }
+          loadSettingsUI();
+          fb.textContent = '✓ All sparad data rensad.';
+        }
         if (window.AIPoolNav) window.AIPoolNav.updateStatus();
-        document.getElementById('settings-feedback').textContent = 'All sparad data rensad.';
-        loadSettingsUI();
       });
 
       document.addEventListener('DOMContentLoaded', loadSettingsUI);

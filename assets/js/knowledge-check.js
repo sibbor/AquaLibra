@@ -20,6 +20,18 @@
     status: 'all'
   };
   var shuffledOrders = {};
+  var expandedAnswered = {};
+  var sessionKeepTop = {};
+  var justAnsweredUid = null;
+  var animExpandUid = null;
+  var LAST_UID_KEY = 'aqualibra_quiz_last_uid';
+
+  function saveLastQuestionUid(uid) {
+    try { localStorage.setItem(LAST_UID_KEY, String(uid || '')); } catch (e) { }
+  }
+  function getLastQuestionUid() {
+    try { return localStorage.getItem(LAST_UID_KEY) || ''; } catch (e) { return ''; }
+  }
 
   function getAnswersMap() {
     var poolQ = window.AIPoolCookies.getPoolQuiz();
@@ -337,11 +349,28 @@
     document.getElementById('search-result-count').textContent = 'Visar ' + filtered.length + ' av ' + data.length + ' frågor';
     container.innerHTML = '';
 
+    var resumeBtn = document.getElementById('btn-resume-quiz');
+    if (resumeBtn) {
+      var statsRes = window.AIPoolCookies.computeStats(data);
+      resumeBtn.classList.toggle('hidden', !(statsRes.answered > 0 && statsRes.answered < statsRes.total));
+    }
+
     if (filtered.length === 0) {
       container.innerHTML = '<div class="bg-white border border-slate-300 p-5 text-sm text-slate-600">Inga frågor matchar din sökning eller dina filter. Prova att rensa sökfältet.</div>';
       return;
     }
 
+    // Sort: unanswered (and questions just answered in this session) first, then wrong, then correct
+    filtered.sort(function (a, b) {
+      var aAns = a.ua !== undefined && a.ua !== null;
+      var bAns = b.ua !== undefined && b.ua !== null;
+      var aRank = (!aAns || sessionKeepTop[a.q.uid]) ? 0 : (Number(a.ua) !== a.q.correct ? 1 : 2);
+      var bRank = (!bAns || sessionKeepTop[b.q.uid]) ? 0 : (Number(b.ua) !== b.q.correct ? 1 : 2);
+      return aRank - bRank;
+    });
+
+    var shownAnsweredDivider = false;
+    var compactPref = settings.compactAnswered !== false;
     for (var j = 0; j < filtered.length; j++) {
       (function (entry) {
         var q = entry.q;
@@ -349,31 +378,85 @@
         var answered = userAns !== undefined && userAns !== null;
         var isCorrect = answered && Number(userAns) === q.correct;
 
+        if (answered && !sessionKeepTop[q.uid] && !shownAnsweredDivider && state.status === 'all') {
+          shownAnsweredDivider = true;
+          var divEl = document.createElement('div');
+          divEl.className = 'flex items-center justify-between gap-3 pt-4 pb-1 border-t border-slate-300 text-xs font-mono font-bold uppercase tracking-wider text-slate-500';
+          divEl.innerHTML = '<span>Besvarade frågor (klicka på en fråga för att visa/dölja)</span>';
+          container.appendChild(divEl);
+        }
+
+        var isExpanded = !answered || !compactPref || expandedAnswered[q.uid] || justAnsweredUid === q.uid || sessionKeepTop[q.uid];
         var card = document.createElement('article');
+        card.setAttribute('data-quiz-uid', q.uid || '');
+
+        if (answered && !isExpanded) {
+          card.className = 'bg-white border border-slate-300 px-4 py-2.5 flex items-center justify-between gap-3 border-l-4 cursor-pointer hover:bg-slate-50 transition-colors ' +
+            (isCorrect ? 'border-l-emerald-600' : 'border-l-red-600');
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-expanded', 'false');
+          var left = document.createElement('div');
+          left.className = 'min-w-0 flex-1 flex flex-wrap items-center gap-2';
+          left.innerHTML =
+            '<span class="font-sans text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ' +
+            (isCorrect ? 'bg-emerald-100 text-emerald-900' : 'bg-red-100 text-red-900') + '">' +
+            (isCorrect ? '✓ Rätt' : '✕ Fel') + '</span>' +
+            '<span class="text-sm font-semibold text-[#162e51] truncate">' + escapeHtml(q.question) + '</span>' +
+            '<span class="text-xs text-slate-500 shrink-0">(' + escapeHtml(q.handbookLabel) + ' · ' + escapeHtml(q.category) + ')</span>';
+
+          var chevron = document.createElement('span');
+          chevron.className = 'text-slate-400 text-xs font-bold shrink-0 select-none';
+          chevron.setAttribute('aria-hidden', 'true');
+          chevron.textContent = '▾';
+
+          function openCard() {
+            animExpandUid = q.uid;
+            expandedAnswered[q.uid] = true;
+            renderQuestions();
+          }
+          card.addEventListener('click', openCard);
+          card.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              openCard();
+            }
+          });
+          card.appendChild(left);
+          card.appendChild(chevron);
+          container.appendChild(card);
+          return;
+        }
+
         card.className = 'bg-white border border-slate-300 p-5 aipool-card-anim ' +
-          (answered ? (isCorrect ? 'border-l-[5px] border-l-emerald-700' : 'border-l-[5px] border-l-red-600') : '');
+          (answered ? ('cursor-pointer ' + (isCorrect ? 'border-l-[5px] border-l-emerald-700' : 'border-l-[5px] border-l-red-600')) : '');
 
         var meta = document.createElement('div');
-        meta.className = 'flex flex-wrap items-center justify-between gap-2 mb-3';
+        meta.className = 'flex flex-wrap items-center justify-between gap-2 mb-2.5';
 
         var tags = document.createElement('div');
-        tags.className = 'flex flex-wrap gap-1.5';
+        tags.className = 'flex flex-wrap items-center gap-2 text-xs text-slate-600';
         tags.innerHTML =
-          '<span class="font-sans text-xs font-semibold px-2.5 py-0.5 bg-[#e5effd] text-[#162e51] rounded-full">' + escapeHtml(q.handbookLabel) + '</span>' +
-          '<span class="font-sans text-xs font-semibold px-2.5 py-0.5 bg-amber-100 text-amber-900 rounded-full">' + escapeHtml(q.category) + '</span>' +
-          (q.subcategory ? '<span class="font-sans text-xs font-semibold px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full">' + escapeHtml(q.subcategory) + '</span>' : '') +
-          '<span class="font-sans text-xs font-semibold px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full">' + escapeHtml(q.difficulty) + '</span>';
+          '<span class="font-semibold px-2 py-0.5 bg-[#e5effd] text-[#162e51] rounded-full">' + escapeHtml(q.handbookLabel) + '</span>' +
+          '<span>' + escapeHtml(q.category) + (q.subcategory ? ' · ' + escapeHtml(q.subcategory) : '') + '</span>' +
+          '<span class="font-mono text-[11px] px-2 py-0.5 bg-slate-100 text-slate-700 rounded">' + escapeHtml(q.difficulty) + '</span>';
 
         meta.appendChild(tags);
 
+        var shouldAnimIn = answered && animExpandUid === q.uid;
+        if (shouldAnimIn) animExpandUid = null;
+        var retryBtn = null;
         if (answered) {
-          var retryBtn = document.createElement('button');
+          retryBtn = document.createElement('button');
           retryBtn.type = 'button';
-          retryBtn.className = 'aipool-ripple aipool-ripple--dark px-2.5 py-1 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100';
-          retryBtn.textContent = 'Försök igen';
-          retryBtn.addEventListener('click', function () {
+          retryBtn.className = 'aipool-ripple aipool-ripple--dark px-2.5 py-1 text-xs font-bold border border-slate-800 bg-white rounded hover:bg-slate-100 qc-retry-fade' + (shouldAnimIn ? '' : ' is-visible');
+          retryBtn.textContent = isCorrect ? 'Besvara igen' : 'Försök igen';
+          retryBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
             clearSingleAnswer(q);
             delete shuffledOrders[q.uid];
+            delete expandedAnswered[q.uid];
+            if (justAnsweredUid === q.uid) justAnsweredUid = null;
             renderAll();
           });
           meta.appendChild(retryBtn);
@@ -389,43 +472,86 @@
         var order = getDisplayOrder(q);
         for (var o = 0; o < order.length; o++) {
           (function (visIdx, origIdx) {
-            var btn = document.createElement('button');
-            btn.type = 'button';
+            var isSelected = answered && origIdx === Number(userAns);
+            var el = document.createElement(answered ? 'div' : 'button');
+            if (!answered) el.type = 'button';
             var stateCls = 'bg-slate-50 border-slate-300 hover:bg-[#e5effd] hover:border-[#0f62fe]';
             if (answered) {
-              if (isCorrect && origIdx === q.correct) stateCls = 'bg-emerald-50 border-emerald-700 font-semibold text-emerald-950';
-              else if (!isCorrect && origIdx === Number(userAns)) stateCls = 'bg-red-50 border-red-600 text-red-950';
+              if (isSelected && isCorrect) stateCls = 'bg-emerald-50 border-emerald-700 text-emerald-950';
+              else if (isSelected && !isCorrect) stateCls = 'bg-red-50 border-red-600 text-red-950';
               else stateCls = 'bg-slate-50 border-slate-200 opacity-75';
             }
-            btn.className = 'aipool-ripple aipool-ripple--dark flex items-start gap-3 text-left w-full px-3.5 py-2.5 border rounded text-sm transition-colors ' + stateCls;
-            if (answered) btn.disabled = true;
-            btn.innerHTML = '<span class="font-mono font-bold w-6 h-6 inline-flex items-center justify-center bg-white border border-slate-300 text-xs shrink-0 rounded-sm">' + LETTERS[visIdx] + '</span><span>' + escapeHtml(q.options[origIdx]) + '</span>';
-            btn.addEventListener('click', function () {
-              saveUserAnswer(q, origIdx);
-              renderAll();
-            });
-            optsWrap.appendChild(btn);
+            el.className = (answered ? '' : 'aipool-ripple aipool-ripple--dark ') +
+              'flex items-start gap-3 text-left w-full px-3.5 py-2.5 border rounded text-sm transition-colors ' + stateCls;
+
+            var bodyHtml = '<div class="flex-1 min-w-0"><div class="' + (isSelected ? 'font-semibold' : '') + '">' + escapeHtml(q.options[origIdx]) + '</div>';
+            if (isSelected) {
+              var showExp = !isCorrect || settings.showExplanations !== false;
+              bodyHtml += '<div class="mt-2 pt-2 border-t text-xs sm:text-sm leading-relaxed ' +
+                (isCorrect ? 'border-emerald-200 text-emerald-950' : 'border-red-200 text-red-950') + '">' +
+                '<strong class="uppercase tracking-wide">' + (isCorrect ? 'RÄTT!' : 'FEL') + '</strong> ' +
+                (showExp ? escapeHtml(q.explanation) : '') +
+                ' <a href="' + q.handbookFile + '" class="ml-1 font-bold text-[#0f62fe] underline js-qc-handbook-link">Läs mer i handboken →</a>' +
+                '</div>';
+            }
+            bodyHtml += '</div>';
+
+            el.innerHTML = '<span class="font-mono font-bold w-6 h-6 inline-flex items-center justify-center bg-white border border-slate-300 text-xs shrink-0 rounded-sm">' + LETTERS[visIdx] + '</span>' + bodyHtml;
+            if (!answered) {
+              el.addEventListener('click', function () {
+                justAnsweredUid = q.uid;
+                expandedAnswered[q.uid] = true;
+                sessionKeepTop[q.uid] = true;
+                saveLastQuestionUid(q.uid);
+                saveUserAnswer(q, origIdx);
+                renderAll();
+              });
+            } else {
+              var hbLink = el.querySelector('.js-qc-handbook-link');
+              if (hbLink) {
+                hbLink.addEventListener('click', function (ev) { ev.stopPropagation(); });
+              }
+            }
+            optsWrap.appendChild(el);
           })(o, order[o]);
         }
 
         card.appendChild(meta);
-        card.appendChild(title);
-        card.appendChild(optsWrap);
-
-        if (answered && (!isCorrect || settings.showExplanations)) {
-          var exp = document.createElement('div');
-          exp.className = 'mt-3.5 p-3.5 bg-slate-100 border-l-4 text-sm ' + (isCorrect ? 'border-emerald-700' : 'border-red-600');
-          if (isCorrect) {
-            exp.innerHTML =
-              '<strong>Rätt svar!</strong> ' +
-              escapeHtml(q.explanation) +
-              ' <a href="' + q.handbookFile + '" class="ml-1 font-bold text-[#0f62fe] underline">Läs mer i handboken →</a>';
-          } else {
-            exp.innerHTML =
-              '<strong>Fel svar.</strong> Klicka på <strong>Försök igen</strong> för att välja ett nytt svar.' +
-              ' <a href="' + q.handbookFile + '" class="ml-1 font-bold text-[#0f62fe] underline">Läs mer i handboken →</a>';
+        if (answered) {
+          var expandWrap = document.createElement('div');
+          expandWrap.className = 'qc-expand-wrap' + (shouldAnimIn ? '' : ' is-open');
+          var expandInner = document.createElement('div');
+          expandInner.className = 'qc-expand-inner';
+          expandInner.appendChild(title);
+          expandInner.appendChild(optsWrap);
+          expandWrap.appendChild(expandInner);
+          card.appendChild(expandWrap);
+          if (shouldAnimIn) {
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                expandWrap.classList.add('is-open');
+                if (retryBtn) retryBtn.classList.add('is-visible');
+              });
+            });
           }
-          card.appendChild(exp);
+          if (compactPref) {
+            card.addEventListener('click', function (ev) {
+              if (ev.target && ev.target.closest && ev.target.closest('button, a')) return;
+              if (card.dataset.collapsing) return;
+              card.dataset.collapsing = '1';
+              expandWrap.classList.remove('is-open');
+              if (retryBtn) retryBtn.classList.remove('is-visible');
+              setTimeout(function () {
+                delete expandedAnswered[q.uid];
+                delete sessionKeepTop[q.uid];
+                if (justAnsweredUid === q.uid) justAnsweredUid = null;
+                renderQuestions();
+              }, 205);
+            });
+          }
+        } else {
+          card.appendChild(title);
+          card.appendChild(optsWrap);
         }
 
         container.appendChild(card);
@@ -630,6 +756,53 @@
     var initDiffIdx = DIFF_ORDER.indexOf(state.difficulty);
     setDifficultyIndex(initDiffIdx >= 0 ? initDiffIdx : 0, true);
     renderAll();
+
+    function scrollToResumeQuestion(preferUnanswered) {
+      var listEl = document.getElementById('quiz-list');
+      if (!listEl) return;
+      var lastUid = getLastQuestionUid();
+      var targetCard = null;
+      if (!preferUnanswered && lastUid) {
+        targetCard = listEl.querySelector('[data-quiz-uid="' + lastUid + '"]');
+      }
+      if (!targetCard) {
+        var cards = listEl.querySelectorAll('[data-quiz-uid]');
+        for (var ci = 0; ci < cards.length; ci++) {
+          if (!cards[ci].classList.contains('border-l-4')) {
+            targetCard = cards[ci];
+            break;
+          }
+        }
+      }
+      if (targetCard) {
+        targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetCard.classList.add('ring-2', 'ring-[#0f62fe]');
+        setTimeout(function () { targetCard.classList.remove('ring-2', 'ring-[#0f62fe]'); }, 1600);
+      }
+    }
+
+    var resumeQuizBtn = document.getElementById('btn-resume-quiz');
+    if (resumeQuizBtn) {
+      resumeQuizBtn.addEventListener('click', function () {
+        if (state.status !== 'all' && state.status !== 'unanswered') {
+          state.status = 'all';
+          var stSel = document.getElementById('filter-status');
+          if (stSel) stSel.value = 'all';
+          saveFilters();
+          renderQuestions();
+        }
+        scrollToResumeQuestion(true);
+      });
+    }
+
+    // Auto-scroll to where the user left off when returning to an in-progress quiz
+    var autoResumePref = window.AIPoolCookies.getSettings().autoResumeQuiz !== false;
+    if (autoResumePref && !window.location.hash && !state.query) {
+      var initStats = window.AIPoolCookies.computeStats(window.AIPOOL_QUIZ_DATA || []);
+      if (initStats.answered > 0 && initStats.answered < initStats.total) {
+        setTimeout(function () { scrollToResumeQuestion(true); }, 180);
+      }
+    }
 
     if (slider) {
       var dragging = false;

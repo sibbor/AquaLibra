@@ -139,7 +139,7 @@
     var svgs = document.querySelectorAll('.module-section svg');
     for (var i = 0; i < svgs.length; i++) {
       (function (svg) {
-        if (svg.closest('.schematic-zoom-trigger') || svg.hasAttribute('data-no-auto-lightbox')) return; // Handled separately
+        if (svg.closest('.schematic-zoom-trigger') || svg.closest('button') || svg.hasAttribute('data-no-auto-lightbox') || svg.getAttribute('aria-hidden') === 'true') return; // Handled separately or UI icon
         var vb = svg.getAttribute('viewBox');
         if (!vb) return;
         svg.style.cursor = 'zoom-in';

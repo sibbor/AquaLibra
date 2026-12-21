@@ -413,6 +413,13 @@
     removeLocalKey(KEYS.QUIZ_POOLTAK);
   }
 
+  function clearPoolSketches() {
+    removeLocalKey(KEYS.DESIGNER_2D);
+    removeLocalKey(KEYS.SAVED_POOLS);
+    removeLocalKey(KEYS.POOL_ARMATURES);
+    try { localStorage.removeItem('aipool_last_tool'); } catch (e) { }
+  }
+
   function resetAllData() {
     removeLocalKey(KEYS.SETTINGS);
     removeLocalKey(KEYS.QUIZ_POOL);
@@ -536,6 +543,7 @@
     recordHistorySnapshot: recordHistorySnapshot,
     upsertAutoHistorySnapshot: upsertAutoHistorySnapshot,
     clearHistory: clearHistory,
+    clearPoolSketches: clearPoolSketches,
     getKnowledgeFilters: getKnowledgeFilters,
     saveKnowledgeFilters: saveKnowledgeFilters,
     resetAllQuizzes: resetAllQuizzes,
